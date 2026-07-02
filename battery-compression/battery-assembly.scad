@@ -64,7 +64,7 @@ ep_edge_chamfer    = 1.5;
 // Printed-in stiffening ribs on the outer face: evenly-spaced vertical ribs (0 = none)
 ep_rib_count_v     = 3;
 // Printed-in stiffening ribs on the outer face: evenly-spaced horizontal ribs (0 = none)
-ep_rib_count_h     = 6;
+ep_rib_count_h     = 7;
 // Rib thickness
 ep_rib_thickness   = 4;
 // Rib height (protrusion off the outer face)
@@ -156,7 +156,8 @@ function rod_centers() = rod_layout(ep_width, rod_inset, rod_center_y, rod_spaci
 module the_end_plate(top = false) {
     end_plate(ep_width, ep_height, ep_thickness, ep_corner_radius, ep_edge_chamfer,
               rod_centers(), rod_hole_d, rod_nut_af,
-              ep_rib_count_v, ep_rib_count_h, ep_rib_thickness, ep_rib_height, top);
+              ep_rib_count_v, ep_rib_count_h, ep_rib_thickness, ep_rib_height,
+              ep_terminal_clearance, top);
 }
 
 // 4 cells + 5 separators (reference geometry only), centred in the plate's

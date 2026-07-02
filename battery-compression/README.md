@@ -105,10 +105,13 @@ in.
 The end plates are modelled as **3D-printed plastic, ribbed** — a 10mm slab
 (`ep_thickness`) with a printed-in stiffening rib grid on the outer face: a
 crosshatch of `ep_rib_count_v` (3) evenly-spaced vertical ribs and
-`ep_rib_count_h` (6) evenly-spaced horizontal ribs (`ep_rib_thickness` /
+`ep_rib_count_h` (7) evenly-spaced horizontal ribs (`ep_rib_thickness` /
 `ep_rib_height`), matching `openscad-modular-box`'s "printable by design"
 philosophy (ribs are plain walls off a flat face, no overhangs, prints flat
-with no supports). Every rib is clipped clear of each rod's nut/washer landing
+with no supports). The grid covers only the cell region: it runs from the
+plate's bottom edge up to `ep_height - ep_terminal_clearance`, leaving the
+terminal-clearance band at the top flat (the `rib_top_offset` parameter of
+`end_plate()`). Every rib is clipped clear of each rod's nut/washer landing
 area (see `lib/end_plate.scad`'s `end_plate_ribs()`) regardless of count, so
 the grid density can be tuned freely without risking a rib colliding with a
 hole or blocking a nut from seating flat.
@@ -222,8 +225,11 @@ frame.
 
 The pocket is sized to the pack's true envelope at plate level: `ep_width` ×
 `assembly_len` **plus the rib grids** — the end plates' stiffening ribs
-protrude `ep_rib_height` (6mm) beyond each plate's outer face and run the
-plate's full height, right down to pocket level. This wasn't hypothetical:
+protrude `ep_rib_height` (6mm) beyond each plate's outer face and start at
+the plate's bottom edge, right down at pocket level (they stop
+`ep_terminal_clearance` short of the top edge, so only the bottom pocket
+actually receives them; the pocket footprint is kept identical on both plates
+anyway, for one shared cut). This wasn't hypothetical:
 the first cut covered only the end-plate faces, and a solid-intersection
 check caught the ribs punching into the pocket's end walls. That check is now
 permanent — `pack_part="pocket_check"` intersects the pocketed plates with

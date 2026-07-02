@@ -20,28 +20,36 @@
 // the outer face — rib_count_v evenly-spaced vertical ribs crossed with
 // rib_count_h evenly-spaced horizontal ribs (self-supporting walls — no
 // overhangs, prints flat with no supports).
+// rib_top_offset: the ribs stop this far below the plate's top edge (the grid
+// covers y 0..h-rib_top_offset). Pass the terminal-clearance band's height so
+// the ribs stiffen only the cell region and the headroom band stays flat.
 // top: false => outer (rib) face is z=0; true => outer face is z=t — mirrors
 // openscad-modular-box's the_plate("bottom"/"top") convention, so the two end
 // plates of a stack are the same module called with opposite `top`.
 module end_plate(w, h, t, r, ch, centers, hole_d, nut_af,
-                 rib_count_v, rib_count_h, rib_t, rib_h, top = false) {
+                 rib_count_v, rib_count_h, rib_t, rib_h, rib_top_offset = 0, top = false) {
     union() {
         plate(w, h, t, r, ch, centers, hole_d,
               false, 0, 0, !top,           // no head counterbore
               [], 0,                        // no panel grooves
               false, 0, 0,                  // no nut pocket — nut sits proud on the outer face
               false);
-        end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h, rib_t, rib_h, top);
+        end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h,
+                       rib_t, rib_h, rib_top_offset, top);
     }
 }
 
 // A grid of rib_count_v evenly-spaced vertical ribs crossed with rib_count_h
-// evenly-spaced horizontal ribs on the plate's outer face, clipped clear of
-// every rod's nut/washer landing area (a keepout disc, nut circumscribed
-// radius + a small wall margin) so the ribs never intrude on a hole or block
-// the nut from seating flat.
-module end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h, rib_t, rib_h, top) {
-    if ((rib_count_v > 0 || rib_count_h > 0) && rib_h > 0) {
+// evenly-spaced horizontal ribs on the plate's outer face, covering y from the
+// bottom edge up to h - rib_top_offset (the offset leaves the top band —
+// the terminal clearance — flat), clipped clear of every rod's nut/washer
+// landing area (a keepout disc, nut circumscribed radius + a small wall
+// margin) so the ribs never intrude on a hole or block the nut from seating
+// flat.
+module end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h,
+                      rib_t, rib_h, rib_top_offset, top) {
+    rib_span = h - rib_top_offset;          // ribbed region height, from y=0 up
+    if ((rib_count_v > 0 || rib_count_h > 0) && rib_h > 0 && rib_span > 0) {
         z0 = top ? t : -rib_h;
         keepout_r = nut_af / 2 / cos(30) + 2;   // hex nut circumscribed radius + wall margin
         translate([0, 0, z0])
@@ -49,9 +57,9 @@ module end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h, rib_t,
                 union() {
                     for (i = [1 : rib_count_v])
                         translate([i * w / (rib_count_v + 1) - rib_t / 2, 0, 0])
-                            cube([rib_t, h, rib_h]);
+                            cube([rib_t, rib_span, rib_h]);
                     for (j = [1 : rib_count_h])
-                        translate([0, j * h / (rib_count_h + 1) - rib_t / 2, 0])
+                        translate([0, j * rib_span / (rib_count_h + 1) - rib_t / 2, 0])
                             cube([w, rib_t, rib_h]);
                 }
                 for (c = centers)
