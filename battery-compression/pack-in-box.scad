@@ -17,44 +17,60 @@
 //   local z (stack axis)  -> box y (box_depth, the box's long dimension)
 //   local y (cell height) -> box z (vertical, up)
 //
-// Box sizing: box.scad's own posts sit flush with the plate edge (inset 0), so
-// the 4 corner posts occupy a post_size-wide strip at every edge, and (with
-// posts_along_depth=1) two more posts sit mid-span on the box's left/right
-// (x=0/x=box_width) edges. A first pass sized the box from the pack's own
-// footprint alone (ep_width/total_len + ~15-20mm) WITHOUT checking that against
-// the post footprints — an actual solid intersection render caught a real
-// ~8.85mm collision on both axes (verified with `intersection(){ union()
-// place_posts(...); union() seated_pack(); }`, which must render EMPTY). The
-// margins below are sized to clear post_size(25) plus the cradle rails/stop
-// (see below), not just the pack itself.
+// Box sizing — box_width clears every post, so box_depth doesn't have to:
+// box.scad's own posts sit flush with the plate edge (inset 0). A corner post
+// occupies a small post_size x post_size footprint AT the corner — it has BOTH
+// an x-range ([0,post_size] or [box_width-post_size,box_width]) AND a y-range
+// ([0,post_size] or [box_depth-post_size,box_depth]) — so it only collides with
+// something if BOTH ranges overlap. box_width below is sized so the pack's
+// x-range (and the cradle rails just outside it) sits ENTIRELY clear of every
+// post's x-range, corner posts included. Once that's true, a corner post's
+// y-range doesn't matter any more: it can share the exact same y as the pack's
+// end plate and still not collide, because their x-ranges never overlap. So
+// box_depth only needs to fit the pack's own length (assembly_len +
+// 2*rod_protrusion) plus a couple of small margins — not 2x the post size on
+// top of that. (An earlier pass gave box_depth its own ~25mm+margin allowance
+// per end "to clear the corner posts", which turned out to be unnecessary once
+// box_width already does that job — the pack's end plates now sit right beside
+// the corner posts, not inset from them.)
 //
-// box_depth (the long axis) is bounded below by the pack's own length
-// (assembly_len = 2 x end plates + the cell stack, ~310.5mm) PLUS the corner
-// posts (25mm) that sit at BOTH ends of this axis — that post tax is
-// unavoidable while the cells stand upright (this axis then must be a
-// horizontal, "footprint" axis, since terminals-up requires the cell HEIGHT
-// axis to be vertical instead). rod_protrusion (below, in battery-assembly.scad)
-// was trimmed from 15mm to 5mm — a real minimum, not just an eyeballed cut: the
-// nut is already recessed rod_nut_depth (5mm) INTO the plate via its pocket, so
-// rod_protrusion is only the witness thread beyond the nut/plate face, not
-// length the nut needs to sit on. Reorienting so the pack's long axis runs
-// along box_height instead would drop the post tax entirely, but only by laying
-// the cells on their side (terminals sideways, not up) — not done here; ask
-// first if you want that traded off.
+// Every claim above is checked, not just reasoned about: `part="collision_check"`
+// renders `intersection(){ union() place_posts(...); union() { seated_pack();
+// pack_cradle(); } }`, which must be EMPTY. tests/run.py's `post_pack_clear`
+// case runs this on every change.
 
 include <battery-assembly.scad>
 include <../openscad-modular-box/box.scad>
 
-box_width           = 278;   // clears the depth-edge posts (25mm) + cradle rails, each side
-box_depth           = 390;   // clears the corner posts (25mm) at each end, each side — the
-                              // longest dimension; can't get under ~385-390mm while the
-                              // cells stand upright (see header comment above)
-box_height          = 290;   // ep_height + ~2x20mm headroom for BMS/busbars on top
+box_width           = 290;   // ep_width + clears every post (25mm) + cradle rails, each
+                              // side, with a bit of extra buffer (see header comment)
 plate_corner_radius = 20;
 post_size           = 25;    // must be >= plate_corner_radius
 posts_along_width   = 0;
 posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pack
-                              // is heavy (4x 5.42kg cells + 2 printed end plates)
+                              // is heavy (4x 5.42kg cells + 2 printed end plates).
+                              // Its x-position is clear of the pack regardless of
+                              // box_depth — see header comment.
+
+// box_depth: just the pack's own length (assembly_len + 2*rod_protrusion = 310.5 +
+// 2*5 = 320.5mm) plus two small margins — NOT post clearance (see header comment).
+// The margins are asymmetric: pack_margin_low (12mm) must fit the cradle's
+// end-stop tab (cradle_stop_len + cradle_clearance, defined below) plus a hair;
+// pack_margin_high (5mm) is just wall/assembly tolerance, since nothing else
+// needs room at that end. box_depth MUST be a literal, not an expression
+// referencing pack_margin_low/high directly: OpenSCAD only resolves a
+// same-outer-file variable inside a REASSIGNMENT of an already-library-defined
+// name (box_depth defaults to 165 in box.scad) if that variable comes from a
+// DIFFERENTLY included file — a new variable defined later in THIS file (even
+// earlier in the same file, textually) silently resolves to undef there. Verified
+// with an isolated repro; battery-assembly.scad's own assembly_len/rod_protrusion
+// work fine here because they live in that OTHER included file. If you change
+// pack_margin_low/high or rod_protrusion, recompute this literal to match.
+pack_margin_low  = 12;
+pack_margin_high = 5;
+box_depth        = 337.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 12 + 5
+
+box_height          = 290;   // ep_height + ~2x20mm headroom for BMS/busbars on top
 
 part = "none";   // suppress both box.scad's AND battery-assembly.scad's own
                   // render switches (they share this variable) — pack_part below
@@ -78,10 +94,11 @@ cradle_stop_width = 100;
 // protrusion (nut + washer + thread) beyond the outer face of each end plate.
 total_len = assembly_len + 2 * rod_protrusion;
 
-// The compression assembly, rotated upright and centred on the box's bottom
-// plate. Not exploded — it always sits seated, regardless of the frame's gap.
+// The compression assembly, rotated upright and seated at the low-y end of the
+// box's bottom plate (not centred in y — see pack_margin_low/high above). Not
+// exploded — it always sits seated, regardless of the frame's gap.
 module seated_pack() {
-    translate([(box_width - ep_width) / 2, (box_depth - total_len) / 2, plate_thickness])
+    translate([(box_width - ep_width) / 2, pack_margin_low, plate_thickness])
         translate([0, total_len - rod_protrusion, 0])
             rotate([90, 0, 0])
                 compression_assembly(0);
@@ -94,7 +111,7 @@ module seated_pack() {
 module pack_cradle() {
     pack_x0 = (box_width - ep_width) / 2;
     pack_x1 = pack_x0 + ep_width;
-    pack_y0 = (box_depth - total_len) / 2;
+    pack_y0 = pack_margin_low;
     color("Silver") {
         translate([pack_x0 - cradle_clearance - cradle_wall, pack_y0, plate_thickness])
             cube([cradle_wall, total_len, cradle_height]);

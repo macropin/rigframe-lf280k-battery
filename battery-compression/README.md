@@ -123,35 +123,43 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `collision_check`) and overrides `openscad-modular-box`'s box parameters to
-`box_width=278, box_depth=390, box_height=290` (the assembly rotated upright),
-`plate_corner_radius=20`, `post_size=25`, `posts_along_depth=1` (a mid-span
-post on the long edges — the pack is heavy, ~23-25kg of cells + plates).
+`box_width=290, box_depth=337.5, box_height=290` (the assembly rotated
+upright), `plate_corner_radius=20`, `post_size=25`, `posts_along_depth=1` (a
+mid-span post on the long edges — the pack is heavy, ~23-25kg of cells +
+plates).
 
-**These margins are sized to clear the frame's own posts, not just the pack.**
-`openscad-modular-box`'s posts sit flush with the plate edge, so the corner
-posts occupy a `post_size`-wide (25mm) strip at every edge, and the
-`posts_along_depth=1` post adds two more mid-span on the left/right edges. A
-first pass sized the box from the pack's footprint alone (+15-20mm) without
-checking that against the post footprints — `part="collision_check"` (an
-actual solid `intersection()` of the posts against the seated pack + cradle,
-not just a bounding-box comparison) caught a real ~8.85mm overlap on both
-axes. `tests/run.py`'s `post_pack_clear` case renders this and asserts it's
-empty, so this can't silently regress.
+**`box_width` clears every post, so `box_depth` doesn't have to.**
+`openscad-modular-box`'s posts sit flush with the plate edge, so a corner post
+occupies a small `post_size`-square (25mm) footprint AT the corner — it only
+collides with something if BOTH its x-range and y-range overlap that thing.
+`box_width` is sized so the pack's x-range (and the cradle rails just outside
+it) sits entirely clear of every post's x-range, corner posts included. Once
+that's true, a post's y-range stops mattering — it can sit at the exact same y
+as the pack's end plate and still not collide, since their x-ranges never
+overlap. So `box_depth` only needs to fit the pack's own length
+(`assembly_len` + `2*rod_protrusion`, ~320.5mm) plus two small margins
+(`pack_margin_low`/`pack_margin_high`, 12mm/5mm — asymmetric because the low
+end also has to fit the cradle's end-stop tab) — **not** `2*post_size` on top
+of that. This is a real, checked claim, not just reasoning: `part=
+"collision_check"` renders `intersection(){ union() place_posts(...); union()
+{ seated_pack(); pack_cradle(); } }`, which must be EMPTY, and
+`tests/run.py`'s `post_pack_clear` case runs it on every change. An earlier
+pass gave `box_depth` its own post-clearance margin too (before `box_width`
+was wide enough to make that unnecessary), landing at 390mm; widening
+`box_width` (278→290) let `box_depth` drop to 337.5mm instead — the end
+plates now sit right beside the corner posts rather than inset from them.
 
-**Why `box_depth` (390mm) can't get much smaller.** `box_depth` is the pack's
-long axis, and it's lower-bounded by the pack's own length (`assembly_len`,
-~310.5mm: 2 end plates + the cell stack) PLUS the corner posts (25mm) that sit
-at BOTH ends of this axis — a tax that's unavoidable *as long as the cells
-stand upright*. `rod_protrusion` (battery-assembly.scad) was trimmed from
-15mm to 5mm to shrink this as far as reasonably possible while keeping that
-orientation — 5mm is a real minimum, not an eyeballed cut: the rod's nut is
-already recessed `rod_nut_depth` (5mm) INTO the plate via its pocket, so
-`rod_protrusion` is only the witness thread beyond the nut/plate face, not
-length the nut needs to sit on. Getting the longest dimension under ~340mm
-would require putting the pack's long axis along `box_height` instead (no
-corner-post tax there), but that means laying the cells on their side
-(terminals/vent facing sideways rather than up) — not done here without
-confirming that trade-off first.
+**A genuine OpenSCAD quirk, in case you touch this again:** `box_depth` must
+stay a literal, not an expression referencing `pack_margin_low`/`_high`
+directly. `box_depth` already has a default value inside `box.scad` (165), and
+reassigning an already-library-defined variable can only pull in variables
+from *other* included files (`assembly_len`/`rod_protrusion` from
+`battery-assembly.scad` work fine) — a brand-new variable defined later in
+*this same file*, even earlier in the same file textually, silently resolves
+to `undef` there instead. Confirmed with an isolated repro outside this
+project. If you change `pack_margin_low`/`_high`, `rod_protrusion`, or
+`stack_len`/`ep_thickness`, recompute `box_depth`'s literal by hand
+(`assembly_len + 2*rod_protrusion + pack_margin_low + pack_margin_high`).
 
 ## Cradle
 
