@@ -66,16 +66,16 @@ ep_rib_height      = 6;
 rod_diameter       = 6;
 // Clearance added to the rod hole diameter
 rod_hole_clearance = 0.6;
-// M6 hex nut across-flats (10mm) + fit clearance
+// M6 hex nut across-flats (10mm) + fit clearance. No pocket is cut for it (see
+// lib/end_plate.scad) — it's used only to size the ribs' keepout zone, a flat
+// landing area for the nut/washer on the plate's outer face.
 rod_nut_af         = 11.0;
-// Nut pocket depth
-rod_nut_depth      = 5;
-// Rod stock proud of each end plate's outer face. The nut itself is already
-// recessed rod_nut_depth (5mm) INTO the plate via its pocket, so this is just a
-// small witness length of thread beyond the nut/plate face, not extra length
-// the nut needs to sit on — kept minimal to shrink the assembly's overall
-// length (see pack-in-box.scad for why that matters: it drives the box's
-// longest dimension).
+// Rod stock proud of each end plate's outer face. With no pocket to recess the
+// nut into (removed — see lib/end_plate.scad), the nut sits proud on the
+// flat outer face; 5mm is the standard M6 hex nut thickness (ISO 4032), so the
+// rod ends flush with the nut's outer face once fully threaded on — no extra
+// witness thread beyond the nut. Also shrinks the assembly's overall length
+// (see pack-in-box.scad: it drives the box's longest dimension).
 rod_protrusion     = 5;
 
 /* [Display] */
@@ -111,11 +111,9 @@ module validate_assembly() {
     assert(ep_margin > 0, "ep_margin must be positive");
     nut_r = rod_nut_af / 2 / cos(30);
     assert(nut_r + 2 <= rod_inset,
-           "ep_margin is too small for the M6 nut pocket at rod_inset (increase ep_margin)");
+           "ep_margin is too small for the M6 nut/washer landing area at rod_inset (increase ep_margin)");
     assert(rod_hole_d < rod_nut_af, "rod_hole_d must be smaller than rod_nut_af");
     assert(ep_thickness > 0, "ep_thickness must be positive");
-    assert(rod_nut_depth > 0 && rod_nut_depth < ep_thickness,
-           "rod_nut_depth must be between 0 and ep_thickness");
     assert(ep_corner_radius > 0 && ep_corner_radius <= min(ep_width, ep_height) / 2,
            "ep_corner_radius must fit the plate footprint");
     assert(ep_edge_chamfer >= 0 && ep_edge_chamfer < ep_thickness / 2,
@@ -135,7 +133,7 @@ function rod_centers() = rod_layout(ep_width, ep_height, rod_inset);
 // outer face at z=0); top=true is the last plate (outer face at z=t).
 module the_end_plate(top = false) {
     end_plate(ep_width, ep_height, ep_thickness, ep_corner_radius, ep_edge_chamfer,
-              rod_centers(), rod_hole_d, rod_nut_af, rod_nut_depth,
+              rod_centers(), rod_hole_d, rod_nut_af,
               ep_rib_count_v, ep_rib_count_h, ep_rib_thickness, ep_rib_height, top);
 }
 

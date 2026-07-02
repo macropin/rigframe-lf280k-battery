@@ -10,9 +10,9 @@ fitted inside an appropriately-sized instance of the sibling
 fit-check.
 
 This project consumes `openscad-modular-box`'s lower-level modules directly
-(`chamfered_slab`, `plate_pocket`/`nut_pocket_void`, `plate()`) rather than
-reimplementing rounded-rect-slab-with-fastener-pockets geometry from scratch —
-see the header comments in `battery-assembly.scad` and `lib/end_plate.scad`.
+(`chamfered_slab`, `plate_pocket`, `plate()`) rather than reimplementing
+rounded-rect-slab-with-fastener-holes geometry from scratch — see the header
+comments in `battery-assembly.scad` and `lib/end_plate.scad`.
 
 ## Engineering basis
 
@@ -61,8 +61,13 @@ rod_inset`, so it clears the cell footprint on the x axis alone regardless of
 its y — the middle rod on each side sits at `y = ep_height/2`, inside the
 cell's own height range, without any clearance penalty.
 
-M6 hardware: `rod_hole_d` = 6.6mm (clearance), `rod_nut_af` = 11.0mm (M6 hex nut
-across-flats 10mm + 1mm fit, mirroring `box.scad`'s own nut-pocket convention).
+M6 hardware: `rod_hole_d` = 6.6mm (clearance). Every hole is a **plain
+clearance hole straight through the plate — no counterbore or nut pocket of
+any kind**; the nut sits proud on the flat outer face (washer against the
+plate, nut on the rod). `rod_nut_af` (11.0mm, M6 hex nut across-flats 10mm +
+1mm fit) is kept only to size the ribs' keepout zone below — a flat, unribbed
+landing area for the nut/washer to seat against, even without a pocket to sit
+in.
 
 ## Manufacturing approach
 
@@ -72,9 +77,10 @@ crosshatch of `ep_rib_count_v` (3) evenly-spaced vertical ribs and
 `ep_rib_count_h` (6) evenly-spaced horizontal ribs (`ep_rib_thickness` /
 `ep_rib_height`), matching `openscad-modular-box`'s "printable by design"
 philosophy (ribs are plain walls off a flat face, no overhangs, prints flat
-with no supports). Every rib is clipped clear of each rod's nut-pocket boss
-(see `lib/end_plate.scad`'s `end_plate_ribs()`) regardless of count, so the
-grid density can be tuned freely without risking a rib colliding with a hole.
+with no supports). Every rib is clipped clear of each rod's nut/washer landing
+area (see `lib/end_plate.scad`'s `end_plate_ribs()`) regardless of count, so
+the grid density can be tuned freely without risking a rib colliding with a
+hole or blocking a nut from seating flat.
 
 **Caveat:** a 10mm ribbed FDM plate is a reasonable fit-check / prototype
 fixture, but continuously reacting ~2.94kN over a ~228mm span for the pack's
