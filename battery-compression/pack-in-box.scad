@@ -5,8 +5,7 @@
 // libraries' own render switches, then compose manually.
 //
 // This is a fit-check, not a fully finished enclosure: there are no
-// terminal/busbar access cutouts in the box panels, and the cradle only
-// restrains lengthwise (Y) sliding at one end — see README.md for both as
+// terminal/busbar access cutouts in the box panels — see README.md for
 // follow-up work.
 //
 // battery-assembly.scad builds the compression assembly with the STACK axis
@@ -46,13 +45,13 @@ include <../openscad-modular-box/box.scad>
 // the width HAS to carry the post clearance: the corner posts overlap the
 // pack's y-range at both ends and the mid-depth posts overlap it at mid-span,
 // so the pack and its cradle rails must clear them all in x. Per side that is
-// post_size (25) + cradle rail (cradle_wall 4 + cradle_clearance 1) + a 2mm
-// post-to-rail gap = 32mm. ep_width is referenceable here (battery-assembly.scad
+// post_size (25) + cradle rail (cradle_wall 5 + cradle_clearance 0.5) + a 2mm
+// post-to-rail gap = 32.5mm. ep_width is referenceable here (battery-assembly.scad
 // is included before box.scad — see the quirk note below), but post_size and
 // the cradle_* values are not (box.scad's own later variable / this file's own
-// variables), hence the literal 32: recompute if you change post_size,
+// variables), hence the literal 32.5: recompute if you change post_size,
 // cradle_wall or cradle_clearance.
-box_width           = ep_width + 2 * 32;   // 213.7 + 64 = 277.7
+box_width           = ep_width + 2 * 32.5;   // 213.7 + 65 = 278.7
 plate_corner_radius = 20;
 post_size           = 25;    // must be >= plate_corner_radius
 posts_along_width   = 0;
@@ -63,10 +62,10 @@ posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pac
 
 // box_depth: just the pack's own length (assembly_len + 2*rod_protrusion = 310.5 +
 // 2*5 = 320.5mm) plus two small margins — NOT post clearance (see header comment).
-// The margins are asymmetric: pack_margin_low (12mm) must fit the cradle's
-// end-stop tab (cradle_stop_len + cradle_clearance, defined below) plus a hair;
-// pack_margin_high (5mm) is just wall/assembly tolerance, since nothing else
-// needs room at that end. box_depth MUST be a literal, not an expression
+// The margins are symmetric: each end must fit a cradle end-stop tab
+// (cradle_stop_len + cradle_clearance, defined below) plus a hair, since the
+// cradle blocks BOTH directions of the long axis. box_depth MUST be a literal,
+// not an expression
 // referencing pack_margin_low/high: when the outer file reassigns a variable a
 // library already defines (box_depth defaults to 165 in box.scad), OpenSCAD
 // evaluates the override expression AT THE LIBRARY'S ORIGINAL DEFINITION SITE,
@@ -77,9 +76,9 @@ posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pac
 // plate_thickness do not (defined below box_depth inside box.scad). Verified
 // with isolated repros. If you change pack_margin_low/high or rod_protrusion,
 // recompute this literal to match.
-pack_margin_low  = 12;
-pack_margin_high = 5;
-box_depth        = 337.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 12 + 5
+pack_margin_low  = 7;    // cradle_stop_len(5) + cradle_clearance(0.5) + 1.5 hair
+pack_margin_high = 7;
+box_depth        = 334.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 7 + 7
 
 // box_height: the interior height (between the bottom and top plates' inner
 // faces) exactly equals the compression end plates' height, so the panels span
@@ -99,13 +98,13 @@ part = "none";   // suppress both box.scad's AND battery-assembly.scad's own
 
 /* [Cradle] */
 // Lip rail wall thickness (restrains the pack from sliding laterally, x-axis)
-cradle_wall       = 4;
+cradle_wall       = 5;
 // Lip rail / end-stop height off the bottom plate
-cradle_height     = 15;
+cradle_height     = 5;
 // Fit clearance between the pack's edge and the cradle (per side)
-cradle_clearance  = 1;
+cradle_clearance  = 0.5;
 // End-stop tab length along the depth (y) axis
-cradle_stop_len   = 10;
+cradle_stop_len   = 5;
 // End-stop tab width (centred on box_width, kept clear of the corner posts —
 // see the header comment; the corner posts occupy the outer post_size strip on
 // each side, so the stop must be narrower than box_width - 2*post_size)
@@ -126,21 +125,22 @@ module seated_pack() {
 }
 
 // Two lip rails along the pack's long edges (restrain lateral/x sliding) plus
-// one end-stop tab at the low-y end (restrains gross lengthwise/y sliding in
-// that direction only — the open end still needs a strap or bracket once the
-// pack is installed; see README.md).
+// an end-stop tab at EACH end (restrain lengthwise/y sliding in both
+// directions — the pack drops in from above and is captured on all four
+// sides; only lift-off in z is unrestrained).
 module pack_cradle() {
     pack_x0 = (box_width - ep_width) / 2;
     pack_x1 = pack_x0 + ep_width;
     pack_y0 = pack_margin_low;
+    pack_y1 = pack_y0 + total_len;
     color("Silver") {
         translate([pack_x0 - cradle_clearance - cradle_wall, pack_y0, plate_thickness])
             cube([cradle_wall, total_len, cradle_height]);
         translate([pack_x1 + cradle_clearance, pack_y0, plate_thickness])
             cube([cradle_wall, total_len, cradle_height]);
-        translate([box_width / 2 - cradle_stop_width / 2,
-                    pack_y0 - cradle_clearance - cradle_stop_len, plate_thickness])
-            cube([cradle_stop_width, cradle_stop_len, cradle_height]);
+        for (y = [pack_y0 - cradle_clearance - cradle_stop_len, pack_y1 + cradle_clearance])
+            translate([box_width / 2 - cradle_stop_width / 2, y, plate_thickness])
+                cube([cradle_stop_width, cradle_stop_len, cradle_height]);
     }
 }
 

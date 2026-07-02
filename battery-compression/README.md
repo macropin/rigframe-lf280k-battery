@@ -131,7 +131,7 @@ a redesign: set `ep_rib_count_v = ep_rib_count_h = 0` and reduce `ep_thickness`.
 | 6 | M6 threaded rod | ~320.5mm (`assembly_len + 2*rod_protrusion`) |
 | 12 | M6 hex nut | 2 per rod |
 | 2 | cradle rail | printed, `box.scad`'s bottom plate + `pack_cradle()` (pack-in-box.scad only) |
-| 1 | cradle end-stop | printed, same as above |
+| 2 | cradle end-stop | printed, same as above (one per end) |
 
 The rows above the line are from `make bom` (`battery-assembly.scad`, `part="bom"`).
 The cradle rows are `pack-in-box.scad`-only geometry and aren't in that report.
@@ -160,14 +160,14 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `collision_check`) and overrides `openscad-modular-box`'s box parameters to
-`box_width=277.7, box_depth=337.5, box_height=248.5` (the assembly rotated
+`box_width=278.7, box_depth=334.5, box_height=248.5` (the assembly rotated
 upright), `plate_corner_radius=20`, `post_size=25`, `posts_along_depth=1` (a
 mid-span post on the long edges — the pack is heavy, ~23-25kg of cells +
 plates). `box_height` is `ep_height + 2*plate_thickness` — the interior
 height exactly equals the compression end plates' height, so the panels span
 floor to lid flush with no headroom (the terminal clearance the cells need is
 already inside `ep_height`). `box_width` is the minimum that clears every
-post: `ep_width + 2*(post_size + cradle rail + 2mm gap)` = `ep_width + 64` —
+post: `ep_width + 2*(post_size + cradle rail + 2mm gap)` = `ep_width + 65` —
 unlike the depth, the width genuinely has to carry the post clearance, since
 the corner posts overlap the pack's y-range at both ends and the mid-depth
 posts overlap it at mid-span, so the pack and its cradle rails must clear all
@@ -183,17 +183,17 @@ that's true, a post's y-range stops mattering — it can sit at the exact same y
 as the pack's end plate and still not collide, since their x-ranges never
 overlap. So `box_depth` only needs to fit the pack's own length
 (`assembly_len` + `2*rod_protrusion`, ~320.5mm) plus two small margins
-(`pack_margin_low`/`pack_margin_high`, 12mm/5mm — asymmetric because the low
-end also has to fit the cradle's end-stop tab) — **not** `2*post_size` on top
-of that. This is a real, checked claim, not just reasoning: `part=
-"collision_check"` renders `intersection(){ union() place_posts(...); union()
-{ seated_pack(); pack_cradle(); } }`, which must be EMPTY, and
-`tests/run.py`'s `post_pack_clear` case runs it on every change. An earlier
-pass gave `box_depth` its own post-clearance margin too (before `box_width`
-was wide enough to make that unnecessary), landing at 390mm; keeping
-`box_width` just wide enough to clear the posts lets `box_depth` drop to
-337.5mm instead — the end plates sit right beside the corner posts (in y)
-and 2mm off the posts' inner faces (in x), rather than inset from them.
+(`pack_margin_low`/`pack_margin_high`, 7mm each — sized for a cradle
+end-stop tab at each end) — **not** `2*post_size` on top of that. This is a
+real, checked claim, not just reasoning: `part="collision_check"` renders
+`intersection(){ union() place_posts(...); union() { seated_pack();
+pack_cradle(); } }`, which must be EMPTY, and `tests/run.py`'s
+`post_pack_clear` case runs it on every change. An earlier pass gave
+`box_depth` its own post-clearance margin too (before `box_width` was wide
+enough to make that unnecessary), landing at 390mm; keeping `box_width` just
+wide enough to clear the posts lets `box_depth` drop to 334.5mm instead — the
+end plates sit right beside the corner posts (in y) and 2mm off the posts'
+inner faces (in x), rather than inset from them.
 
 **A genuine OpenSCAD quirk, in case you touch this again:** when the outer
 file reassigns a variable a library already defines (`box_depth`/`box_height`
@@ -215,24 +215,23 @@ references `ep_height` but hardcodes the `8` for `plate_thickness`.
 Two lip rails run the pack's full length just outside its side edges
 (`cradle_wall`-thick, `cradle_height` tall, `cradle_clearance` fit gap),
 restraining lateral (x) sliding, plus a centred end-stop tab
-(`cradle_stop_width` x `cradle_stop_len`) at the low-y end, restraining gross
-lengthwise (y) sliding in that direction. Both are plain printed geometry
-(`pack_cradle()` in `pack-in-box.scad`), not fastened to the frame — they rely
-on the existing post positions for clearance, not on reusing the posts' own
-bolt holes (those are already committed to fastening the posts to the plate).
+(`cradle_stop_width` x `cradle_stop_len`) at **each end**, restraining
+lengthwise (y) sliding in both directions — the pack drops in from above and
+is captured on all four sides. All plain printed geometry (`pack_cradle()` in
+`pack-in-box.scad`), not fastened to the frame — it relies on the existing
+post positions for clearance, not on reusing the posts' own bolt holes (those
+are already committed to fastening the posts to the plate).
 
-**Not a full restraint:** the end-stop only blocks one direction along the
-long axis — the open end still needs a strap, bracket, or the box's own
-wiring/BMS harness to stop the pack sliding back out under vibration. See
-"Not built in this pass" below.
+**Remaining freedom:** only lift-off in z is unrestrained — under inversion
+or severe vibration the pack could ride up out of the cradle. In practice the
+box's top plate sits flush on the end plates (see `box_height` above), which
+bounds that travel to essentially zero once the box is closed.
 
 ## Not built in this pass
 
 `pack-in-box.scad` is a **fit-check**, not a finished, wired enclosure:
 
 - No terminal/busbar access cutouts in the box panels.
-- No restraint at the cradle's open end (see "Cradle" above) — only one end of
-  the long axis is blocked.
 
-Both are natural follow-ups once the physical end plates and box are printed
-and test-fitted.
+A natural follow-up once the physical end plates and box are printed and
+test-fitted.
