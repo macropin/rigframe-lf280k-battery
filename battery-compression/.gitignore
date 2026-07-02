@@ -1,0 +1,14 @@
+.DS_Store
+
+# Rendered STL output (regenerate with `make stl`)
+*.stl
+
+# Stray previews rendered at repo root; committed previews live in images/
+/preview-*.png
+
+# Python bytecode from the test runner
+__pycache__/
+*.pyc
+
+# Scratch / temporary working files
+/tmp/

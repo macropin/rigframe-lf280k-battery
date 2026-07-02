@@ -1,0 +1,68 @@
+# Makefile — battery-compression: LF280K x4 end plates + fit-check inside a box.
+#
+# Mirrors ../openscad-modular-box/Makefile's style: OPENSCAD is unquoted here and
+# quoted at every use site so the spaced, snapshot-versioned .app path survives
+# the shell. Override it like `make OPENSCAD=openscad`.
+
+OPENSCAD ?= /Applications/OpenSCAD (2026.04.26 Snapshot).app/Contents/MacOS/OpenSCAD
+PY        = python3
+SRC       = battery-assembly.scad
+LIBS      = $(wildcard lib/*.scad)
+BOXLIB    = ../openscad-modular-box/box.scad $(wildcard ../openscad-modular-box/lib/*.scad)
+IMG       = images
+RUNNER    = tests/run.py
+STL       = end-plate.stl assembled-exploded.stl pack-in-box.stl
+PREVIEWS  = $(IMG)/preview-assembled.png $(IMG)/preview-exploded.png \
+            $(IMG)/preview-end-plate.png $(IMG)/preview-pack-in-box.png
+
+.PHONY: all stl previews bom test clean
+
+all: stl previews
+
+## stl: render the printable / reference STLs (end plate, exploded assembly, pack-in-box fit-check)
+stl: $(STL)
+
+end-plate.stl: $(SRC) $(LIBS)
+	"$(OPENSCAD)" -D 'part="end_plate"' -o $@ $<
+
+assembled-exploded.stl: $(SRC) $(LIBS)
+	"$(OPENSCAD)" -D 'part="exploded"' -o $@ $<
+
+pack-in-box.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
+	"$(OPENSCAD)" -D 'pack_part="assembled"' -o $@ $<
+
+## previews: render the README preview images into images/
+previews: $(PREVIEWS)
+
+$(IMG):
+	mkdir -p $(IMG)
+
+$(IMG)/preview-assembled.png: $(SRC) $(LIBS) | $(IMG)
+	"$(OPENSCAD)" -D 'part="assembled"' -o $@ --render --imgsize 1000,900 \
+		--autocenter --viewall --camera 0,0,0,60,0,25,0 --colorscheme Tomorrow $<
+
+$(IMG)/preview-exploded.png: $(SRC) $(LIBS) | $(IMG)
+	"$(OPENSCAD)" -D 'part="exploded"' -o $@ --render --imgsize 1000,900 \
+		--autocenter --viewall --camera 0,0,0,60,0,25,0 --colorscheme Tomorrow $<
+
+$(IMG)/preview-end-plate.png: $(SRC) $(LIBS) | $(IMG)
+	"$(OPENSCAD)" -D 'part="end_plate"' -o $@ --render --imgsize 1000,900 \
+		--autocenter --viewall --camera 0,0,0,45,0,0,0 --colorscheme Tomorrow $<
+
+$(IMG)/preview-pack-in-box.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IMG)
+	"$(OPENSCAD)" -D 'pack_part="assembled"' -o $@ --render --imgsize 1100,850 \
+		--autocenter --viewall --camera 0,0,0,60,0,30,0 --colorscheme Tomorrow $<
+
+## bom: print the bill of materials (computed by battery-assembly.scad itself)
+bom:
+	@mkdir -p tmp
+	@"$(OPENSCAD)" -D 'part="bom"' -o tmp/bom.stl $(SRC) 2>&1 | grep 'BOM|' || true
+
+## test: render every part and check for a valid, closed-manifold STL
+test:
+	OPENSCAD="$(OPENSCAD)" $(PY) $(RUNNER)
+
+## clean: remove rendered output
+clean:
+	rm -f $(STL) $(PREVIEWS)
+	rm -rf tmp
