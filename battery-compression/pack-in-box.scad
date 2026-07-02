@@ -42,8 +42,17 @@
 include <battery-assembly.scad>
 include <../openscad-modular-box/box.scad>
 
-box_width           = 290;   // ep_width + clears every post (25mm) + cradle rails, each
-                              // side, with a bit of extra buffer (see header comment)
+// box_width: the minimum that clears every post. Unlike box_depth (see below),
+// the width HAS to carry the post clearance: the corner posts overlap the
+// pack's y-range at both ends and the mid-depth posts overlap it at mid-span,
+// so the pack and its cradle rails must clear them all in x. Per side that is
+// post_size (25) + cradle rail (cradle_wall 4 + cradle_clearance 1) + a 2mm
+// post-to-rail gap = 32mm. ep_width is referenceable here (battery-assembly.scad
+// is included before box.scad — see the quirk note below), but post_size and
+// the cradle_* values are not (box.scad's own later variable / this file's own
+// variables), hence the literal 32: recompute if you change post_size,
+// cradle_wall or cradle_clearance.
+box_width           = ep_width + 2 * 32;   // 213.7 + 64 = 277.7
 plate_corner_radius = 20;
 post_size           = 25;    // must be >= plate_corner_radius
 posts_along_width   = 0;

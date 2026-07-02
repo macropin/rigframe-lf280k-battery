@@ -160,13 +160,18 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `collision_check`) and overrides `openscad-modular-box`'s box parameters to
-`box_width=290, box_depth=337.5, box_height=248.5` (the assembly rotated
+`box_width=277.7, box_depth=337.5, box_height=248.5` (the assembly rotated
 upright), `plate_corner_radius=20`, `post_size=25`, `posts_along_depth=1` (a
 mid-span post on the long edges — the pack is heavy, ~23-25kg of cells +
 plates). `box_height` is `ep_height + 2*plate_thickness` — the interior
 height exactly equals the compression end plates' height, so the panels span
 floor to lid flush with no headroom (the terminal clearance the cells need is
-already inside `ep_height`).
+already inside `ep_height`). `box_width` is the minimum that clears every
+post: `ep_width + 2*(post_size + cradle rail + 2mm gap)` = `ep_width + 64` —
+unlike the depth, the width genuinely has to carry the post clearance, since
+the corner posts overlap the pack's y-range at both ends and the mid-depth
+posts overlap it at mid-span, so the pack and its cradle rails must clear all
+of them in x.
 
 **`box_width` clears every post, so `box_depth` doesn't have to.**
 `openscad-modular-box`'s posts sit flush with the plate edge, so a corner post
@@ -185,9 +190,10 @@ of that. This is a real, checked claim, not just reasoning: `part=
 { seated_pack(); pack_cradle(); } }`, which must be EMPTY, and
 `tests/run.py`'s `post_pack_clear` case runs it on every change. An earlier
 pass gave `box_depth` its own post-clearance margin too (before `box_width`
-was wide enough to make that unnecessary), landing at 390mm; widening
-`box_width` (278→290) let `box_depth` drop to 337.5mm instead — the end
-plates now sit right beside the corner posts rather than inset from them.
+was wide enough to make that unnecessary), landing at 390mm; keeping
+`box_width` just wide enough to clear the posts lets `box_depth` drop to
+337.5mm instead — the end plates sit right beside the corner posts (in y)
+and 2mm off the posts' inner faces (in x), rather than inset from them.
 
 **A genuine OpenSCAD quirk, in case you touch this again:** when the outer
 file reassigns a variable a library already defines (`box_depth`/`box_height`
