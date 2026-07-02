@@ -43,14 +43,17 @@ RENDER_CASES = [
 MANIFOLD_NAMES = {"end_plate", "cell"}
 
 # Renders expected to produce EMPTY geometry: every rod must clear the cell
-# footprint over the whole stack length, and the frame's posts must clear the
-# seated pack + cradle (caught a real ~8.85mm collision here once — see
-# pack-in-box.scad's header comment). hardwarnings is deliberately off here —
-# OpenSCAD warns on an empty top-level object, and --hardwarnings would turn
-# that expected warning into a hard failure.
+# footprint over the whole stack length, the frame's posts must clear the
+# seated pack (caught a real ~8.85mm collision once), and the pack must seat
+# in the pocketed plates without touching them (caught the end plates' rib
+# grids punching into the pocket's end walls once — see pack-in-box.scad).
+# hardwarnings is deliberately off here — OpenSCAD warns on an empty top-level
+# object, and --hardwarnings would turn that expected warning into a hard
+# failure.
 EMPTY_CASES = [
     ("rod_clearance",    SRC,     ['part="rod_clearance"']),
     ("post_pack_clear",  BOX_SRC, ['pack_part="collision_check"']),
+    ("pocket_fit",       BOX_SRC, ['pack_part="pocket_check"']),
 ]
 
 # --- ANSI helpers ------------------------------------------------------------

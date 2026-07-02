@@ -130,14 +130,11 @@ a redesign: set `ep_rib_count_v = ep_rib_count_h = 0` and reduce `ep_thickness`.
 | 5 | separator | 0.5mm yellow fibreglass sheet |
 | 6 | M6 threaded rod | ~320.5mm (`assembly_len + 2*rod_protrusion`) |
 | 12 | M6 hex nut | 2 per rod |
-| 2 | cradle rail | printed, `box.scad`'s bottom plate + `pack_cradle()` (pack-in-box.scad only) |
-| 2 | cradle end-stop | printed, same as above (one per end) |
-
-The rows above the line are from `make bom` (`battery-assembly.scad`, `part="bom"`).
-The cradle rows are `pack-in-box.scad`-only geometry and aren't in that report.
 
 Run `make bom` to print this computed from the model itself (`part="bom"`),
-so it can never drift from the geometry.
+so it can never drift from the geometry. The pack is located inside the box by
+pockets cut into the box's own (thickened) top and bottom plates — see below —
+so there are no separate cradle parts.
 
 ## Rendering
 
@@ -159,41 +156,40 @@ Parts (`battery-assembly.scad`'s `part=` Customizer field): `assembled`,
 render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
-`collision_check`) and overrides `openscad-modular-box`'s box parameters to
-`box_width=278.7, box_depth=334.5, box_height=248.5` (the assembly rotated
-upright), `plate_corner_radius=20`, `post_size=25`, `posts_along_depth=1` (a
-mid-span post on the long edges — the pack is heavy, ~23-25kg of cells +
-plates). `box_height` is `ep_height + 2*plate_thickness` — the interior
-height exactly equals the compression end plates' height, so the panels span
-floor to lid flush with no headroom (the terminal clearance the cells need is
-already inside `ep_height`). `box_width` is the minimum that clears every
-post: `ep_width + 2*(post_size + cradle rail + 2mm gap)` = `ep_width + 65` —
-unlike the depth, the width genuinely has to carry the post clearance, since
-the corner posts overlap the pack's y-range at both ends and the mid-depth
-posts overlap it at mid-span, so the pack and its cradle rails must clear all
-of them in x.
+`collision_check`/`pocket_check`) and overrides `openscad-modular-box`'s box
+parameters to `box_width=267.7, box_depth=339.5, box_height=248.5` (the
+assembly rotated upright), `plate_thickness=16` (the stock 8mm + the 8mm pack
+pocket, see below), `plate_corner_radius=20`, `post_size=25`,
+`posts_along_depth=1` (a mid-span post on the long edges — the pack is heavy,
+~23-25kg of cells + plates). `box_height` is
+`ep_height + 2*(plate_thickness - pack_pocket_depth)` — the pack seats 8mm
+into each plate's pocket, so the pocket-floor-to-pocket-floor distance exactly
+equals the end plates' height. `box_width` is the minimum that clears every
+post: `ep_width + 2*(post_size + 2mm gap)` = `ep_width + 54` — unlike the
+depth, the width genuinely has to carry the post clearance, since the corner
+posts overlap the pack's y-range at both ends and the mid-depth posts overlap
+it at mid-span, so the pack must clear all of them in x.
 
 **`box_width` clears every post, so `box_depth` doesn't have to.**
 `openscad-modular-box`'s posts sit flush with the plate edge, so a corner post
 occupies a small `post_size`-square (25mm) footprint AT the corner — it only
 collides with something if BOTH its x-range and y-range overlap that thing.
-`box_width` is sized so the pack's x-range (and the cradle rails just outside
-it) sits entirely clear of every post's x-range, corner posts included. Once
-that's true, a post's y-range stops mattering — it can sit at the exact same y
-as the pack's end plate and still not collide, since their x-ranges never
-overlap. So `box_depth` only needs to fit the pack's own length
-(`assembly_len` + `2*rod_protrusion`, ~320.5mm) plus two small margins
-(`pack_margin_low`/`pack_margin_high`, 7mm each — sized for a cradle
-end-stop tab at each end) — **not** `2*post_size` on top of that. This is a
-real, checked claim, not just reasoning: `part="collision_check"` renders
-`intersection(){ union() place_posts(...); union() { seated_pack();
-pack_cradle(); } }`, which must be EMPTY, and `tests/run.py`'s
-`post_pack_clear` case runs it on every change. An earlier pass gave
-`box_depth` its own post-clearance margin too (before `box_width` was wide
-enough to make that unnecessary), landing at 390mm; keeping `box_width` just
-wide enough to clear the posts lets `box_depth` drop to 334.5mm instead — the
-end plates sit right beside the corner posts (in y) and 2mm off the posts'
-inner faces (in x), rather than inset from them.
+`box_width` is sized so the pack's x-range sits entirely clear of every
+post's x-range, corner posts included. Once that's true, a post's y-range
+stops mattering — it can sit at the exact same y as the pack's end plate and
+still not collide, since their x-ranges never overlap. So `box_depth` only
+needs to fit the pack's own length (`assembly_len` + `2*rod_protrusion`,
+~320.5mm) plus two small margins (`pack_margin_low`/`pack_margin_high`, 9.5mm
+each — sized so the pocket's end walls come out 8mm thick) — **not**
+`2*post_size` on top of that. This is a real, checked claim, not just
+reasoning: `part="collision_check"` renders `intersection(){ union()
+place_posts(...); union() seated_pack(); }`, which must be EMPTY, and
+`tests/run.py`'s `post_pack_clear` case runs it on every change. An earlier
+pass gave `box_depth` its own post-clearance margin too (before `box_width`
+was wide enough to make that unnecessary), landing at 390mm; keeping
+`box_width` just wide enough to clear the posts lets `box_depth` drop to
+339.5mm instead — the end plates sit right beside the corner posts (in y) and
+2mm off the posts' inner faces (in x), rather than inset from them.
 
 **A genuine OpenSCAD quirk, in case you touch this again:** when the outer
 file reassigns a variable a library already defines (`box_depth`/`box_height`
@@ -207,25 +203,35 @@ qualify (it's included before `box.scad`); this file's own
 below `box_depth`/`box_height` inside `box.scad`) — all of these silently
 resolve to `undef`. Confirmed with isolated repros. Hence `box_depth` is a
 hand-computed literal (`assembly_len + 2*rod_protrusion + pack_margin_low +
-pack_margin_high` — recompute if you change any of those), and `box_height`
-references `ep_height` but hardcodes the `8` for `plate_thickness`.
+pack_margin_high` — recompute if you change any of those), and
+`box_height`/`box_width` reference `ep_height`/`ep_width` but hardcode the
+plate-thickness/pocket-depth/post-size contributions.
 
-## Cradle
+## Pack pocket
 
-Two lip rails run the pack's full length just outside its side edges
-(`cradle_wall`-thick, `cradle_height` tall, `cradle_clearance` fit gap),
-restraining lateral (x) sliding, plus a centred end-stop tab
-(`cradle_stop_width` x `cradle_stop_len`) at **each end**, restraining
-lengthwise (y) sliding in both directions — the pack drops in from above and
-is captured on all four sides. All plain printed geometry (`pack_cradle()` in
-`pack-in-box.scad`), not fastened to the frame — it relies on the existing
-post positions for clearance, not on reusing the posts' own bolt holes (those
-are already committed to fastening the posts to the plate).
+The box's top and bottom plates are thickened from the stock 8mm to 16mm
+(`plate_thickness=16`), and a pocket the size of the pack's footprint is cut
+`pack_pocket_depth` (8mm) into each plate's **inner** face
+(`pocketed_plate()` in `pack-in-box.scad`, a `difference()` on the stock
+`the_plate()` — the same customise-a-plate pattern as the radio-go-box
+example). A full 8mm of solid plate remains under/over each pocket floor. The
+pack seats 8mm into the bottom pocket and its top edge seats 8mm into the top
+plate's pocket, so once the box is bolted together the pack is **fully
+captive on every axis** — no separate cradle parts, nothing fastened to the
+frame.
 
-**Remaining freedom:** only lift-off in z is unrestrained — under inversion
-or severe vibration the pack could ride up out of the cradle. In practice the
-box's top plate sits flush on the end plates (see `box_height` above), which
-bounds that travel to essentially zero once the box is closed.
+The pocket is sized to the pack's true envelope at plate level: `ep_width` ×
+`assembly_len` **plus the rib grids** — the end plates' stiffening ribs
+protrude `ep_rib_height` (6mm) beyond each plate's outer face and run the
+plate's full height, right down to pocket level. This wasn't hypothetical:
+the first cut covered only the end-plate faces, and a solid-intersection
+check caught the ribs punching into the pocket's end walls. That check is now
+permanent — `pack_part="pocket_check"` intersects the pocketed plates with
+the seated pack (must render EMPTY), and `tests/run.py`'s `pocket_fit` case
+runs it on every change, alongside `post_pack_clear`.
+
+A `pack_pocket_clearance` (0.5mm per side) fit gap is applied all round, so
+the pack drops in without force but can't rattle far.
 
 ## Not built in this pass
 
