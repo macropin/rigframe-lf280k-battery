@@ -58,22 +58,31 @@ posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pac
 // end-stop tab (cradle_stop_len + cradle_clearance, defined below) plus a hair;
 // pack_margin_high (5mm) is just wall/assembly tolerance, since nothing else
 // needs room at that end. box_depth MUST be a literal, not an expression
-// referencing pack_margin_low/high directly: OpenSCAD only resolves a
-// same-outer-file variable inside a REASSIGNMENT of an already-library-defined
-// name (box_depth defaults to 165 in box.scad) if that variable comes from a
-// DIFFERENTLY included file — a new variable defined later in THIS file (even
-// earlier in the same file, textually) silently resolves to undef there. Verified
-// with an isolated repro; battery-assembly.scad's own assembly_len/rod_protrusion
-// work fine here because they live in that OTHER included file. If you change
-// pack_margin_low/high or rod_protrusion, recompute this literal to match.
+// referencing pack_margin_low/high: when the outer file reassigns a variable a
+// library already defines (box_depth defaults to 165 in box.scad), OpenSCAD
+// evaluates the override expression AT THE LIBRARY'S ORIGINAL DEFINITION SITE,
+// so it can only reference variables already defined by that point in
+// evaluation order. battery-assembly.scad's assembly_len/rod_protrusion qualify
+// (it's included before box.scad); this file's own pack_margin_low/high do not
+// (they come after the include), and even box.scad's own later variables like
+// plate_thickness do not (defined below box_depth inside box.scad). Verified
+// with isolated repros. If you change pack_margin_low/high or rod_protrusion,
+// recompute this literal to match.
 pack_margin_low  = 12;
 pack_margin_high = 5;
 box_depth        = 337.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 12 + 5
 
-box_height          = 290;   // ep_height (232.5, now bottom-aligned + ep_terminal_clearance)
-                              // + ~57.5mm headroom for BMS/busbars on top — generous since
-                              // ep_height shrank when the cell became bottom-aligned; left
-                              // unchanged here as it's still comfortably valid, just roomier
+// box_height: the interior height (between the bottom and top plates' inner
+// faces) exactly equals the compression end plates' height, so the panels span
+// floor to lid flush, with no headroom — the terminal clearance the cells need
+// is already inside ep_height (the plate is ep_terminal_clearance taller than
+// the cell). ep_height is referenceable here (battery-assembly.scad is included
+// before box.scad, so it's defined by box_height's evaluation point — see the
+// quirk note above), but plate_thickness is NOT: box.scad defines it AFTER
+// box_height in its own file, so it's still undef when this override is
+// evaluated. Hence the literal 8 (box.scad's plate_thickness default) —
+// recompute if you ever override plate_thickness.
+box_height          = ep_height + 2 * 8;   // 232.5 + 16 = 248.5
 
 part = "none";   // suppress both box.scad's AND battery-assembly.scad's own
                   // render switches (they share this variable) — pack_part below

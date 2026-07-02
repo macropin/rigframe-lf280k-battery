@@ -160,10 +160,13 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `collision_check`) and overrides `openscad-modular-box`'s box parameters to
-`box_width=290, box_depth=337.5, box_height=290` (the assembly rotated
+`box_width=290, box_depth=337.5, box_height=248.5` (the assembly rotated
 upright), `plate_corner_radius=20`, `post_size=25`, `posts_along_depth=1` (a
 mid-span post on the long edges — the pack is heavy, ~23-25kg of cells +
-plates).
+plates). `box_height` is `ep_height + 2*plate_thickness` — the interior
+height exactly equals the compression end plates' height, so the panels span
+floor to lid flush with no headroom (the terminal clearance the cells need is
+already inside `ep_height`).
 
 **`box_width` clears every post, so `box_depth` doesn't have to.**
 `openscad-modular-box`'s posts sit flush with the plate edge, so a corner post
@@ -186,17 +189,20 @@ was wide enough to make that unnecessary), landing at 390mm; widening
 `box_width` (278→290) let `box_depth` drop to 337.5mm instead — the end
 plates now sit right beside the corner posts rather than inset from them.
 
-**A genuine OpenSCAD quirk, in case you touch this again:** `box_depth` must
-stay a literal, not an expression referencing `pack_margin_low`/`_high`
-directly. `box_depth` already has a default value inside `box.scad` (165), and
-reassigning an already-library-defined variable can only pull in variables
-from *other* included files (`assembly_len`/`rod_protrusion` from
-`battery-assembly.scad` work fine) — a brand-new variable defined later in
-*this same file*, even earlier in the same file textually, silently resolves
-to `undef` there instead. Confirmed with an isolated repro outside this
-project. If you change `pack_margin_low`/`_high`, `rod_protrusion`, or
-`stack_len`/`ep_thickness`, recompute `box_depth`'s literal by hand
-(`assembly_len + 2*rod_protrusion + pack_margin_low + pack_margin_high`).
+**A genuine OpenSCAD quirk, in case you touch this again:** when the outer
+file reassigns a variable a library already defines (`box_depth`/`box_height`
+default to values inside `box.scad`), OpenSCAD evaluates the override
+expression **at the library's original definition site**, so it can only
+reference variables already defined by that point in evaluation order.
+`assembly_len`/`rod_protrusion`/`ep_height` from `battery-assembly.scad`
+qualify (it's included before `box.scad`); this file's own
+`pack_margin_low`/`_high` do not (defined after the include), and even
+`box.scad`'s *own later variables* like `plate_thickness` do not (defined
+below `box_depth`/`box_height` inside `box.scad`) — all of these silently
+resolve to `undef`. Confirmed with isolated repros. Hence `box_depth` is a
+hand-computed literal (`assembly_len + 2*rod_protrusion + pack_margin_low +
+pack_margin_high` — recompute if you change any of those), and `box_height`
+references `ep_height` but hardcodes the `8` for `plate_thickness`.
 
 ## Cradle
 
