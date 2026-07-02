@@ -90,6 +90,12 @@ ep_width     = cell_width + 2 * ep_margin;
 ep_height    = cell_height_total + 2 * ep_margin;
 rod_inset    = ep_margin / 2;
 rod_hole_d   = rod_diameter + rod_hole_clearance;
+// The 3 rods in each side column are spaced one quarter of the cell's height
+// apart, centred on the cell's own vertical middle (NOT the plate's middle,
+// though they only differ by ep_margin's contribution, which is symmetric) —
+// see rod_layout() in lib/rods.scad.
+rod_spacing  = cell_height_total / 4;
+rod_center_y = ep_margin + cell_height_total / 2;
 stack_len    = stack_cell_count * cell_thickness + (stack_cell_count + 1) * stack_separator_t;
 assembly_len = stack_len + 2 * ep_thickness;
 
@@ -113,6 +119,11 @@ module validate_assembly() {
     assert(nut_r + 2 <= rod_inset,
            "ep_margin is too small for the M6 nut/washer landing area at rod_inset (increase ep_margin)");
     assert(rod_hole_d < rod_nut_af, "rod_hole_d must be smaller than rod_nut_af");
+    assert(rod_spacing > 0, "rod_spacing must be positive");
+    assert(rod_center_y - rod_spacing - (nut_r + 2) >= 0,
+           "the bottom rod's nut/washer landing area runs off the plate's bottom edge (reduce rod_spacing or ep_margin)");
+    assert(rod_center_y + rod_spacing + (nut_r + 2) <= ep_height,
+           "the top rod's nut/washer landing area runs off the plate's top edge (reduce rod_spacing or ep_margin)");
     assert(ep_thickness > 0, "ep_thickness must be positive");
     assert(ep_corner_radius > 0 && ep_corner_radius <= min(ep_width, ep_height) / 2,
            "ep_corner_radius must fit the plate footprint");
@@ -127,7 +138,7 @@ module validate_assembly() {
 // --- assembly ----------------------------------------------------------------
 
 // Single source of truth for the 6 rod centres on this plate footprint.
-function rod_centers() = rod_layout(ep_width, ep_height, rod_inset);
+function rod_centers() = rod_layout(ep_width, rod_inset, rod_center_y, rod_spacing);
 
 // One end plate. top=false is the assembly's first plate (z=0..ep_thickness,
 // outer face at z=0); top=true is the last plate (outer face at z=t).
