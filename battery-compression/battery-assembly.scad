@@ -8,9 +8,12 @@
 // own convention of "the stacking axis is z", so the end plate can call
 // openscad-modular-box's plate() module directly (its thickness always runs
 // along ITS OWN z) with no rotation needed inside this file:
-//   x in [0, ep_width]  — the cell's width axis  (173.7mm + margins)
-//   y in [0, ep_height] — the cell's height axis (207.5mm + margins; terminals
-//                          face +y, i.e. "up" in this local frame)
+//   x in [0, ep_width]  — the cell's width axis  (173.7mm + left/right margins)
+//   y in [0, ep_height] — the cell's height axis. The cell is BOTTOM-ALIGNED
+//                          (y=0 to cell_height_total, no margin below it);
+//                          ep_terminal_clearance adds extra plate height above
+//                          the cell only, for terminals/busbars to clear.
+//                          Terminals face +y, i.e. "up" in this local frame.
 //   z in [0, assembly_len] — the axis the 4 cells sit side-by-side along and the
 //                          6 M6 rods run parallel to.
 // pack-in-box.scad rotates this whole assembly 90 degrees so the cells stand
@@ -43,9 +46,15 @@ stack_cell_count   = 4;
 stack_separator_t  = 0.5;
 
 /* [End plate] */
-// Uniform margin band around the cell footprint on all 4 sides (plate size and
-// rod positions are both derived from this, so they can't drift apart)
+// Margin band on the LEFT and RIGHT of the cell footprint only (plate width
+// and the rods' x position are both derived from this, so they can't drift
+// apart). The cell is bottom-aligned in y — see ep_terminal_clearance below —
+// so this no longer contributes to plate height.
 ep_margin          = 20;
+// Extra plate height ABOVE the cell (cell is bottom-aligned — see the file
+// header), for terminals/busbars to clear. Plate height = cell_height_total +
+// this.
+ep_terminal_clearance = 25;
 // Plate thickness
 ep_thickness       = 10;
 // Plate corner radius (cosmetic / edge-break only, not load bearing)
@@ -87,15 +96,16 @@ explode_gap = 30;
 /* [Hidden] */
 $fn = 48;
 ep_width     = cell_width + 2 * ep_margin;
-ep_height    = cell_height_total + 2 * ep_margin;
+ep_height    = cell_height_total + ep_terminal_clearance;
 rod_inset    = ep_margin / 2;
 rod_hole_d   = rod_diameter + rod_hole_clearance;
 // The 3 rods in each side column are spaced one quarter of the cell's height
-// apart, centred on the cell's own vertical middle (NOT the plate's middle,
-// though they only differ by ep_margin's contribution, which is symmetric) —
-// see rod_layout() in lib/rods.scad.
+// apart, centred on the cell's own vertical middle. The cell is bottom-aligned
+// (y=0), so its middle is simply cell_height_total/2 — no offset:
+// ep_terminal_clearance only adds plate height ABOVE the cell and doesn't move
+// the cell (or the rods centred on it) at all. See rod_layout() in lib/rods.scad.
 rod_spacing  = cell_height_total / 4;
-rod_center_y = ep_margin + cell_height_total / 2;
+rod_center_y = cell_height_total / 2;
 stack_len    = stack_cell_count * cell_thickness + (stack_cell_count + 1) * stack_separator_t;
 assembly_len = stack_len + 2 * ep_thickness;
 
@@ -119,11 +129,12 @@ module validate_assembly() {
     assert(nut_r + 2 <= rod_inset,
            "ep_margin is too small for the M6 nut/washer landing area at rod_inset (increase ep_margin)");
     assert(rod_hole_d < rod_nut_af, "rod_hole_d must be smaller than rod_nut_af");
+    assert(ep_terminal_clearance >= 0, "ep_terminal_clearance must be non-negative");
     assert(rod_spacing > 0, "rod_spacing must be positive");
     assert(rod_center_y - rod_spacing - (nut_r + 2) >= 0,
-           "the bottom rod's nut/washer landing area runs off the plate's bottom edge (reduce rod_spacing or ep_margin)");
+           "the bottom rod's nut/washer landing area runs off the plate's bottom edge (reduce rod_spacing)");
     assert(rod_center_y + rod_spacing + (nut_r + 2) <= ep_height,
-           "the top rod's nut/washer landing area runs off the plate's top edge (reduce rod_spacing or ep_margin)");
+           "the top rod's nut/washer landing area runs off the plate's top edge (reduce rod_spacing or increase ep_terminal_clearance)");
     assert(ep_thickness > 0, "ep_thickness must be positive");
     assert(ep_corner_radius > 0 && ep_corner_radius <= min(ep_width, ep_height) / 2,
            "ep_corner_radius must fit the plate footprint");
@@ -149,13 +160,14 @@ module the_end_plate(top = false) {
 }
 
 // 4 cells + 5 separators (reference geometry only), centred in the plate's
-// margin band, starting at z=0.
+// x margin band and bottom-aligned in y (see the file header), starting at
+// z=0.
 module battery_stack() {
     for (i = [0 : stack_cell_count])
-        translate([ep_margin, ep_margin, i * (cell_thickness + stack_separator_t)])
+        translate([ep_margin, 0, i * (cell_thickness + stack_separator_t)])
             separator(cell_width, cell_height_body, stack_separator_t);
     for (i = [0 : stack_cell_count - 1])
-        translate([ep_margin, ep_margin, stack_separator_t + i * (cell_thickness + stack_separator_t)])
+        translate([ep_margin, 0, stack_separator_t + i * (cell_thickness + stack_separator_t)])
             cell(cell_width, cell_height_body, cell_height_total, cell_thickness, cell_tab_distance);
 }
 

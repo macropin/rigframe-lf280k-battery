@@ -31,33 +31,54 @@ root README for the full cell dimension table):
   splits across 6 rods (~490N/rod), well within M6 capacity — so **end-plate
   bending stiffness**, not rod strength, is the design driver.
 
-## Rod layout
+## Plate shape: bottom-aligned cell + terminal clearance on top
 
-`ep_margin` (20mm) defines a uniform margin band around the cell footprint on
-all 4 sides; the x position of every rod sits at the midpoint of the LEFT/RIGHT
-band — 10mm from the plate edge, 10mm from the cell edge (`rod_inset`) — so the
-plate width and the rods' x can never drift apart. The 3 rods in each side
-column are spaced one quarter of the cell's own height apart
-(`rod_spacing = cell_height_total / 4`), centred on the cell's vertical middle
-(`rod_center_y = ep_margin + cell_height_total / 2`) — NOT spread out to the
-plate's own top/bottom edges (`lib/rods.scad`'s `rod_layout()`, the same
-single-source-of-truth pattern as `openscad-modular-box`'s own
-`post_layout()`):
+The plate's x (width) still gets a uniform `ep_margin` (20mm) band on the LEFT
+and RIGHT of the cell footprint, same as before. Its y (height) is different:
+the cell is **bottom-aligned** (sits flush with the plate's bottom edge, no
+margin below it) and the plate extends `ep_terminal_clearance` (25mm,
+configurable) further than the cell **only at the top**, for terminals/busbars
+to clear:
 
 ```
-ep_width     = cell_width + 2*ep_margin        ≈ 213.7mm
-ep_height    = cell_height_total + 2*ep_margin ≈ 247.5mm
-rod_inset    = ep_margin / 2                   = 10mm
-rod_spacing  = cell_height_total / 4           ≈ 51.9mm
-rod_center_y = ep_margin + cell_height_total/2 = 123.75mm
+ep_width  = cell_width + 2*ep_margin              ≈ 213.7mm
+ep_height = cell_height_total + ep_terminal_clearance = 232.5mm
 
         ┌───────────────────────────────┐
+        │        (terminal clearance)    │   <- ep_terminal_clearance (25mm)
+        ├ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┤   <- y = cell_height_total (207.5mm)
         │                                │
-        ●        (cell footprint)       ●   <- y = rod_center_y + rod_spacing ≈ 175.6mm
+        │        (cell footprint)        │
         │                                │
-        ●                               ●   <- y = rod_center_y            = 123.75mm
+        └───────────────────────────────┘   <- y = 0, cell flush with plate edge
+```
+
+## Rod layout
+
+The x position of every rod sits at the midpoint of the LEFT/RIGHT margin band
+— 10mm from the plate edge, 10mm from the cell edge (`rod_inset`) — so the
+plate width and the rods' x can never drift apart. The 3 rods in each side
+column are spaced one quarter of the cell's own height apart
+(`rod_spacing = cell_height_total / 4`), centred on the cell's own vertical
+middle — `cell_height_total / 2`, plain and simple, since the cell is
+bottom-aligned at y=0. `ep_terminal_clearance` only adds plate height *above*
+the cell; it doesn't move the cell, so it doesn't move the rods either
+(`lib/rods.scad`'s `rod_layout()`, the same single-source-of-truth pattern as
+`openscad-modular-box`'s own `post_layout()`):
+
+```
+rod_inset    = ep_margin / 2           = 10mm
+rod_spacing  = cell_height_total / 4    ≈ 51.9mm
+rod_center_y = cell_height_total / 2    = 103.75mm
+
+        ┌───────────────────────────────┐
+        │        (terminal clearance)    │
         │                                │
-        ●                               ●   <- y = rod_center_y - rod_spacing ≈ 71.9mm
+        ●        (cell footprint)       ●   <- y = rod_center_y + rod_spacing ≈ 155.6mm
+        │                                │
+        ●                               ●   <- y = rod_center_y            = 103.75mm
+        │                                │
+        ●                               ●   <- y = rod_center_y - rod_spacing ≈ 51.9mm
         │                                │
         └───────────────────────────────┘
       x=10                        x=ep_width-10
@@ -69,7 +90,7 @@ rod_inset`, so it clears the cell footprint on the x axis alone regardless of
 its y — all 3 rods on each side sit inside the cell's own height range,
 without any clearance penalty. `validate_assembly()` checks the top and bottom
 rods' nut/washer landing area stays on the plate (doesn't run off the top/
-bottom edge) for whatever `rod_spacing`/`ep_margin` you set.
+bottom edge) for whatever `rod_spacing` you set.
 
 M6 hardware: `rod_hole_d` = 6.6mm (clearance). Every hole is a **plain
 clearance hole straight through the plate — no counterbore or nut pocket of

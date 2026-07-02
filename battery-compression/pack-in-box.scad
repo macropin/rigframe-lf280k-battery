@@ -70,7 +70,10 @@ pack_margin_low  = 12;
 pack_margin_high = 5;
 box_depth        = 337.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 12 + 5
 
-box_height          = 290;   // ep_height + ~2x20mm headroom for BMS/busbars on top
+box_height          = 290;   // ep_height (232.5, now bottom-aligned + ep_terminal_clearance)
+                              // + ~57.5mm headroom for BMS/busbars on top — generous since
+                              // ep_height shrank when the cell became bottom-aligned; left
+                              // unchanged here as it's still comfortably valid, just roomier
 
 part = "none";   // suppress both box.scad's AND battery-assembly.scad's own
                   // render switches (they share this variable) — pack_part below
