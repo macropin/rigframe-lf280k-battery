@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # battery-compression consumes the sibling openscad-modular-box library
+      # (its box.scad + lib/ + vendored BOSL2). That library is its own repo, not
+      # part of this one, so fetch it alongside — with its BOSL2 submodule — into
+      # the sibling layout the model's relative includes (../openscad-modular-box)
+      # expect.
+      - name: Fetch the openscad-modular-box dependency
+        uses: actions/checkout@v4
+        with:
+          repository: macropin/openscad-modular-box
+          path: openscad-modular-box
+          submodules: recursive
+
+      # Build the library's own pinned OpenSCAD image (the same one it tests
+      # itself in), then run this repo's suite inside it. The whole workspace is
+      # mounted so the sibling layout is preserved and the relative includes
+      # resolve.
+      - name: Build test image
+        run: docker compose -f openscad-modular-box/docker-compose.yml build
+
+      - name: Run tests (render smoke + rod / post / pocket fit checks)
+        run: >
+          docker run --rm -v "$PWD:/work" -w /work/battery-compression
+          openscad-modular-box-test make test OPENSCAD=openscad
