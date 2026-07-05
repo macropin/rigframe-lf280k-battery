@@ -64,9 +64,13 @@ $(IMG)/preview-pack-in-box.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IM
 
 # The two-level box blown apart vertically: bottom plate, pack-bay posts,
 # middle plate + BMS, BMS-bay posts, top plate (the pack stays seated in the
-# bottom pocket — see pack_in_box()).
+# bottom pocket — see pack_in_box()). The wall panels are shown too, slid 70mm
+# out along their wall normals so they float clear of the frame instead of
+# obscuring it (they're hidden entirely in the assembled preview — only their
+# grooves show there).
 $(IMG)/preview-pack-in-box-exploded.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IMG)
-	"$(OPENSCAD)" -D 'pack_part="exploded"' -o $@ --render --imgsize 1000,1100 \
+	"$(OPENSCAD)" -D 'pack_part="exploded"' -D 'show_side_panels=true' \
+		-D 'side_panel_offset=70' -o $@ --render --imgsize 1100,1100 \
 		--autocenter --viewall --camera 0,0,0,62,0,28,0 --colorscheme Tomorrow $<
 
 # The middle plate alone, seen from below: shows the pack pocket in its

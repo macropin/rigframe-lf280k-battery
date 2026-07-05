@@ -88,6 +88,17 @@ posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pac
 post_fastening      = "through";   // one rod per column, full box height —
                               // required by the middle plate (see header)
 
+// Wall panels on all four sides: the grooves are ALWAYS cut (into the plates
+// via the_plate()/all_panel_rects(), and into the posts in place_posts_h()
+// below), so every rendered plate and post carries them. Whether the panels
+// themselves are DRAWN in the composed views is this file's own
+// show_side_panels toggle further down — the previews show just the grooves.
+panel_seats_in_posts = true;
+groove_front         = true;
+groove_back          = true;
+groove_left          = true;
+groove_right         = true;
+
 // The stock 8mm plate + the pocket depth, so a full 8mm of material remains
 // under/over the pocket floor. (A literal: plate_thickness's own default and
 // pack_pocket_depth are both unreferenceable at this evaluation point — see
@@ -161,6 +172,16 @@ bms_bolt_hole_d     = 3.7;
 // top plate's underside). The BMS is 32mm thick, so 30mm would NOT fit —
 // 40mm covers it plus 8mm of airflow over the fans.
 bms_bay_height = 40;
+
+/* [Side panels] */
+// Draw the wall panels in the composed views? The grooves are always cut into
+// the plates and posts regardless; this only controls whether the panels
+// themselves are rendered (kept off in the committed previews so they don't
+// obscure the frame — the exploded preview turns them on with a big
+// side_panel_offset so they float clear off to the sides).
+show_side_panels  = false;
+// Slide each drawn panel outward along its wall's normal (visualisation only)
+side_panel_offset = 0;
 
 /* [Hidden] */
 // Total physical length of the compression assembly including both rods'
@@ -251,38 +272,69 @@ module pocketed_plate(role) {
 // post_height (derived from box_height as a single bay), so this local mirror
 // of it takes the height explicitly — the two bays are different heights (the
 // library README's "unequal bays" recipe: same footprint and layout per bay,
-// only the post length varies). No wall panels here, so the panel-groove
-// subtraction in the original is dropped.
+// only the post length varies). Like the original, each post gets the wall
+// panel grooves cut through it (the wall_rects() footprints, extruded the
+// full post height).
 module place_posts_h(z, h) {
+    tools = wall_rects();
     for (p = post_layout(box_width, box_depth, 0, post_size,
                          posts_along_width, posts_along_depth)) {
         is_corner = (p[2] == 0 && p[3] == 0);
         cang = (p[0] > box_width / 2)
                ? (p[1] > box_depth / 2 ? 180 :  90)
                : (p[1] > box_depth / 2 ? 270 :   0);
-        translate([p[0] - post_size / 2, p[1] - post_size / 2, z])
+        translate([0, 0, z])
             color("SteelBlue")
-            if (is_corner)
-                rotate_about_centre(cang)
-                    corner_post(h, post_size, corner_inner_chamfer, corner_round,
-                                post_bore_d, bolt_engagement, through_mode);
-            else
-                post(h, post_size, post_bore_d, bolt_engagement, through_mode);
+            difference() {
+                translate([p[0] - post_size / 2, p[1] - post_size / 2, 0])
+                    if (is_corner)
+                        rotate_about_centre(cang)
+                            corner_post(h, post_size, corner_inner_chamfer, corner_round,
+                                        post_bore_d, bolt_engagement, through_mode);
+                    else
+                        post(h, post_size, post_bore_d, bolt_engagement, through_mode);
+                for (t = tools)
+                    translate([t[0], t[1], -1])
+                        cube([t[2] - t[0], t[3] - t[1], h + 2]);
+            }
     }
 }
 
-// The two-level box + pack + BMS. `gap` spreads the stack apart for the
-// exploded view (each element one step further up, mirroring box.scad's
-// frame_assembly(gap) distribution). The pack stays seated in the bottom
-// pocket; the BMS rides with the middle plate it sits on.
+// One bay's wall panels, seated in the grooves. Panel sizes derive from the
+// grooves via the library's panel_boxes() (so they can never disagree), fed
+// this bay's own height — box.scad's place_panels() assumes equal bays, which
+// ours aren't. `out` slides each panel outward along its wall's normal
+// (visualisation only — used by the exploded preview so the panels float
+// clear of the frame instead of obscuring it).
+module place_bay_panels(base_z, bay_h, out = 0) {
+    boxes = panel_boxes(wall_rects(), panel_groove_width, panel_groove_depth,
+                        panel_groove_clearance, plate_thickness, bay_h);
+    for (b = boxes) {
+        thin_x = b[3] < b[4];   // left/right wall (thickness runs along x)
+        dx = thin_x  ? (b[0] < box_width / 2 ? -out : out) : 0;
+        dy = !thin_x ? (b[1] < box_depth / 2 ? -out : out) : 0;
+        translate([b[0] + dx, b[1] + dy, base_z + b[2]])
+            color("BurlyWood") panel([b[3], b[4], b[5]]);
+    }
+}
+
+// The two-level box + pack + BMS (+ optionally the wall panels). `gap`
+// spreads the stack apart for the exploded view (each element one step
+// further up, mirroring box.scad's frame_assembly(gap) distribution; each
+// bay's panels ride with that bay's posts). The pack stays seated in the
+// bottom pocket; the BMS rides with the middle plate it sits on.
 module pack_in_box(gap = 0) {
     color("Gainsboro") pocketed_plate("bottom");
     place_posts_h(plate_thickness + gap, bay1_post_h);
+    if (show_side_panels)
+        place_bay_panels(gap, bay1_post_h + 2 * plate_thickness, side_panel_offset);
     translate([0, 0, 2 * gap]) {
         color("Gainsboro") translate([0, 0, mid_z]) pocketed_plate("middle");
         seated_bms();
     }
     place_posts_h(bms_floor_z + 3 * gap, bms_bay_height);
+    if (show_side_panels)
+        place_bay_panels(mid_z + 3 * gap, bms_bay_height + 2 * plate_thickness, side_panel_offset);
     translate([0, 0, top_z + 4 * gap])
         color("Gainsboro") the_plate("top");   // captured-nut plate (through mode)
     seated_pack();
@@ -300,6 +352,9 @@ module pack_collision_check() {
         union() {
             place_posts_h(plate_thickness, bay1_post_h);
             place_posts_h(bms_floor_z, bms_bay_height);
+            // panels seated (regardless of the show_side_panels display toggle)
+            place_bay_panels(0, bay1_post_h + 2 * plate_thickness);
+            place_bay_panels(mid_z, bms_bay_height + 2 * plate_thickness);
         }
         union() { seated_pack(); seated_bms(0.01); }
     }
@@ -323,9 +378,13 @@ module pack_pocket_check() {
     }
 }
 
-pack_part = "assembled";  // [assembled, exploded, middle_plate, collision_check, pocket_check]
+pack_part = "assembled";  // [assembled, exploded, middle_plate, panels, collision_check, pocket_check]
 if      (pack_part == "assembled")      pack_in_box(0);
 else if (pack_part == "exploded")       pack_in_box(explode_gap);
 else if (pack_part == "middle_plate")   pocketed_plate("middle");   // pack pocket underneath + BMS holes
+else if (pack_part == "panels") {       // both bays' wall panels, seated (for export/inspection)
+    place_bay_panels(0, bay1_post_h + 2 * plate_thickness);
+    place_bay_panels(mid_z, bms_bay_height + 2 * plate_thickness);
+}
 else if (pack_part == "collision_check") pack_collision_check();
 else if (pack_part == "pocket_check")    pack_pocket_check();

@@ -34,6 +34,7 @@ RENDER_CASES = [
     ("assembled",   SRC,     ['part="assembled"']),
     ("exploded",    SRC,     ['part="exploded"']),
     ("pack_in_box", BOX_SRC, ['pack_part="assembled"']),
+    ("pack_in_box_panels", BOX_SRC, ['pack_part="assembled"', 'show_side_panels=true']),
 ]
 
 # Single-solid parts where a strict closed-manifold edge check is meaningful.

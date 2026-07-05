@@ -143,6 +143,7 @@ a redesign: set `ep_rib_count_v = ep_rib_count_h = 0` and reduce `ep_thickness`.
 | 12 | M6 hex nut | 2 per rod |
 | 1 | Daly Smart BMS | LiFePO4 4S 250A, 1A active balance, BT — second level, see "BMS bay" |
 | 4 | M3 or M3.5 bolt + nut | BMS hold-down, through the middle plate's drilled pattern |
+| 12 | wall panel | 2.6mm (groove-derived), 6 per bay — see "Side panels" |
 
 Run `make bom` to print the compression-assembly rows computed from the model
 itself (`part="bom"`), so they can never drift from the geometry. The pack is
@@ -171,8 +172,9 @@ Parts (`battery-assembly.scad`'s `part=` Customizer field): `assembled`,
 render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
-`collision_check`/`pocket_check`) and overrides `openscad-modular-box`'s box
-parameters to `box_width≈253.4, box_depth=339.5, box_height=304.5` (the
+`middle_plate`/`panels`/`collision_check`/`pocket_check`) and overrides
+`openscad-modular-box`'s box parameters to
+`box_width≈253.4, box_depth=339.5, box_height=304.5` (the
 assembly rotated upright), `plate_thickness=16` (the stock 8mm + the 8mm pack
 pocket, see below), `plate_corner_radius=20`, `post_size=25`,
 `posts_along_depth=1` (a mid-span post on the long edges — the pack is heavy,
@@ -297,6 +299,26 @@ stack with **one rod per column running the full box height** — head in the
 bottom plate's counterbore, nut in the top plate's hex pocket. Through mode
 isn't optional here: posts seat on *both* faces of the middle plate at the
 same columns, so blind bolts from each side would collide inside it.
+
+## Side panels
+
+All four walls carry panels via the library's groove system
+(`panel_seats_in_posts` + all four `groove_*` flags): every plate face and
+post is grooved (`panel_groove_width` 3mm, `panel_groove_depth` 4mm, panel
+thickness derived from the groove minus clearance, so panel and groove can
+never disagree). Each bay gets its own panel set sized to that bay's height
+(`place_bay_panels()` — the library's own `place_panels()` assumes equal
+bays), with the mid-depth posts bisecting the left/right walls into two
+segments per bay: 6 panels per bay, 12 total.
+
+**The committed previews show the grooves, not the panels** — the
+`show_side_panels` toggle (default `false`) keeps the panels out of the
+composed views so they don't hide the frame. The exploded preview turns them
+on with `side_panel_offset=70`, sliding each panel 70mm out along its wall's
+normal so all 12 float clear off to the sides. Render the seated panel set on
+its own with `pack_part="panels"`. The collision check always includes the
+panels seated (independent of the display toggle), so a panel-vs-pack/BMS
+clash can't hide behind the preview setting.
 
 ## Not built in this pass
 
