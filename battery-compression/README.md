@@ -159,7 +159,7 @@ Depends on the vendored BOSL2 submodule inside `../openscad-modular-box/` (run
 
 ```sh
 make previews   # render PNGs into images/
-make stl        # render end-plate.stl, assembled-exploded.stl, pack-in-box.stl, pack-in-box-exploded.stl
+make stl        # render end-plate.stl, assembled-exploded.stl, pack-in-box.stl, pack-in-box-exploded.stl, middle-plate.stl
 make bom        # print the bill of materials
 make test       # render every part, check for valid/manifold STL output
 ```

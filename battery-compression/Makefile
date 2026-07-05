@@ -12,7 +12,7 @@ BOXLIB    = ../openscad-modular-box/box.scad $(wildcard ../openscad-modular-box/
 IMG       = images
 RUNNER    = tests/run.py
 STL       = end-plate.stl assembled-exploded.stl pack-in-box.stl \
-            pack-in-box-exploded.stl
+            pack-in-box-exploded.stl middle-plate.stl
 PREVIEWS  = $(IMG)/preview-assembled.png $(IMG)/preview-exploded.png \
             $(IMG)/preview-end-plate.png $(IMG)/preview-pack-in-box.png \
             $(IMG)/preview-pack-in-box-exploded.png \
@@ -39,6 +39,11 @@ pack-in-box.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 # part — a reference model for viewing/sharing.
 pack-in-box-exploded.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 	"$(OPENSCAD)" -D 'pack_part="exploded"' -o $@ $<
+
+# The middle plate alone (a printable part): pack pocket in its underside, the
+# 4 BMS mounting holes, panel grooves, and the through-rod holes.
+middle-plate.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
+	"$(OPENSCAD)" -D 'pack_part="middle_plate"' -o $@ $<
 
 ## previews: render the README preview images into images/
 previews: $(PREVIEWS)
