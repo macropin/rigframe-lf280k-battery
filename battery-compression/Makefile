@@ -11,9 +11,11 @@ LIBS      = $(wildcard lib/*.scad)
 BOXLIB    = ../openscad-modular-box/box.scad $(wildcard ../openscad-modular-box/lib/*.scad)
 IMG       = images
 RUNNER    = tests/run.py
-STL       = end-plate.stl assembled-exploded.stl pack-in-box.stl
+STL       = end-plate.stl assembled-exploded.stl pack-in-box.stl \
+            pack-in-box-exploded.stl
 PREVIEWS  = $(IMG)/preview-assembled.png $(IMG)/preview-exploded.png \
             $(IMG)/preview-end-plate.png $(IMG)/preview-pack-in-box.png \
+            $(IMG)/preview-pack-in-box-exploded.png \
             $(IMG)/preview-middle-plate.png
 
 .PHONY: all stl previews bom test clean
@@ -31,6 +33,12 @@ assembled-exploded.stl: $(SRC) $(LIBS)
 
 pack-in-box.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 	"$(OPENSCAD)" -D 'pack_part="assembled"' -o $@ $<
+
+# Exploded two-level box (bottom plate + seated pack, pack-bay posts, middle
+# plate + BMS, BMS-bay posts, top plate, spread vertically). Not a printable
+# part — a reference model for viewing/sharing.
+pack-in-box-exploded.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
+	"$(OPENSCAD)" -D 'pack_part="exploded"' -o $@ $<
 
 ## previews: render the README preview images into images/
 previews: $(PREVIEWS)
@@ -53,6 +61,13 @@ $(IMG)/preview-end-plate.png: $(SRC) $(LIBS) | $(IMG)
 $(IMG)/preview-pack-in-box.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IMG)
 	"$(OPENSCAD)" -D 'pack_part="assembled"' -o $@ --render --imgsize 1100,850 \
 		--autocenter --viewall --camera 0,0,0,60,0,30,0 --colorscheme Tomorrow $<
+
+# The two-level box blown apart vertically: bottom plate, pack-bay posts,
+# middle plate + BMS, BMS-bay posts, top plate (the pack stays seated in the
+# bottom pocket — see pack_in_box()).
+$(IMG)/preview-pack-in-box-exploded.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IMG)
+	"$(OPENSCAD)" -D 'pack_part="exploded"' -o $@ --render --imgsize 1000,1100 \
+		--autocenter --viewall --camera 0,0,0,62,0,28,0 --colorscheme Tomorrow $<
 
 # The middle plate alone, seen from below: shows the pack pocket in its
 # underside, the 4 BMS mounting holes, and the through-rod holes.
