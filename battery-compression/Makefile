@@ -13,7 +13,8 @@ IMG       = images
 RUNNER    = tests/run.py
 STL       = end-plate.stl assembled-exploded.stl pack-in-box.stl
 PREVIEWS  = $(IMG)/preview-assembled.png $(IMG)/preview-exploded.png \
-            $(IMG)/preview-end-plate.png $(IMG)/preview-pack-in-box.png
+            $(IMG)/preview-end-plate.png $(IMG)/preview-pack-in-box.png \
+            $(IMG)/preview-middle-plate.png
 
 .PHONY: all stl previews bom test clean
 
@@ -52,6 +53,12 @@ $(IMG)/preview-end-plate.png: $(SRC) $(LIBS) | $(IMG)
 $(IMG)/preview-pack-in-box.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IMG)
 	"$(OPENSCAD)" -D 'pack_part="assembled"' -o $@ --render --imgsize 1100,850 \
 		--autocenter --viewall --camera 0,0,0,60,0,30,0 --colorscheme Tomorrow $<
+
+# The middle plate alone, seen from below: shows the pack pocket in its
+# underside, the 4 BMS mounting holes, and the through-rod holes.
+$(IMG)/preview-middle-plate.png: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB) | $(IMG)
+	"$(OPENSCAD)" -D 'pack_part="middle_plate"' -o $@ --render --imgsize 1100,850 \
+		--autocenter --viewall --camera 0,0,0,215,0,25,0 --colorscheme Tomorrow $<
 
 ## bom: print the bill of materials (computed by battery-assembly.scad itself)
 bom:

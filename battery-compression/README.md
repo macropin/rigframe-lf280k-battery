@@ -133,11 +133,15 @@ a redesign: set `ep_rib_count_v = ep_rib_count_h = 0` and reduce `ep_thickness`.
 | 5 | separator | 0.5mm yellow fibreglass sheet |
 | 6 | M6 threaded rod | ~320.5mm (`assembly_len + 2*rod_protrusion`) |
 | 12 | M6 hex nut | 2 per rod |
+| 1 | Daly Smart BMS | LiFePO4 4S 250A, 1A active balance, BT — second level, see "BMS bay" |
+| 4 | M3 or M3.5 bolt + nut | BMS hold-down, through the middle plate's drilled pattern |
 
-Run `make bom` to print this computed from the model itself (`part="bom"`),
-so it can never drift from the geometry. The pack is located inside the box by
-pockets cut into the box's own (thickened) top and bottom plates — see below —
-so there are no separate cradle parts.
+Run `make bom` to print the compression-assembly rows computed from the model
+itself (`part="bom"`), so they can never drift from the geometry. The pack is
+located inside the box by pockets cut into the box's own (thickened) bottom
+and middle plates — see below — so there are no separate cradle parts. The
+box frame's own hardware (6 through-rods + nuts, one per post column, full
+box height) is on top of this — see "BMS bay" for the fastening scheme.
 
 ## Rendering
 
@@ -160,18 +164,19 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `collision_check`/`pocket_check`) and overrides `openscad-modular-box`'s box
-parameters to `box_width=267.7, box_depth=339.5, box_height=248.5` (the
+parameters to `box_width=267.7, box_depth=339.5, box_height=304.5` (the
 assembly rotated upright), `plate_thickness=16` (the stock 8mm + the 8mm pack
 pocket, see below), `plate_corner_radius=20`, `post_size=25`,
 `posts_along_depth=1` (a mid-span post on the long edges — the pack is heavy,
-~23-25kg of cells + plates). `box_height` is
-`ep_height + 2*(plate_thickness - pack_pocket_depth)` — the pack seats 8mm
-into each plate's pocket, so the pocket-floor-to-pocket-floor distance exactly
-equals the end plates' height. `box_width` is the minimum that clears every
-post: `ep_width + 2*(post_size + 2mm gap)` = `ep_width + 54` — unlike the
-depth, the width genuinely has to carry the post clearance, since the corner
-posts overlap the pack's y-range at both ends and the mid-depth posts overlap
-it at mid-span, so the pack must clear all of them in x.
+~23-25kg of cells + plates), and `post_fastening="through"` (required by the
+two-level stack, see "BMS bay" below). `box_height`, bottom to top: bottom
+plate (16) + pack bay (`ep_height - 2*pack_pocket_depth`, the pack seating
+8mm into the bottom and middle plates' pockets) + middle plate (16) + BMS bay
+(40) + top plate (16). `box_width` is the minimum that clears every post:
+`ep_width + 2*(post_size + 2mm gap)` = `ep_width + 54` — unlike the depth,
+the width genuinely has to carry the post clearance, since the corner posts
+overlap the pack's y-range at both ends and the mid-depth posts overlap it at
+mid-span, so the pack must clear all of them in x.
 
 **`box_width` clears every post, so `box_depth` doesn't have to.**
 `openscad-modular-box`'s posts sit flush with the plate edge, so a corner post
@@ -212,16 +217,16 @@ plate-thickness/pocket-depth/post-size contributions.
 
 ## Pack pocket
 
-The box's top and bottom plates are thickened from the stock 8mm to 16mm
+The box's plates are thickened from the stock 8mm to 16mm
 (`plate_thickness=16`), and a pocket the size of the pack's footprint is cut
-`pack_pocket_depth` (8mm) into each plate's **inner** face
-(`pocketed_plate()` in `pack-in-box.scad`, a `difference()` on the stock
-`the_plate()` — the same customise-a-plate pattern as the radio-go-box
-example). A full 8mm of solid plate remains under/over each pocket floor. The
-pack seats 8mm into the bottom pocket and its top edge seats 8mm into the top
-plate's pocket, so once the box is bolted together the pack is **fully
-captive on every axis** — no separate cradle parts, nothing fastened to the
-frame.
+`pack_pocket_depth` (8mm) into the **bottom plate's top face** and the
+**middle plate's underside** (`pocketed_plate()` in `pack-in-box.scad`, a
+`difference()` on the stock `the_plate()` — the same customise-a-plate
+pattern as the radio-go-box example). A full 8mm of solid plate remains
+beyond each pocket floor. The pack seats 8mm into the bottom pocket and its
+top edge seats 8mm into the middle plate's pocket, so once the box is rodded
+together the pack is **fully captive on every axis** — no separate cradle
+parts, nothing fastened to the frame.
 
 The pocket is sized to the pack's true envelope at plate level: `ep_width` ×
 `assembly_len` **plus the rib grids** — the end plates' stiffening ribs
@@ -232,18 +237,67 @@ actually receives them; the pocket footprint is kept identical on both plates
 anyway, for one shared cut). This wasn't hypothetical:
 the first cut covered only the end-plate faces, and a solid-intersection
 check caught the ribs punching into the pocket's end walls. That check is now
-permanent — `pack_part="pocket_check"` intersects the pocketed plates with
-the seated pack (must render EMPTY), and `tests/run.py`'s `pocket_fit` case
-runs it on every change, alongside `post_pack_clear`.
+permanent — `pack_part="pocket_check"` intersects the pocketed plates (and
+the top plate) with the seated pack + BMS (must render EMPTY), and
+`tests/run.py`'s `pocket_fit` case runs it on every change, alongside
+`post_pack_clear` (both bays' posts vs the pack + BMS).
 
 A `pack_pocket_clearance` (0.5mm per side) fit gap is applied all round, so
 the pack drops in without force but can't rattle far.
+
+## BMS bay (second level)
+
+A second bay above the pack houses a **Daly Smart BMS, LiFePO4 4S 250A with
+1A active balance and Bluetooth**. Dimensions measured from the actual unit
+(slightly larger than the generic 221 × 130 × 32mm drawing in Daly's
+[4S 250A datasheet](https://static.ticimax.cloud/37661/uploads/dosyalar/daly.pdf)):
+
+| Dimension | Value | Model parameter |
+|---|---|---|
+| Width (incl. B+ / B- connectors) | 150 mm | `bms_width` |
+| Body length | 225 mm | `bms_body_length` |
+| Length clearance (allows cable bending) | 270 mm | `bms_clearance_length` |
+| Thickness (incl. cooling fans) | 32 mm | `bms_thickness` |
+| Mounting holes | 4x unthreaded, fit M3 or M3.5 | `bms_bolt_hole_d` = 3.7 |
+| Hole spacing, across the width | 112 mm | `bms_hole_spacing_w` |
+| Hole spacing, along the length | 184 mm | `bms_hole_spacing_l` |
+| Hole offset from the battery-connector end | 8 mm | `bms_hole_end_offset` |
+
+The hole pattern is aligned to the battery-connector end of the BMS: the near
+pair sits 8mm from that end, the far pair 184mm further along, both pairs
+centred across the width (112mm apart → 19mm in from each side). The middle
+plate is **drilled with this pattern** (`bms_hole_cuts()` in
+`pack-in-box.scad`) so the unit bolts straight down with M3/M3.5 bolts — the
+nuts land in the pack bay's terminal-clearance zone, ~25mm above the cell
+tops, clear of everything.
+
+Because the BMS is 32mm thick, **a 30mm bay would not fit it** — the bay
+height (`bms_bay_height`, configurable) defaults to **40mm**: 32mm for the
+unit plus 8mm of airflow over its fans. The BMS lies flat on the middle
+plate, long axis along the box depth (its body does *not* fit across the
+width — only 217.7mm is clear between the mid-depth posts), centred both
+ways with the connector end facing low y, drawn as a red reference block
+(`seated_bms()`). The 270mm cable-bend clearance fits: the bay interior
+between the corner posts is `box_depth - 2*post_size` = 289.5mm.
+
+The two-level stack follows `openscad-modular-box`'s documented "unequal
+bays" recipe: the pack bay and BMS bay have different post lengths (a local
+`place_posts_h()` mirrors the library's `place_posts()` with an explicit
+height), the middle plate is the library's `middle` role (a plain
+through-hole at every column), and `post_fastening="through"` ties the whole
+stack with **one rod per column running the full box height** — head in the
+bottom plate's counterbore, nut in the top plate's hex pocket. Through mode
+isn't optional here: posts seat on *both* faces of the middle plate at the
+same columns, so blind bolts from each side would collide inside it.
 
 ## Not built in this pass
 
 `pack-in-box.scad` is a **fit-check**, not a finished, wired enclosure:
 
 - No terminal/busbar access cutouts in the box panels.
+- No wire pass-through in the middle plate (the B-/P- cables and balance
+  leads need a route from the pack bay up to the BMS — its mounting holes are
+  drilled, but the cable route isn't cut yet).
 
-A natural follow-up once the physical end plates and box are printed and
+Natural follow-ups once the physical end plates and box are printed and
 test-fitted.

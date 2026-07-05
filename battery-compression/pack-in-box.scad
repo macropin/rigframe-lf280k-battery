@@ -1,14 +1,17 @@
-// pack-in-box.scad — the LF280K x4 compression assembly fitted inside an
-// openscad-modular-box instance, located by pockets in thickened top/bottom
-// plates. Follows the "consume as a library" pattern from
-// openscad-modular-box/examples/: include both files, override box.scad's
-// globals, set part="none" to suppress both libraries' own render switches,
-// then compose manually (the plates are customised, so frame_assembly() is
-// not used — same as the radio-go-box example).
+// pack-in-box.scad — the LF280K x4 compression assembly fitted inside a
+// two-level openscad-modular-box instance: the pack in the lower bay (located
+// by pockets in thickened plates) and a Daly Smart BMS bay above it. Follows
+// the "consume as a library" pattern from openscad-modular-box/examples/:
+// include both files, override box.scad's globals, set part="none" to suppress
+// both libraries' own render switches, then compose manually (the plates are
+// customised and the two bays have different heights, so neither
+// frame_assembly() nor the library's equal-bay `levels` parameter is used —
+// this is the library README's documented "unequal bays" recipe).
 //
 // This is a fit-check, not a fully finished enclosure: there are no
-// terminal/busbar access cutouts in the box panels — see README.md for
-// follow-up work.
+// terminal/busbar access cutouts in the box panels, and no wire pass-through
+// in the middle plate (the BMS mounting holes ARE drilled) — see README.md
+// for follow-up work.
 //
 // battery-assembly.scad builds the compression assembly with the STACK axis
 // along its own local z (see that file's header) so its end plates can call
@@ -18,33 +21,50 @@
 //   local z (stack axis)  -> box y (box_depth, the box's long dimension)
 //   local y (cell height) -> box z (vertical, up)
 //
-// Pack location: the top and bottom plates are thickened by pack_pocket_depth
+// Levels (bottom to top):
+//   bottom plate (16, pack pocket in its top face)
+//   bay 1: the pack, bay1_post_h = ep_height - 2*pack_pocket_depth posts
+//   middle plate (16, pack pocket in its BOTTOM face; BMS sits on its top)
+//   bay 2: the BMS, bms_bay_height posts
+//   top plate (16, captured-nut plate — see fastening below)
+//
+// Fastening: post_fastening="through" — one rod per column runs the FULL box
+// height, head in the bottom plate's counterbore, nut in the top plate's hex
+// pocket. Required for any middle plate: posts seat on BOTH its faces at the
+// same column, so blind bolts from each side would collide inside it; with a
+// through-rod the middle plate needs only a plain through-hole and is clamped
+// by the stack (exactly why box.scad's own multi-level mode asserts through).
+//
+// BMS bay: sized for a Daly Smart BMS, LiFePO4 4S 250A 1A-active-balance BT,
+// per the user's measurements of the actual unit (see the [BMS bay]
+// parameters). It lies flat on the middle plate, long axis along y (its body
+// does NOT fit across x between the mid-depth posts — only 217.7mm clear),
+// centred both ways, and is bolted down through 4 holes drilled in the middle
+// plate matching the unit's own (unthreaded, M3/M3.5) mounting holes.
+// bms_bay_height defaults to 40mm: the unit is 32mm thick, so the originally
+// proposed 30mm bay would NOT fit it, and its fans want air above them —
+// 40mm gives 8mm of that.
+//
+// Pack location: bottom and middle plates are thickened by pack_pocket_depth
 // (8mm) and a pocket the size of the pack's footprint — ep_width wide (x),
-// assembly_len long (y, the two end plates + the cell stack) — is cut
-// pack_pocket_depth into each plate's INNER face. The pack seats
-// pack_pocket_depth into the bottom pocket and its top edge seats the same
-// depth into the top plate's pocket, so once the box is bolted together the
-// pack is fully captive on every axis — no separate cradle parts. The 6 rods
-// protrude rod_protrusion beyond each end plate face but sit far above the
-// pocket walls (the lowest rod row is ~50mm up the plate), so they overhang
-// the groove's end walls without touching anything.
+// assembly_len long (y) plus the end plates' protruding rib grids — is cut
+// pack_pocket_depth into each facing surface. The pack seats 8mm into both,
+// so once the box is rodded together it is fully captive on every axis. The
+// pack's 6 M6 rods protrude rod_protrusion beyond each end plate face but sit
+// far above the pocket walls, so they overhang them without touching.
 //
 // Box sizing — box_width clears every post, so box_depth doesn't have to:
 // box.scad's own posts sit flush with the plate edge (inset 0). A corner post
 // occupies a small post_size x post_size footprint AT the corner — it has BOTH
-// an x-range ([0,post_size] or [box_width-post_size,box_width]) AND a y-range
-// ([0,post_size] or [box_depth-post_size,box_depth]) — so it only collides with
-// something if BOTH ranges overlap. box_width below is sized so the pack's
-// x-range sits ENTIRELY clear of every post's x-range, corner posts included.
-// Once that's true, a corner post's y-range doesn't matter any more: it can
-// share the exact same y as the pack's end plate and still not collide, because
-// their x-ranges never overlap. So box_depth only needs to fit the pack's own
-// length plus the pocket's end walls — not 2x the post size on top of that.
+// an x-range AND a y-range, so it only collides with something if BOTH ranges
+// overlap. box_width below is sized so the pack's x-range sits ENTIRELY clear
+// of every post's x-range, corner posts included; box_depth then only needs to
+// fit the pack's own length plus the pocket's end walls.
 //
-// Every claim above is checked, not just reasoned about: `part="collision_check"`
-// renders `intersection(){ union() place_posts(...); union() seated_pack(); }`,
-// which must be EMPTY. tests/run.py's `post_pack_clear` case runs this on
-// every change.
+// Every claim above is checked, not just reasoned about: `part=
+// "collision_check"` (posts of both bays vs the pack AND the BMS) and
+// `part="pocket_check"` (pocketed plates vs the pack) must both render EMPTY;
+// tests/run.py runs both on every change.
 
 include <battery-assembly.scad>
 include <../openscad-modular-box/box.scad>
@@ -65,6 +85,8 @@ posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pac
                               // is heavy (4x 5.42kg cells + 2 printed end plates).
                               // Its x-position is clear of the pack regardless of
                               // box_depth — see header comment.
+post_fastening      = "through";   // one rod per column, full box height —
+                              // required by the middle plate (see header)
 
 // The stock 8mm plate + the pocket depth, so a full 8mm of material remains
 // under/over the pocket floor. (A literal: plate_thickness's own default and
@@ -95,25 +117,50 @@ pack_margin_low  = 9.5;
 pack_margin_high = 9.5;
 box_depth        = 339.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 9.5 + 9.5
 
-// box_height: the pack seats pack_pocket_depth into BOTH plates' pockets, so
-// the pocket-floor-to-pocket-floor distance must equal ep_height:
-// box_height = ep_height + 2*(plate_thickness - pack_pocket_depth) =
-// ep_height + 2*(16 - 8). ep_height is referenceable here
-// (battery-assembly.scad is included before box.scad — see the quirk note
-// above), but plate_thickness/pack_pocket_depth are not, hence the literal 8
-// (= 16 - 8): recompute if you change either.
-box_height          = ep_height + 2 * 8;   // 232.5 + 16 = 248.5
+// box_height, bottom to top: bottom plate (16) + pack bay (ep_height - 2*8,
+// the pack seats 8 into the bottom and middle pockets) + middle plate (16) +
+// BMS bay (40) + top plate (16) = ep_height + 72. ep_height is referenceable
+// here (battery-assembly.scad is included before box.scad — see the quirk
+// note above), but plate_thickness / pack_pocket_depth / bms_bay_height are
+// not, hence the literal 72 (= 2*(16-8) + 16 + 40): recompute if you change
+// any of them.
+box_height          = ep_height + 72;   // 232.5 + 72 = 304.5
 
 part = "none";   // suppress both box.scad's AND battery-assembly.scad's own
                   // render switches (they share this variable) — pack_part below
                   // drives this file's own switch instead.
 
 /* [Pack pocket] */
-// Pocket depth into each plate's inner face (= the extra plate thickness, so
-// the remaining material under the pocket floor equals the stock 8mm plate)
+// Pocket depth into the bottom/middle plate's facing surface (= the extra
+// plate thickness, so the remaining material equals the stock 8mm plate)
 pack_pocket_depth     = 8;
 // Fit clearance between the pack and the pocket walls (per side)
 pack_pocket_clearance = 0.5;
+
+/* [BMS bay] */
+// Daly Smart BMS LiFePO4 4S 250A 1A-active-balance BT — dimensions measured
+// from the ACTUAL unit (slightly larger than Daly's generic 4S 250A datasheet
+// drawing of 221 x 130 x 32):
+// Width, INCLUDING the B+ and B- connectors
+bms_width          = 150;
+// Body length (the unit itself)
+bms_body_length    = 225;
+// Safer along-length clearance to allow for cable bending at the ends
+bms_clearance_length = 270;
+// Thickness (includes the cooling fans)
+bms_thickness      = 32;
+// 4 unthreaded mounting holes (fit an M3 or M3.5 bolt): spaced 112mm across
+// the narrow (width) dimension and 184mm along the longest dimension, the
+// near pair aligned to the battery-connector end of the BMS, offset 8mm.
+bms_hole_spacing_w  = 112;
+bms_hole_spacing_l  = 184;
+bms_hole_end_offset = 8;
+// Clearance hole drilled in the middle plate (M3.5 close fit; M3 also fits)
+bms_bolt_hole_d     = 3.7;
+// Clear height of the BMS bay (between the middle plate's top face and the
+// top plate's underside). The BMS is 32mm thick, so 30mm would NOT fit —
+// 40mm covers it plus 8mm of airflow over the fans.
+bms_bay_height = 40;
 
 /* [Hidden] */
 // Total physical length of the compression assembly including both rods'
@@ -129,6 +176,19 @@ pocket_w  = ep_width + 2 * pack_pocket_clearance;
 pocket_l  = assembly_len + 2 * (ep_rib_height + pack_pocket_clearance);
 pocket_x0 = (box_width - pocket_w) / 2;
 pocket_y0 = pack_margin_low + rod_protrusion - ep_rib_height - pack_pocket_clearance;
+// Level z's (see the header's bottom-to-top list)
+bay1_post_h = ep_height - 2 * pack_pocket_depth;      // pack bay posts (216.5)
+mid_z       = plate_thickness + bay1_post_h;          // middle plate bottom face (232.5)
+bms_floor_z = mid_z + plate_thickness;                // middle plate top face (248.5)
+top_z       = bms_floor_z + bms_bay_height;           // top plate bottom face (288.5)
+// BMS placement: body centred in x and y, battery-connector end facing low y.
+// The 270mm cable-bend clearance zone (centred on the body) must fit between
+// the corner posts: box_depth - 2*post_size = 289.5 >= 270. The mounting-hole
+// pattern is referenced from the connector end: near pair at
+// bms_hole_end_offset, far pair bms_hole_spacing_l further, both pairs
+// bms_hole_spacing_w apart centred across the body's width.
+bms_x0 = (box_width - bms_width) / 2;
+bms_y0 = (box_depth - bms_body_length) / 2;
 
 // The compression assembly, rotated upright and seated in the bottom plate's
 // pocket (its base sits pack_pocket_depth below the plate's inner face). Not
@@ -141,10 +201,41 @@ module seated_pack() {
                 compression_assembly(0);
 }
 
-// A top or bottom plate with the pack pocket cut into its INNER face. The
-// bottom plate's inner face is z = plate_thickness; the top plate is built
-// upright (outer face at z = t — see lib/plate.scad), so its inner face is
-// z = 0.
+// Reference block for the Daly BMS (fit-check only, not a printed part):
+// lying flat on the middle plate, long axis along y, centred in x and y,
+// battery-connector end facing low y.
+// `shrink` insets the block on every side; the fit checks pass a hair of it
+// so that the intended face-on-face CONTACT with the plate it rests on isn't
+// reported as an overlap (a coincident-face intersection renders as a
+// degenerate zero-volume shell, which would fail the expect-empty test).
+module seated_bms(shrink = 0) {
+    color("FireBrick")
+        translate([bms_x0 + shrink, bms_y0 + shrink, bms_floor_z + shrink])
+            cube([bms_width       - 2 * shrink,
+                  bms_body_length - 2 * shrink,
+                  bms_thickness   - 2 * shrink]);
+}
+
+// The 4 BMS mounting-hole negatives, drilled through the middle plate
+// (middle-plate local z 0..plate_thickness): matching the unit's own
+// unthreaded holes so it can be bolted down with M3/M3.5 bolts and nuts (the
+// nut ends up in the pack bay's terminal-clearance zone, ~25mm above the cell
+// tops — clear of everything).
+module bms_hole_cuts() {
+    eps = 0.01;
+    for (hx = [-bms_hole_spacing_w / 2, bms_hole_spacing_w / 2])
+        for (i = [0, 1])
+            translate([box_width / 2 + hx,
+                       bms_y0 + bms_hole_end_offset + i * bms_hole_spacing_l,
+                       -eps])
+                cylinder(h = plate_thickness + 2 * eps, d = bms_bolt_hole_d);
+}
+
+// A plate with the pack pocket cut into the face that meets the pack: the
+// bottom plate's top face (z = plate_thickness), or the middle plate's bottom
+// face (z = 0). "middle" uses box.scad's middle-plate role: a plain
+// through-hole at every column (the through-rod passes straight through it) —
+// and additionally gets the 4 BMS mounting holes drilled through it.
 module pocketed_plate(role) {
     eps = 0.01;
     z0 = role == "bottom" ? plate_thickness - pack_pocket_depth : -eps;
@@ -152,51 +243,89 @@ module pocketed_plate(role) {
         the_plate(role);
         translate([pocket_x0, pocket_y0, z0])
             cube([pocket_w, pocket_l, pack_pocket_depth + eps]);
+        if (role == "middle") bms_hole_cuts();
     }
 }
 
-// The box frame with pocketed plates + the seated pack. `gap` spreads the
-// frame apart for the exploded view with the same distribution as box.scad's
-// frame_assembly(gap): bottom plate fixed, posts ride 1 gap, top plate 2 gaps.
+// Both tiers of posts. box.scad's own place_posts() uses the global
+// post_height (derived from box_height as a single bay), so this local mirror
+// of it takes the height explicitly — the two bays are different heights (the
+// library README's "unequal bays" recipe: same footprint and layout per bay,
+// only the post length varies). No wall panels here, so the panel-groove
+// subtraction in the original is dropped.
+module place_posts_h(z, h) {
+    for (p = post_layout(box_width, box_depth, 0, post_size,
+                         posts_along_width, posts_along_depth)) {
+        is_corner = (p[2] == 0 && p[3] == 0);
+        cang = (p[0] > box_width / 2)
+               ? (p[1] > box_depth / 2 ? 180 :  90)
+               : (p[1] > box_depth / 2 ? 270 :   0);
+        translate([p[0] - post_size / 2, p[1] - post_size / 2, z])
+            color("SteelBlue")
+            if (is_corner)
+                rotate_about_centre(cang)
+                    corner_post(h, post_size, corner_inner_chamfer, corner_round,
+                                post_bore_d, bolt_engagement, through_mode);
+            else
+                post(h, post_size, post_bore_d, bolt_engagement, through_mode);
+    }
+}
+
+// The two-level box + pack + BMS. `gap` spreads the stack apart for the
+// exploded view (each element one step further up, mirroring box.scad's
+// frame_assembly(gap) distribution). The pack stays seated in the bottom
+// pocket; the BMS rides with the middle plate it sits on.
 module pack_in_box(gap = 0) {
     color("Gainsboro") pocketed_plate("bottom");
-    place_posts(plate_thickness + gap);
-    translate([0, 0, box_height - plate_thickness + 2 * gap])
-        color("Gainsboro") pocketed_plate("top");
+    place_posts_h(plate_thickness + gap, bay1_post_h);
+    translate([0, 0, 2 * gap]) {
+        color("Gainsboro") translate([0, 0, mid_z]) pocketed_plate("middle");
+        seated_bms();
+    }
+    place_posts_h(bms_floor_z + 3 * gap, bms_bay_height);
+    translate([0, 0, top_z + 4 * gap])
+        color("Gainsboro") the_plate("top");   // captured-nut plate (through mode)
     seated_pack();
 }
 
-// Debug/test (pack_part="collision_check"): the frame's posts intersected with
-// the seated pack — each side is wrapped in its own union() so intersection()
-// sees exactly 2 operands (each side has several sibling shapes; without this,
-// intersection() ANDs every child pairwise and the result is trivially empty
-// regardless of whether anything actually collides — the same gotcha noted in
-// battery-assembly.scad's pack_rod_clearance_check()). Expect empty.
+// Debug/test (pack_part="collision_check"): both bays' posts intersected with
+// the seated pack AND the BMS — each side is wrapped in its own union() so
+// intersection() sees exactly 2 operands (each side has several sibling
+// shapes; without this, intersection() ANDs every child pairwise and the
+// result is trivially empty regardless of whether anything actually collides —
+// the same gotcha noted in battery-assembly.scad's pack_rod_clearance_check()).
+// Expect empty.
 module pack_collision_check() {
     intersection() {
-        union() place_posts(plate_thickness);
-        union() seated_pack();
+        union() {
+            place_posts_h(plate_thickness, bay1_post_h);
+            place_posts_h(bms_floor_z, bms_bay_height);
+        }
+        union() { seated_pack(); seated_bms(0.01); }
     }
 }
 
-// Debug/test (pack_part="pocket_check"): the pocketed plates intersected with
-// the seated pack — empty iff the pockets are cut exactly where the pack (and
-// its protruding rib grids) actually sits. This caught a real bug once: the
-// pocket originally covered only the end-plate faces, and the ribs (which run
-// the plate's full height, down to pocket level) punched into the pocket's
-// end walls. Same explicit-union() intersection discipline as above.
+// Debug/test (pack_part="pocket_check"): the pocketed plates (and the plain
+// top plate) intersected with the seated pack + BMS — empty iff the pockets
+// are cut exactly where the pack (and its protruding rib grids) actually sits
+// and the BMS fits its bay. This caught a real bug once: the pocket
+// originally covered only the end-plate faces, and the ribs (which run the
+// plate's full height, down to pocket level) punched into the pocket's end
+// walls. Same explicit-union() intersection discipline as above.
 module pack_pocket_check() {
     intersection() {
         union() {
             pocketed_plate("bottom");
-            translate([0, 0, box_height - plate_thickness]) pocketed_plate("top");
+            translate([0, 0, mid_z]) pocketed_plate("middle");
+            translate([0, 0, top_z]) the_plate("top");
         }
-        union() seated_pack();
+        union() { seated_pack(); seated_bms(0.01); }
     }
 }
 
-pack_part = "assembled";  // [assembled, exploded, collision_check, pocket_check]
+pack_part = "assembled";  // [assembled, exploded, middle_plate, collision_check, pocket_check]
 if      (pack_part == "assembled")      pack_in_box(0);
 else if (pack_part == "exploded")       pack_in_box(explode_gap);
+else if (pack_part == "middle_plate")   pocketed_plate("middle");   // pack pocket underneath + BMS holes
 else if (pack_part == "collision_check") pack_collision_check();
 else if (pack_part == "pocket_check")    pack_pocket_check();
