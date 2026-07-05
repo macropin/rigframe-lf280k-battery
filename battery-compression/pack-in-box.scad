@@ -38,7 +38,7 @@
 // BMS bay: sized for a Daly Smart BMS, LiFePO4 4S 250A 1A-active-balance BT,
 // per the user's measurements of the actual unit (see the [BMS bay]
 // parameters). It lies flat on the middle plate, long axis along y (its body
-// does NOT fit across x between the mid-depth posts — only 217.7mm clear),
+// does NOT fit across x between the mid-depth posts — only ~203.4mm clear),
 // centred both ways, and is bolted down through 4 holes drilled in the middle
 // plate matching the unit's own (unthreaded, M3/M3.5) mounting holes.
 // bms_bay_height defaults to 40mm: the unit is 32mm thick, so the originally
@@ -77,7 +77,7 @@ include <../openscad-modular-box/box.scad>
 // (battery-assembly.scad is included before box.scad — see the quirk note
 // below), but post_size is not (box.scad's own later variable), hence the
 // literal 27: recompute if you change post_size.
-box_width           = ep_width + 2 * 27;   // 213.7 + 54 = 267.7
+box_width           = ep_width + 2 * 27;   // ~199.4 + 54 = ~253.4
 plate_corner_radius = 20;
 post_size           = 25;    // must be >= plate_corner_radius
 posts_along_width   = 0;

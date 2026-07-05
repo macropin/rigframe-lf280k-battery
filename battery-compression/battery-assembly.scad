@@ -46,11 +46,10 @@ stack_cell_count   = 4;
 stack_separator_t  = 0.5;
 
 /* [End plate] */
-// Margin band on the LEFT and RIGHT of the cell footprint only (plate width
-// and the rods' x position are both derived from this, so they can't drift
-// apart). The cell is bottom-aligned in y — see ep_terminal_clearance below —
-// so this no longer contributes to plate height.
-ep_margin          = 20;
+// NOTE: the plate's left/right margin (ep_margin) is no longer a free
+// parameter — it is DERIVED (see [Hidden]) from the rod's exact 1.5mm
+// battery clearance plus the nut/washer landing the rod needs outboard, so
+// the plate is exactly as wide as those two requirements demand and no wider.
 // Extra plate height ABOVE the cell (cell is bottom-aligned — see the file
 // header), for terminals/busbars to clear. Plate height = cell_height_total +
 // this.
@@ -73,6 +72,10 @@ ep_rib_height      = 6;
 /* [Rods] */
 // Rod nominal diameter (M6)
 rod_diameter       = 6;
+// Clearance from the ROD'S SURFACE to the battery (the cell edge) — exactly
+// this, no more, no less: the rod centre sits rod_diameter/2 + this outside
+// the cell footprint, and the plate margin derives from it (see [Hidden]).
+rod_battery_clearance = 1.5;
 // Clearance added to the rod hole diameter
 rod_hole_clearance = 0.6;
 // M6 hex nut across-flats (10mm) + fit clearance. No pocket is cut for it (see
@@ -95,9 +98,17 @@ explode_gap = 30;
 
 /* [Hidden] */
 $fn = 48;
-ep_width     = cell_width + 2 * ep_margin;
+// Rod x geometry, inboard to outboard: the cell edge, then exactly
+// rod_battery_clearance (1.5mm) of air to the rod's surface, then the rod
+// (rod_diameter/2 to its centre), then the nut/washer landing — the nut's
+// corner radius (across-flats incl. fit, converted to across-corners) plus a
+// 2mm wall to the plate's side edge. The plate margin is the sum of all of
+// it, so the plate is exactly as wide as the rod train requires.
+rod_nut_r    = rod_nut_af / 2 / cos(30);                       // ~6.35
+rod_inset    = rod_nut_r + 2;                                  // rod centre from plate side edge (~8.35)
+ep_margin    = rod_inset + rod_diameter / 2 + rod_battery_clearance;  // cell edge from plate side edge (~12.85)
+ep_width     = cell_width + 2 * ep_margin;                     // ~199.4
 ep_height    = cell_height_total + ep_terminal_clearance;
-rod_inset    = ep_margin / 2;
 rod_hole_d   = rod_diameter + rod_hole_clearance;
 // The 3 rods in each side column are spaced one quarter of the cell's height
 // apart, centred on the cell's own vertical middle. The cell is bottom-aligned
@@ -124,16 +135,18 @@ include <lib/end_plate.scad>
 module validate_assembly() {
     assert(stack_cell_count >= 1, "stack_cell_count must be at least 1");
     assert(stack_separator_t >= 0, "stack_separator_t must be non-negative");
-    assert(ep_margin > 0, "ep_margin must be positive");
-    nut_r = rod_nut_af / 2 / cos(30);
-    assert(nut_r + 2 <= rod_inset,
-           "ep_margin is too small for the M6 nut/washer landing area at rod_inset (increase ep_margin)");
+    assert(rod_battery_clearance > 0, "rod_battery_clearance must be positive");
+    // The exact rod-to-battery clearance holds by construction (ep_margin and
+    // rod_inset both derive from it); this pins the derivation against
+    // accidental edits to either formula.
+    assert(abs((ep_margin - rod_inset - rod_diameter / 2) - rod_battery_clearance) < 1e-9,
+           "ep_margin / rod_inset derivation broke the exact rod-to-battery clearance");
     assert(rod_hole_d < rod_nut_af, "rod_hole_d must be smaller than rod_nut_af");
     assert(ep_terminal_clearance >= 0, "ep_terminal_clearance must be non-negative");
     assert(rod_spacing > 0, "rod_spacing must be positive");
-    assert(rod_center_y - rod_spacing - (nut_r + 2) >= 0,
+    assert(rod_center_y - rod_spacing - (rod_nut_r + 2) >= 0,
            "the bottom rod's nut/washer landing area runs off the plate's bottom edge (reduce rod_spacing)");
-    assert(rod_center_y + rod_spacing + (nut_r + 2) <= ep_height,
+    assert(rod_center_y + rod_spacing + (rod_nut_r + 2) <= ep_height,
            "the top rod's nut/washer landing area runs off the plate's top edge (reduce rod_spacing or increase ep_terminal_clearance)");
     assert(ep_thickness > 0, "ep_thickness must be positive");
     assert(ep_corner_radius > 0 && ep_corner_radius <= min(ep_width, ep_height) / 2,

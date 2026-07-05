@@ -33,15 +33,16 @@ root README for the full cell dimension table):
 
 ## Plate shape: bottom-aligned cell + terminal clearance on top
 
-The plate's x (width) still gets a uniform `ep_margin` (20mm) band on the LEFT
-and RIGHT of the cell footprint, same as before. Its y (height) is different:
-the cell is **bottom-aligned** (sits flush with the plate's bottom edge, no
-margin below it) and the plate extends `ep_terminal_clearance` (25mm,
-configurable) further than the cell **only at the top**, for terminals/busbars
-to clear:
+The plate's x (width) carries a derived `ep_margin` band on the LEFT and
+RIGHT of the cell footprint, sized by the rod train (see "Rod layout" below —
+the plate is exactly as wide as the rods' clearances demand, no wider). Its y
+(height): the cell is **bottom-aligned** (sits flush with the plate's bottom
+edge, no margin below it) and the plate extends `ep_terminal_clearance`
+(25mm, configurable) further than the cell **only at the top**, for
+terminals/busbars to clear:
 
 ```
-ep_width  = cell_width + 2*ep_margin              ≈ 213.7mm
+ep_width  = cell_width + 2*ep_margin              ≈ 199.4mm
 ep_height = cell_height_total + ep_terminal_clearance = 232.5mm
 
         ┌───────────────────────────────┐
@@ -55,21 +56,20 @@ ep_height = cell_height_total + ep_terminal_clearance = 232.5mm
 
 ## Rod layout
 
-The x position of every rod sits at the midpoint of the LEFT/RIGHT margin band
-— 10mm from the plate edge, 10mm from the cell edge (`rod_inset`) — so the
-plate width and the rods' x can never drift apart. The 3 rods in each side
-column are spaced one quarter of the cell's own height apart
-(`rod_spacing = cell_height_total / 4`), centred on the cell's own vertical
-middle — `cell_height_total / 2`, plain and simple, since the cell is
-bottom-aligned at y=0. `ep_terminal_clearance` only adds plate height *above*
-the cell; it doesn't move the cell, so it doesn't move the rods either
-(`lib/rods.scad`'s `rod_layout()`, the same single-source-of-truth pattern as
-`openscad-modular-box`'s own `post_layout()`):
+Every rod's x position is fixed by an **exact 1.5mm clearance from the rod's
+surface to the battery** (`rod_battery_clearance` — no more, no less; probed
+geometrically from both sides: rods inflated by 1.45mm still miss the cells,
+inflated by 1.55mm they hit). Inboard to outboard, the rod train is: cell
+edge → 1.5mm air → rod surface → rod centre (`rod_diameter/2` = 3mm) →
+nut/washer landing (`rod_nut_r` ≈ 6.35mm, the M6 nut's across-corners radius
+incl. fit, + 2mm wall) → plate side edge. Both the plate margin and the rod
+position derive from that sum, so they can't drift apart:
 
 ```
-rod_inset    = ep_margin / 2           = 10mm
-rod_spacing  = cell_height_total / 4    ≈ 51.9mm
-rod_center_y = cell_height_total / 2    = 103.75mm
+rod_inset    = rod_nut_r + 2                                  ≈ 8.35mm  (rod centre from plate edge)
+ep_margin    = rod_inset + rod_diameter/2 + 1.5               ≈ 12.85mm (cell edge from plate edge)
+rod_spacing  = cell_height_total / 4                           ≈ 51.9mm
+rod_center_y = cell_height_total / 2                           = 103.75mm
 
         ┌───────────────────────────────┐
         │        (terminal clearance)    │
@@ -81,8 +81,16 @@ rod_center_y = cell_height_total / 2    = 103.75mm
         ●                               ●   <- y = rod_center_y - rod_spacing ≈ 51.9mm
         │                                │
         └───────────────────────────────┘
-      x=10                        x=ep_width-10
+      x≈8.35                      x=ep_width-8.35
 ```
+
+The 3 rods in each side column are spaced one quarter of the cell's own
+height apart, centred on the cell's own vertical middle
+(`cell_height_total / 2`, since the cell is bottom-aligned at y=0);
+`ep_terminal_clearance` only adds plate height *above* the cell, so it moves
+neither the cell nor the rods (`lib/rods.scad`'s `rod_layout()`, the same
+single-source-of-truth pattern as `openscad-modular-box`'s own
+`post_layout()`).
 
 The rods run in two columns down the plate's left/right sides (not a row along
 the top/bottom): every rod's x stays fixed at `rod_inset` / `ep_width -
@@ -164,7 +172,7 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `collision_check`/`pocket_check`) and overrides `openscad-modular-box`'s box
-parameters to `box_width=267.7, box_depth=339.5, box_height=304.5` (the
+parameters to `box_width≈253.4, box_depth=339.5, box_height=304.5` (the
 assembly rotated upright), `plate_thickness=16` (the stock 8mm + the 8mm pack
 pocket, see below), `plate_corner_radius=20`, `post_size=25`,
 `posts_along_depth=1` (a mid-span post on the long edges — the pack is heavy,
@@ -275,7 +283,7 @@ Because the BMS is 32mm thick, **a 30mm bay would not fit it** — the bay
 height (`bms_bay_height`, configurable) defaults to **40mm**: 32mm for the
 unit plus 8mm of airflow over its fans. The BMS lies flat on the middle
 plate, long axis along the box depth (its body does *not* fit across the
-width — only 217.7mm is clear between the mid-depth posts), centred both
+width — only ~203.4mm is clear between the mid-depth posts), centred both
 ways with the connector end facing low y, drawn as a red reference block
 (`seated_bms()`). The 270mm cable-bend clearance fits: the bay interior
 between the corner posts is `box_depth - 2*post_size` = 289.5mm.

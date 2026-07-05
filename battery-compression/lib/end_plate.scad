@@ -45,10 +45,18 @@ module end_plate(w, h, t, r, ch, centers, hole_d, nut_af,
 // the terminal clearance — flat), clipped clear of every rod's nut/washer
 // landing area (a keepout disc, nut circumscribed radius + a small wall
 // margin) so the ribs never intrude on a hole or block the nut from seating
-// flat.
+// flat. The horizontal ribs span only BETWEEN the two rod columns (not the
+// full plate width): with the rod centres sitting exactly a keepout radius
+// from the plate's side edges, a full-width rib clipped by the keepout disc
+// would leave a zero-width tangent sliver at the edge — degenerate,
+// non-manifold geometry (this actually happened) — and the thin nut-landing
+// strips outboard of the rods don't need stiffening anyway.
 module end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h,
                       rib_t, rib_h, rib_top_offset, top) {
     rib_span = h - rib_top_offset;          // ribbed region height, from y=0 up
+    cxs = [for (c = centers) c[0]];
+    hx0 = min(cxs);                          // horizontal ribs span the rod columns
+    hx1 = max(cxs);
     if ((rib_count_v > 0 || rib_count_h > 0) && rib_h > 0 && rib_span > 0) {
         z0 = top ? t : -rib_h;
         keepout_r = nut_af / 2 / cos(30) + 2;   // hex nut circumscribed radius + wall margin
@@ -59,8 +67,8 @@ module end_plate_ribs(w, h, t, centers, nut_af, rib_count_v, rib_count_h,
                         translate([i * w / (rib_count_v + 1) - rib_t / 2, 0, 0])
                             cube([rib_t, rib_span, rib_h]);
                     for (j = [1 : rib_count_h])
-                        translate([0, j * rib_span / (rib_count_h + 1) - rib_t / 2, 0])
-                            cube([w, rib_t, rib_h]);
+                        translate([hx0, j * rib_span / (rib_count_h + 1) - rib_t / 2, 0])
+                            cube([hx1 - hx0, rib_t, rib_h]);
                 }
                 for (c = centers)
                     translate([c[0], c[1], -1])
