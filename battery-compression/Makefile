@@ -12,7 +12,7 @@ BOXLIB    = ../openscad-modular-box/box.scad $(wildcard ../openscad-modular-box/
 IMG       = images
 RUNNER    = tests/run.py
 STL       = end-plate.stl assembled-exploded.stl pack-in-box.stl \
-            pack-in-box-exploded.stl middle-plate.stl
+            pack-in-box-exploded.stl middle-plate.stl top-plate.stl
 PREVIEWS  = $(IMG)/preview-assembled.png $(IMG)/preview-exploded.png \
             $(IMG)/preview-end-plate.png $(IMG)/preview-pack-in-box.png \
             $(IMG)/preview-pack-in-box-exploded.png \
@@ -44,6 +44,11 @@ pack-in-box-exploded.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 # 4 BMS mounting holes, panel grooves, and the through-rod holes.
 middle-plate.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 	"$(OPENSCAD)" -D 'pack_part="middle_plate"' -o $@ $<
+
+# The top plate alone (a printable part): captured-nut pockets, panel grooves,
+# and the SB175's mounting + cable holes.
+top-plate.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
+	"$(OPENSCAD)" -D 'pack_part="top_plate"' -o $@ $<
 
 ## previews: render the README preview images into images/
 previews: $(PREVIEWS)

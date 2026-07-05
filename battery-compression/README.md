@@ -143,6 +143,8 @@ a redesign: set `ep_rib_count_v = ep_rib_count_h = 0` and reduce `ep_thickness`.
 | 12 | M6 hex nut | 2 per rod |
 | 1 | Daly Smart BMS | LiFePO4 4S 250A, 1A active balance, BT — second level, see "BMS bay" |
 | 4 | M3 or M3.5 bolt + nut | BMS hold-down, through the middle plate's drilled pattern |
+| 1 | Anderson SB175 | top-plate power connector — see "SB175 connector" |
+| 2 | M6 bolt + nut | SB175 hold-down, through the top plate's drilled pattern |
 | 12 | wall panel | 2.6mm (groove-derived), 6 per bay — see "Side panels" |
 
 Run `make bom` to print the compression-assembly rows computed from the model
@@ -159,7 +161,7 @@ Depends on the vendored BOSL2 submodule inside `../openscad-modular-box/` (run
 
 ```sh
 make previews   # render PNGs into images/
-make stl        # render end-plate.stl, assembled-exploded.stl, pack-in-box.stl, pack-in-box-exploded.stl, middle-plate.stl
+make stl        # render end-plate.stl, assembled-exploded.stl, pack-in-box.stl, pack-in-box-exploded.stl, middle-plate.stl, top-plate.stl
 make bom        # print the bill of materials
 make test       # render every part, check for valid/manifold STL output
 ```
@@ -327,6 +329,34 @@ stack with **one rod per column running the full box height** — head in the
 bottom plate's counterbore, nut in the top plate's hex pocket. Through mode
 isn't optional here: posts seat on *both* faces of the middle plate at the
 same columns, so blind bolts from each side would collide inside it.
+
+## SB175 connector (top plate)
+
+An **Anderson SB175** high-current connector mounts on the top plate's outer
+face, at the same (low-y) end as the BMS leads below. Dimensions from
+Anderson's official
+[DS-SB175 datasheet](https://www.thunderstruck-ev.com/images/Anderson%20SB-175%20Data%20Sheet.pdf):
+housing **79.5 × 53.1 × 28.6mm** (133.6mm overall with contacts), **2×
+Ø6.6mm (0.26") mounting holes** on the housing's long-axis centreline,
+**28.6mm (1.13") apart**, the first **11.2mm (0.44")** from the mating face.
+
+The top plate is drilled to match (`sb175_hole_cuts()` / `top_plate()` in
+`pack-in-box.scad`), the connector centred in x with its mating face 10mm in
+from the low-y plate edge (`sb175_edge_margin`):
+
+| Hole(s) | Ø | Position (top-plate x, y) | Notes |
+|---|---|---|---|
+| 2x mounting | 6.6 mm | (126.7, 21.2) & (126.7, 49.8) | matches the housing's own holes; M6 bolts |
+| 1x cable | 22 mm | (126.7, 114.5) | behind the body (ends y=89.5), toward mid-plate |
+
+The two M6 mounting bolts land in the BMS bay's free zone **in front of** the
+BMS body (which starts at y=57.25), clear of it. Note the Ø22 cable hole sits
+over the BMS body, so the SB175's cables route sideways in the 8mm air gap
+above the unit toward its terminals — if you'd rather keep that gap clear for
+the fans, offset the hole in x past the BMS's 150mm-wide body (any mid-plate
+y position is over the BMS, so x is the axis with room). The connector is
+drawn as a grey reference block (`seated_sb175()`); render the drilled plate
+alone with `pack_part="top_plate"` or `make top-plate.stl`.
 
 ## Side panels
 

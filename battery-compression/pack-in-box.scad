@@ -195,6 +195,27 @@ bms_balance_hole_d       = 22;
 bms_balance_hole_setback = 15;
 bms_balance_hole_x_off   = 40;
 
+/* [SB175 connector (top plate)] */
+// An Anderson SB175 high-current connector mounts on the TOP plate's outer
+// face, at the same (low-y) end as the BMS leads below. Housing dimensions
+// and mounting-hole pattern from Anderson's official DS-SB175 datasheet:
+// housing 79.5 x 53.1 x 28.6mm, 2x mounting holes 0.26" [6.6mm] through the
+// housing on its long-axis centreline, spaced 1.13" [28.6mm], the first
+// 0.44" [11.2mm] from the mating face. Mounted centred in x, mating face
+// toward the low-y plate edge, cables exiting toward mid-plate.
+sb175_body_len     = 79.5;
+sb175_body_w       = 53.1;
+sb175_body_h       = 28.6;
+sb175_hole_d       = 6.6;    // matches the housing's own holes; M6 bolts
+sb175_hole_spacing = 28.6;
+sb175_face_offset  = 11.2;   // mating face -> first hole centre
+// Mating face's distance in from the plate's low-y edge
+sb175_edge_margin  = 10;
+// Cable pass-through behind the connector, toward mid-plate: diameter and
+// body-rear-to-hole-centre setback (room for the heavy cables to bend down)
+sb175_cable_hole_d       = 22;
+sb175_cable_hole_setback = 25;
+
 /* [Side panels] */
 // Draw the wall panels in the composed views? The grooves are always cut into
 // the plates and posts regardless; this only controls whether the panels
@@ -243,6 +264,17 @@ bms_balance_hole_y = bms_y0 + bms_body_length + bms_balance_hole_setback;
 bms_power_hole_xs  = [box_width / 2 - bms_hole_spacing_w / 2,
                       box_width / 2 + bms_hole_spacing_w / 2];
 bms_balance_hole_x = box_width / 2 - bms_balance_hole_x_off;
+// SB175 placement (top-plate local x/y): centred in x, mating face
+// sb175_edge_margin in from the low-y edge, so the body spans y
+// [sb175_edge_margin, sb175_edge_margin + sb175_body_len]. The two mounting
+// bolts land in the BMS bay's free zone IN FRONT of the BMS body (which
+// starts at bms_y0 = 57.25 — both bolt y's are below that); the cable hole
+// behind the body sits over the BMS, so the cables route sideways in the
+// 8mm gap above it toward its terminals.
+sb175_x        = box_width / 2;
+sb175_hole_ys  = [sb175_edge_margin + sb175_face_offset,
+                  sb175_edge_margin + sb175_face_offset + sb175_hole_spacing];
+sb175_cable_hole_y = sb175_edge_margin + sb175_body_len + sb175_cable_hole_setback;
 
 // The compression assembly, rotated upright and seated in the bottom plate's
 // pocket. Its base floats pack_pocket_clearance above the bottom pocket floor
@@ -300,6 +332,39 @@ module bms_cable_hole_cuts() {
             cylinder(h = plate_thickness + 2 * eps, d = bms_power_hole_d);
     translate([bms_balance_hole_x, bms_balance_hole_y, -eps])   // balance loom
         cylinder(h = plate_thickness + 2 * eps, d = bms_balance_hole_d);
+}
+
+// The SB175's hole negatives, drilled through the top plate (top-plate local
+// z 0..plate_thickness): the 2 M6 mounting holes matching the housing's own
+// Ø6.6 pattern, plus the Ø22 cable pass-through behind the body.
+module sb175_hole_cuts() {
+    eps = 0.01;
+    for (y = sb175_hole_ys)
+        translate([sb175_x, y, -eps])
+            cylinder(h = plate_thickness + 2 * eps, d = sb175_hole_d);
+    translate([sb175_x, sb175_cable_hole_y, -eps])
+        cylinder(h = plate_thickness + 2 * eps, d = sb175_cable_hole_d);
+}
+
+// The top (captured-nut) plate with the SB175's mounting + cable holes.
+module top_plate() {
+    difference() {
+        the_plate("top");
+        sb175_hole_cuts();
+    }
+}
+
+// Reference block for the SB175 housing (fit-check only): standing on the top
+// plate's outer face, mating face toward the low-y edge. Same `shrink`
+// convention as seated_bms() for the fit checks' resting contact.
+module seated_sb175(shrink = 0) {
+    color("DimGray")
+        translate([sb175_x - sb175_body_w / 2 + shrink,
+                   sb175_edge_margin + shrink,
+                   top_z + plate_thickness + shrink])
+            cube([sb175_body_w - 2 * shrink,
+                  sb175_body_len - 2 * shrink,
+                  sb175_body_h - 2 * shrink]);
 }
 
 // A plate with the pack pocket cut into the face that meets the pack: the
@@ -386,8 +451,11 @@ module pack_in_box(gap = 0) {
     place_posts_h(bms_floor_z + 3 * gap, bms_bay_height);
     if (show_side_panels)
         place_bay_panels(mid_z + 3 * gap, bms_bay_height + 2 * plate_thickness, side_panel_offset);
-    translate([0, 0, top_z + 4 * gap])
-        color("Gainsboro") the_plate("top");   // captured-nut plate (through mode)
+    translate([0, 0, 4 * gap]) {
+        translate([0, 0, top_z])
+            color("Gainsboro") top_plate();   // captured-nut plate + SB175 holes
+        seated_sb175();                        // rides with the plate it bolts to
+    }
     seated_pack();
 }
 
@@ -423,16 +491,17 @@ module pack_pocket_check() {
         union() {
             pocketed_plate("bottom");
             translate([0, 0, mid_z]) pocketed_plate("middle");
-            translate([0, 0, top_z]) the_plate("top");
+            translate([0, 0, top_z]) top_plate();
         }
         union() { seated_pack(); seated_bms(0.01); }
     }
 }
 
-pack_part = "assembled";  // [assembled, exploded, middle_plate, panels, collision_check, pocket_check]
+pack_part = "assembled";  // [assembled, exploded, middle_plate, top_plate, panels, collision_check, pocket_check]
 if      (pack_part == "assembled")      pack_in_box(0);
 else if (pack_part == "exploded")       pack_in_box(explode_gap);
 else if (pack_part == "middle_plate")   pocketed_plate("middle");   // pack pocket underneath + BMS holes
+else if (pack_part == "top_plate")      top_plate();                // nut pockets + SB175 mounting/cable holes
 else if (pack_part == "panels") {       // both bays' wall panels, seated (for export/inspection)
     place_bay_panels(0, bay1_post_h + 2 * plate_thickness);
     place_bay_panels(mid_z, bms_bay_height + 2 * plate_thickness);
