@@ -258,8 +258,11 @@ the pack drops in without force but can't rattle far.
 ## BMS bay (second level)
 
 A second bay above the pack houses a **Daly Smart BMS, LiFePO4 4S 250A with
-1A active balance and Bluetooth**. Dimensions measured from the actual unit
-(slightly larger than the generic 221 × 130 × 32mm drawing in Daly's
+1A active balance and Bluetooth** — see **[BMS.md](BMS.md)** for the unit's
+full details, electrical parameters, and critically the
+**connection/disconnection order** (wrong balance-lead order destroys the
+BMS). Dimensions measured from the actual unit (slightly larger than the
+generic 221 × 130 × 32mm drawing in Daly's
 [4S 250A datasheet](https://static.ticimax.cloud/37661/uploads/dosyalar/daly.pdf)):
 
 | Dimension | Value | Model parameter |
