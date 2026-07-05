@@ -26,14 +26,19 @@
 //   bay 1: the pack, bay1_post_h = ep_height - 2*pack_pocket_depth posts
 //   middle plate (16, pack pocket in its BOTTOM face; BMS sits on its top)
 //   bay 2: the BMS, bms_bay_height posts
-//   top plate (16, captured-nut plate — see fastening below)
+//   top plate (16, head-counterbored like the bottom — see fastening below)
 //
-// Fastening: post_fastening="through" — one rod per column runs the FULL box
-// height, head in the bottom plate's counterbore, nut in the top plate's hex
-// pocket. Required for any middle plate: posts seat on BOTH its faces at the
-// same column, so blind bolts from each side would collide inside it; with a
-// through-rod the middle plate needs only a plain through-hole and is clamped
-// by the stack (exactly why box.scad's own multi-level mode asserts through).
+// Fastening: post_fastening="joiner" — every post carries a full-height hex
+// cut capturing a hex joiner (coupling nut); cap bolts thread into the
+// joiners through the plates. BOTH outer plates get a plain ROUND head
+// counterbore (the library's the_plate() drops the hex nut pocket outside
+// through mode — no hex rebates on the outer faces). Per column, bottom to
+// top: a cap bolt up through the bottom plate into bay 1's joiner; a short
+// M5 stud through the middle plate's plain hole coupling bay 1's joiner to
+// bay 2's (bolts from both middle-plate faces would collide on the shared
+// axis inside it — the stud is the two-bay extension of the library's
+// single-bay joiner scheme); a cap bolt down through the top plate into
+// bay 2's joiner.
 //
 // BMS bay: sized for a Daly Smart BMS, LiFePO4 4S 250A 1A-active-balance BT,
 // per the user's measurements of the actual unit (see the [BMS bay]
@@ -87,8 +92,10 @@ posts_along_depth   = 1;     // mid-span post on the long (depth) edges: the pac
                               // is heavy (4x 5.42kg cells + 2 printed end plates).
                               // Its x-position is clear of the pack regardless of
                               // box_depth — see header comment.
-post_fastening      = "through";   // one rod per column, full box height —
-                              // required by the middle plate (see header)
+post_fastening      = "joiner";    // hex joiner (coupling nut) captured in each
+                              // post, cap bolts from the outer plates — which
+                              // therefore get round head counterbores, not hex
+                              // nut pockets (see header)
 
 // Wall panels on all four sides: the grooves are ALWAYS cut (into the plates
 // via the_plate()/all_panel_rects(), and into the posts in place_posts_h()
@@ -346,7 +353,8 @@ module sb175_hole_cuts() {
         cylinder(h = plate_thickness + 2 * eps, d = sb175_cable_hole_d);
 }
 
-// The top (captured-nut) plate with the SB175's mounting + cable holes.
+// The top plate (head counterbores in joiner mode) with the SB175's
+// mounting + cable holes.
 module top_plate() {
     difference() {
         the_plate("top");
@@ -406,9 +414,9 @@ module place_posts_h(z, h) {
                     if (is_corner)
                         rotate_about_centre(cang)
                             corner_post(h, post_size, corner_inner_chamfer, corner_round,
-                                        post_bore_d, bolt_engagement, through_mode);
+                                        post_bore_d, bolt_engagement, bored_through, joiner_mode);
                     else
-                        post(h, post_size, post_bore_d, bolt_engagement, through_mode);
+                        post(h, post_size, post_bore_d, bolt_engagement, bored_through, joiner_mode);
                 for (t = tools)
                     translate([t[0], t[1], -1])
                         cube([t[2] - t[0], t[3] - t[1], h + 2]);
@@ -453,7 +461,7 @@ module pack_in_box(gap = 0) {
         place_bay_panels(mid_z + 3 * gap, bms_bay_height + 2 * plate_thickness, side_panel_offset);
     translate([0, 0, 4 * gap]) {
         translate([0, 0, top_z])
-            color("Gainsboro") top_plate();   // captured-nut plate + SB175 holes
+            color("Gainsboro") top_plate();   // head-counterbored plate + SB175 holes
         seated_sb175();                        // rides with the plate it bolts to
     }
     seated_pack();
@@ -501,7 +509,7 @@ pack_part = "assembled";  // [assembled, exploded, middle_plate, top_plate, pane
 if      (pack_part == "assembled")      pack_in_box(0);
 else if (pack_part == "exploded")       pack_in_box(explode_gap);
 else if (pack_part == "middle_plate")   pocketed_plate("middle");   // pack pocket underneath + BMS holes
-else if (pack_part == "top_plate")      top_plate();                // nut pockets + SB175 mounting/cable holes
+else if (pack_part == "top_plate")      top_plate();                // bolt counterbores + SB175 mounting/cable holes
 else if (pack_part == "panels") {       // both bays' wall panels, seated (for export/inspection)
     place_bay_panels(0, bay1_post_h + 2 * plate_thickness);
     place_bay_panels(mid_z, bms_bay_height + 2 * plate_thickness);

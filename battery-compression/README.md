@@ -151,8 +151,9 @@ Run `make bom` to print the compression-assembly rows computed from the model
 itself (`part="bom"`), so they can never drift from the geometry. The pack is
 located inside the box by pockets cut into the box's own (thickened) bottom
 and middle plates — see below — so there are no separate cradle parts. The
-box frame's own hardware (6 through-rods + nuts, one per post column, full
-box height) is on top of this — see "BMS bay" for the fastening scheme.
+box frame's own hardware (per post column: 2 long M5 cap bolts, 2 M5 hex
+joiners / coupling nuts, 1 M5 stud; 6 columns) is on top of this — see "BMS
+bay" for the fastening scheme.
 
 ## Rendering
 
@@ -180,8 +181,8 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 assembly rotated upright), `plate_thickness=16` (the stock 8mm + the 8mm pack
 pocket, see below), `plate_corner_radius=20`, `post_size=25`,
 `posts_along_depth=1` (a mid-span post on the long edges — the pack is heavy,
-~23-25kg of cells + plates), and `post_fastening="through"` (required by the
-two-level stack, see "BMS bay" below). `box_height`, bottom to top: bottom
+~23-25kg of cells + plates), and `post_fastening="joiner"` (hex coupling
+nuts captured in the posts, see "BMS bay" below). `box_height`, bottom to top: bottom
 plate (16) + pack bay (`ep_height - 2*pack_pocket_depth`, the pack seating
 8mm into the bottom and middle plates' pockets) + middle plate (16) + BMS bay
 (40) + top plate (16). `box_width` is the minimum that clears every post:
@@ -323,12 +324,22 @@ between the corner posts is `box_depth - 2*post_size` = 289.5mm.
 The two-level stack follows `openscad-modular-box`'s documented "unequal
 bays" recipe: the pack bay and BMS bay have different post lengths (a local
 `place_posts_h()` mirrors the library's `place_posts()` with an explicit
-height), the middle plate is the library's `middle` role (a plain
-through-hole at every column), and `post_fastening="through"` ties the whole
-stack with **one rod per column running the full box height** — head in the
-bottom plate's counterbore, nut in the top plate's hex pocket. Through mode
-isn't optional here: posts seat on *both* faces of the middle plate at the
-same columns, so blind bolts from each side would collide inside it.
+height), and the middle plate is the library's `middle` role (a plain
+through-hole at every column).
+
+**Fastening: `post_fastening="joiner"`.** Every post carries a full-height
+hex cut capturing an M5 **hex joiner (coupling nut)**, and cap bolts thread
+into the joiners through the plates — so **both outer plates carry plain
+round head counterbores** (no hex nut rebates anywhere on the outer faces;
+the hexes live inside the posts). Per column, bottom to top: a cap bolt up
+through the bottom plate into bay 1's joiner, a short M5 stud through the
+middle plate's plain hole coupling bay 1's joiner to bay 2's, and a cap bolt
+down through the top plate into bay 2's joiner. The stud is the two-bay
+extension of the library's single-bay joiner scheme — bolting the middle
+plate from both faces instead would put two bolts on the same axis inside it,
+where they'd collide (the same reason plain blind bolting can't do a middle
+plate at all). Hardware per column: 2 long M5 cap bolts, 2 joiners
+(`joiner_across_flats` = 8mm AF, i.e. standard M5 coupling nuts), 1 stud.
 
 ## SB175 connector (top plate)
 

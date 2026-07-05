@@ -45,8 +45,8 @@ pack-in-box-exploded.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 middle-plate.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 	"$(OPENSCAD)" -D 'pack_part="middle_plate"' -o $@ $<
 
-# The top plate alone (a printable part): captured-nut pockets, panel grooves,
-# and the SB175's mounting + cable holes.
+# The top plate alone (a printable part): round bolt counterbores, panel
+# grooves, and the SB175's mounting + cable holes.
 top-plate.stl: pack-in-box.scad $(SRC) $(LIBS) $(BOXLIB)
 	"$(OPENSCAD)" -D 'pack_part="top_plate"' -o $@ $<
 
