@@ -108,8 +108,11 @@ damaged by the resulting potential shifts.
   unit alone can carry the full load current.
 - If behaviour is ever abnormal, stop using the unit until verified.
 
-## Wiring not yet modelled
+## Cable routing in the box
 
-The box model drills the BMS mounting holes but does not yet cut a wire
-pass-through in the middle plate for the B− / P− cables and the balance
-loom (see README.md, "Not built in this pass").
+The middle plate carries three Ø22mm pass-throughs (in addition to the 4
+mounting holes) that route the BMS cables down into the pack bay: **two power
+holes** (B− / P−) past the connector end, symmetric about the centreline and
+aligned with the mounting-bolt columns, and **one balance hole** past the far
+end, offset left. See README.md, "BMS bay → Cable pass-throughs" for exact
+positions.

@@ -174,7 +174,7 @@ render empty; see `pack_rod_clearance_check()`), `bom`.
 `pack-in-box.scad` has its own `pack_part=` switch (`assembled`/`exploded`/
 `middle_plate`/`panels`/`collision_check`/`pocket_check`) and overrides
 `openscad-modular-box`'s box parameters to
-`box_width≈253.4, box_depth=339.5, box_height=304.5` (the
+`box_width≈253.4, box_depth=339.5, box_height=305.5` (the
 assembly rotated upright), `plate_thickness=16` (the stock 8mm + the 8mm pack
 pocket, see below), `plate_corner_radius=20`, `post_size=25`,
 `posts_along_depth=1` (a mid-span post on the long edges — the pack is heavy,
@@ -252,8 +252,11 @@ the top plate) with the seated pack + BMS (must render EMPTY), and
 `tests/run.py`'s `pocket_fit` case runs it on every change, alongside
 `post_pack_clear` (both bays' posts vs the pack + BMS).
 
-A `pack_pocket_clearance` (0.5mm per side) fit gap is applied all round, so
-the pack drops in without force but can't rattle far.
+A `pack_pocket_clearance` (0.5mm per side) fit gap is applied all round —
+laterally in the pocket footprint **and vertically**: the pocket-floor-to-
+floor span exceeds the pack height by `2*pack_pocket_clearance`, so the pack
+floats 0.5mm off each pocket floor rather than press-fitting with zero gap.
+It drops in without force but can't rattle far.
 
 ## BMS bay (second level)
 
@@ -283,6 +286,28 @@ plate is **drilled with this pattern** (`bms_hole_cuts()` in
 `pack-in-box.scad`) so the unit bolts straight down with M3/M3.5 bolts — the
 nuts land in the pack bay's terminal-clearance zone, ~25mm above the cell
 tops, clear of everything.
+
+### Cable pass-throughs
+
+The middle plate also carries three **Ø22mm cable holes**
+(`bms_cable_hole_cuts()`) routing the BMS cables down into the pack bay. All
+three sit in clear plate **past the BMS bolt holes** — a 22mm hole won't fit
+in the 8mm gap between the near bolt row and the body edge, so they go beyond
+the body ends — over the cells' terminal-clearance zone, and clear of the
+seated pack's end plates, the rod holes and the pocket walls:
+
+| Hole(s) | Ø | Position (middle-plate x, y) | Notes |
+|---|---|---|---|
+| 2x power (B- / P-) | 22 mm | (70.7, 32.25) & (182.7, 32.25) | past the connector ("bottom") end; symmetric about centre, aligned with the bolt columns |
+| 1x balance | 22 mm | (86.7, 297.25) | past the far ("top") end, offset left |
+
+The two power holes sit **equidistant from the centreline, aligned with the
+BMS bolt-hole columns** (`box_width/2 ± bms_hole_spacing_w/2`), so each power
+cable drops straight down alongside its nearest mounting bolt, and are set
+back further from the body than the balance hole. The balance loom takes the
+far end on the left. All three are Ø22. Sizes and positions are parametric
+(per-hole diameter, setbacks from the body edges, the balance offset) — see
+the `[BMS cable holes]` block in `pack-in-box.scad`.
 
 Because the BMS is 32mm thick, **a 30mm bay would not fit it** — the bay
 height (`bms_bay_height`, configurable) defaults to **40mm**: 32mm for the
@@ -328,9 +353,8 @@ clash can't hide behind the preview setting.
 `pack-in-box.scad` is a **fit-check**, not a finished, wired enclosure:
 
 - No terminal/busbar access cutouts in the box panels.
-- No wire pass-through in the middle plate (the B-/P- cables and balance
-  leads need a route from the pack bay up to the BMS — its mounting holes are
-  drilled, but the cable route isn't cut yet).
 
-Natural follow-ups once the physical end plates and box are printed and
-test-fitted.
+The middle plate now carries the BMS mounting holes *and* the three cable
+pass-throughs (see "BMS bay" above), so the pack-to-BMS wiring route is
+modelled. A terminal/busbar access cutout in the walls is a natural follow-up
+once the physical parts are printed and test-fitted.

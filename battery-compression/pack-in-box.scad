@@ -48,10 +48,12 @@
 // Pack location: bottom and middle plates are thickened by pack_pocket_depth
 // (8mm) and a pocket the size of the pack's footprint — ep_width wide (x),
 // assembly_len long (y) plus the end plates' protruding rib grids — is cut
-// pack_pocket_depth into each facing surface. The pack seats 8mm into both,
-// so once the box is rodded together it is fully captive on every axis. The
-// pack's 6 M6 rods protrude rod_protrusion beyond each end plate face but sit
-// far above the pocket walls, so they overhang them without touching.
+// pack_pocket_depth into each facing surface. The pack seats ~7.5mm into both
+// (a pack_pocket_clearance = 0.5mm vertical fit gap at each floor, matching
+// the lateral pocket clearance), so once the box is rodded together it is
+// captive on every axis with a light slip fit. The pack's 6 M6 rods protrude
+// rod_protrusion beyond each end plate face but sit far above the pocket
+// walls, so they overhang them without touching.
 //
 // Box sizing — box_width clears every post, so box_depth doesn't have to:
 // box.scad's own posts sit flush with the plate edge (inset 0). A corner post
@@ -128,14 +130,15 @@ pack_margin_low  = 9.5;
 pack_margin_high = 9.5;
 box_depth        = 339.5;    // = assembly_len(310.5) + 2*rod_protrusion(10) + 9.5 + 9.5
 
-// box_height, bottom to top: bottom plate (16) + pack bay (ep_height - 2*8,
-// the pack seats 8 into the bottom and middle pockets) + middle plate (16) +
-// BMS bay (40) + top plate (16) = ep_height + 72. ep_height is referenceable
-// here (battery-assembly.scad is included before box.scad — see the quirk
-// note above), but plate_thickness / pack_pocket_depth / bms_bay_height are
-// not, hence the literal 72 (= 2*(16-8) + 16 + 40): recompute if you change
-// any of them.
-box_height          = ep_height + 72;   // 232.5 + 72 = 304.5
+// box_height, bottom to top: bottom plate (16) + pack bay (ep_height - 2*8 +
+// 2*0.5, the pack seats ~7.5 into the bottom and middle pockets and floats
+// pack_pocket_clearance = 0.5 off each pocket floor — see seated_pack) +
+// middle plate (16) + BMS bay (40) + top plate (16) = ep_height + 73.
+// ep_height is referenceable here (battery-assembly.scad is included before
+// box.scad — see the quirk note above), but plate_thickness / pack_pocket_depth
+// / pack_pocket_clearance / bms_bay_height are not, hence the literal 73
+// (= 2*(16-8) + 2*0.5 + 16 + 40): recompute if you change any of them.
+box_height          = ep_height + 73;   // 232.5 + 73 = 305.5
 
 part = "none";   // suppress both box.scad's AND battery-assembly.scad's own
                   // render switches (they share this variable) — pack_part below
@@ -173,6 +176,25 @@ bms_bolt_hole_d     = 3.7;
 // 40mm covers it plus 8mm of airflow over the fans.
 bms_bay_height = 40;
 
+/* [BMS cable holes] */
+// Pass-throughs drilled in the middle plate so the BMS cables reach the pack
+// bay below. All three sit in clear plate PAST the BMS bolt holes (a 20mm hole
+// won't fit in the 8mm gap between the near bolt row and the body edge, so
+// they go beyond the body end), over the cells' terminal-clearance zone,
+// clear of the seated pack's end plates, the rod holes and the pocket walls.
+// Two POWER holes (B- / P-), past the BMS's connector ("bottom", low-y) end.
+// Symmetric about the plate centreline and aligned with the BMS bolt-hole
+// columns (x = centre +/- bms_hole_spacing_w/2), so each power cable drops
+// straight down alongside its nearest mounting bolt. Larger than the balance
+// hole (the heavy B-/P- cables). Setback = body-edge-to-hole-centre.
+bms_power_hole_d       = 22;
+bms_power_hole_setback = 25;
+// One BALANCE hole (the balance loom), past the far ("top", high-y) end,
+// offset to the left.
+bms_balance_hole_d       = 22;
+bms_balance_hole_setback = 15;
+bms_balance_hole_x_off   = 40;
+
 /* [Side panels] */
 // Draw the wall panels in the composed views? The grooves are always cut into
 // the plates and posts regardless; this only controls whether the panels
@@ -197,11 +219,14 @@ pocket_w  = ep_width + 2 * pack_pocket_clearance;
 pocket_l  = assembly_len + 2 * (ep_rib_height + pack_pocket_clearance);
 pocket_x0 = (box_width - pocket_w) / 2;
 pocket_y0 = pack_margin_low + rod_protrusion - ep_rib_height - pack_pocket_clearance;
-// Level z's (see the header's bottom-to-top list)
-bay1_post_h = ep_height - 2 * pack_pocket_depth;      // pack bay posts (216.5)
-mid_z       = plate_thickness + bay1_post_h;          // middle plate bottom face (232.5)
-bms_floor_z = mid_z + plate_thickness;                // middle plate top face (248.5)
-top_z       = bms_floor_z + bms_bay_height;           // top plate bottom face (288.5)
+// Level z's (see the header's bottom-to-top list). bay1_post_h includes
+// 2*pack_pocket_clearance so the pocket-floor-to-floor span exceeds the pack
+// height by that much — the pack floats pack_pocket_clearance off each floor
+// (see seated_pack).
+bay1_post_h = ep_height - 2 * pack_pocket_depth + 2 * pack_pocket_clearance;  // pack bay posts (217.5)
+mid_z       = plate_thickness + bay1_post_h;          // middle plate bottom face (233.5)
+bms_floor_z = mid_z + plate_thickness;                // middle plate top face (249.5)
+top_z       = bms_floor_z + bms_bay_height;           // top plate bottom face (289.5)
 // BMS placement: body centred in x and y, battery-connector end facing low y.
 // The 270mm cable-bend clearance zone (centred on the body) must fit between
 // the corner posts: box_depth - 2*post_size = 289.5 >= 270. The mounting-hole
@@ -210,13 +235,26 @@ top_z       = bms_floor_z + bms_bay_height;           // top plate bottom face (
 // bms_hole_spacing_w apart centred across the body's width.
 bms_x0 = (box_width - bms_width) / 2;
 bms_y0 = (box_depth - bms_body_length) / 2;
+// BMS cable-hole centres (middle-plate local x/y). Power pair: below the
+// connector-end body edge (bms_y0), right of centre; balance: above the far
+// body edge (bms_y0 + bms_body_length), left of centre.
+bms_power_hole_y   = bms_y0 - bms_power_hole_setback;
+bms_balance_hole_y = bms_y0 + bms_body_length + bms_balance_hole_setback;
+bms_power_hole_xs  = [box_width / 2 - bms_hole_spacing_w / 2,
+                      box_width / 2 + bms_hole_spacing_w / 2];
+bms_balance_hole_x = box_width / 2 - bms_balance_hole_x_off;
 
 // The compression assembly, rotated upright and seated in the bottom plate's
-// pocket (its base sits pack_pocket_depth below the plate's inner face). Not
-// exploded — it always sits seated, regardless of the frame's gap.
+// pocket. Its base floats pack_pocket_clearance above the bottom pocket floor
+// and its top the same distance below the middle pocket floor (the pocket span
+// exceeds the pack height by 2*pack_pocket_clearance — see bay1_post_h). This
+// is a real vertical fit gap matching the lateral pocket clearance, and it
+// keeps the pack's end-plate faces off the pocket floors, so the fit-check
+// intersections stay clean (no coincident-face slivers). Not exploded — it
+// always sits seated, regardless of the frame's gap.
 module seated_pack() {
     translate([(box_width - ep_width) / 2, pack_margin_low,
-                plate_thickness - pack_pocket_depth])
+                plate_thickness - pack_pocket_depth + pack_pocket_clearance])
         translate([0, total_len - rod_protrusion, 0])
             rotate([90, 0, 0])
                 compression_assembly(0);
@@ -252,11 +290,24 @@ module bms_hole_cuts() {
                 cylinder(h = plate_thickness + 2 * eps, d = bms_bolt_hole_d);
 }
 
+// The 3 BMS cable pass-throughs drilled through the middle plate: two power
+// holes (connector end, right) + one balance hole (far end, left). See the
+// [BMS cable holes] parameters.
+module bms_cable_hole_cuts() {
+    eps = 0.01;
+    for (x = bms_power_hole_xs)                       // heavy B-/P- cables
+        translate([x, bms_power_hole_y, -eps])
+            cylinder(h = plate_thickness + 2 * eps, d = bms_power_hole_d);
+    translate([bms_balance_hole_x, bms_balance_hole_y, -eps])   // balance loom
+        cylinder(h = plate_thickness + 2 * eps, d = bms_balance_hole_d);
+}
+
 // A plate with the pack pocket cut into the face that meets the pack: the
 // bottom plate's top face (z = plate_thickness), or the middle plate's bottom
 // face (z = 0). "middle" uses box.scad's middle-plate role: a plain
 // through-hole at every column (the through-rod passes straight through it) —
-// and additionally gets the 4 BMS mounting holes drilled through it.
+// and additionally gets the 4 BMS mounting holes and the 3 BMS cable
+// pass-throughs drilled through it.
 module pocketed_plate(role) {
     eps = 0.01;
     z0 = role == "bottom" ? plate_thickness - pack_pocket_depth : -eps;
@@ -264,7 +315,7 @@ module pocketed_plate(role) {
         the_plate(role);
         translate([pocket_x0, pocket_y0, z0])
             cube([pocket_w, pocket_l, pack_pocket_depth + eps]);
-        if (role == "middle") bms_hole_cuts();
+        if (role == "middle") { bms_hole_cuts(); bms_cable_hole_cuts(); }
     }
 }
 
