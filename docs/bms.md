@@ -1,0 +1,121 @@
+# Daly Smart BMS — LiFePO4 4S 250A, 1A active balance, Bluetooth
+
+[← README](../README.md)
+
+The BMS housed in the box's second level (see
+[The BMS bay](../README.md#the-bms-bay)). This unit is the **1A active-balance
+(100BALANCE) Bluetooth variant**;
+the closest official Daly document is the product specification for the 4S
+250A form factor,
+[DL-R05W-F04S0250ATJ](https://static.ticimax.cloud/37661/uploads/dosyalar/daly.pdf)
+(the 30mA passive-balance version — same board format, so its dimensions,
+wiring and protection behaviour carry over; the balance current is the one
+spec that differs).
+
+## Key dimensions (measured from the actual unit)
+
+These supersede the generic 221 × 130 × 32mm drawing in the datasheet — the
+actual unit is slightly larger. They are also the values modelled by the `bms…`
+parameters in [battery-box.ts](../src/battery-box.ts):
+
+| Dimension | Value | Model parameter |
+|---|---|---|
+| Width (incl. B+ / B- connectors) | 150 mm | `bmsWidth` |
+| Body length | 225 mm | `bmsBodyLength` |
+| Length clearance (allows cable bending) | 270 mm | `bmsClearanceLength` |
+| Thickness (incl. cooling fans) | 32 mm | `bmsThickness` |
+| Mounting holes | 4x unthreaded, fit M3 or M3.5 | `bmsBoltHoleD` |
+| Hole spacing, across the width | 112 mm | `bmsHoleSpacingW` |
+| Hole spacing, along the length | 184 mm | `bmsHoleSpacingL` |
+| Hole offset from the battery-connector end | 8 mm | `bmsHoleEndOffset` |
+
+The hole pattern is aligned to the battery-connector end: the near pair sits
+8mm from that end, the far pair 184mm further along, both pairs centred
+across the width (19mm in from each side). The box's middle plate is drilled
+with this pattern; the unit bolts down with 4x M3/M3.5 bolts and nuts.
+
+The bay is 40mm tall (`bmsBayHeight`): the unit's 32mm plus 8mm of airflow
+over its cooling fans. (30mm — an early guess — would not have fit the 32mm
+unit at all.)
+
+## Key electrical parameters (from the Daly 4S 250A specification)
+
+| Parameter | Value |
+|---|---|
+| Continuous charge / discharge current | 250 A |
+| Charge voltage | 14.6 V |
+| Over-charge detect / release (per cell) | 3.7 V / 3.6 V |
+| Over-discharge detect / release (per cell) | 2.6 V / 2.7 V |
+| Over-current detect (charge / discharge) | 400 A / 600 A |
+| Short-circuit protection | 320 µs detect, off-load release |
+| Balance current | **1 A active** (this variant; the passive datasheet unit is 30 mA) |
+| Main circuit internal resistance | < 20 mΩ |
+| Working current / sleep current | 15 mA / 50 µA |
+| Charge / discharge temp protection | -5…55 °C / -30…60 °C |
+| Communication | Bluetooth (SMART BMS / DalyBMS app), UART, RS485 |
+
+Common-port design: charge and discharge both pass through **B− / P−**. The
+BMS sits in the pack's negative path; battery positive goes straight to the
+load/charger.
+
+## Connecting — the order matters, and can destroy the BMS
+
+Daly's own manual is explicit: **wiring the balance leads in the wrong order
+destroys the unit and voids the warranty.** The balance-lead sense pins are
+only rated for one-cell-per-step voltages; a lead landed on the wrong cell
+puts several cells' worth of voltage across a single sense input.
+
+Connect in this order:
+
+1. **Main negative first.** Connect the BMS's large **B− cable to the pack's
+   total negative** terminal. Nothing else is connected yet.
+2. **Balance leads, in strict ascending order, at the cells.** With the
+   balance connector **not yet plugged into the BMS**, land the leads:
+   - **Black → pack total negative** (the same node as B−).
+   - **1st red → cell 1 positive** (the first cell up from total negative).
+   - **2nd red → cell 2 positive**, and so on up the stack to cell 4.
+3. **Verify with a multimeter before plugging in.** At the balance connector,
+   measure each pin against the black lead. Each successive pin must read
+   **one cell-voltage higher than the last** (~3.3 V per step at mid
+   charge — roughly 3.3 / 6.6 / 9.9 / 13.2 V). If any pin reads *lower* than
+   the previous pin, or steps by much more than one cell voltage, a lead is
+   on the wrong terminal — **stop and fix it**. Only when the ladder reads
+   correctly, plug the balance connector into the BMS.
+4. **Power the unit on.** The Bluetooth module and MOSFETs stay inactive
+   until a charger / power supply is connected between **P− and battery
+   positive**, at least **0.6 V above the pack voltage**. Until then the BMS
+   appears dead — this is normal, not a fault.
+
+## Disconnecting — reverse order
+
+1. **Unplug the balance connector from the BMS first.**
+2. Then remove the balance leads from the cells.
+3. **Remove the main B− cable last.**
+
+Never break the B− connection while the balance connector is still plugged
+in: the sense pins would then be the only ground reference and can be
+damaged by the resulting potential shifts.
+
+## Other cautions (from Daly's specification)
+
+- Do not mix BMS chemistry ranges — a LiFePO4 BMS cannot be used on Li-po
+  or Li-ion voltage ranges.
+- Use the Daly-supplied cables; do not substitute others.
+- Take anti-static precautions when handling the board.
+- Do not let the heat-dissipation surface / metal heat sink contact the cell
+  bodies or nickel strips — the anodised layer is insulating only until
+  scratched, and fan-side heat conducted into a cell is a safety issue. (In
+  this box the BMS is mounted on the middle plate, fans up, a full bay above
+  the cells — this is satisfied by construction.)
+- Do not connect two Daly BMS units in series. Parallel is permitted if each
+  unit alone can carry the full load current.
+- If behaviour is ever abnormal, stop using the unit until verified.
+
+## Cable routing in the box
+
+The middle plate carries three Ø22mm pass-throughs (in addition to the 4
+mounting holes) that route the BMS cables down into the pack bay: **two power
+holes** (B− / P−) past the connector end, symmetric about the centreline and
+aligned with the mounting-bolt columns, and **one balance hole** past the far
+end, offset left. See [The BMS bay](../README.md#the-bms-bay) for the
+parameters that place them.

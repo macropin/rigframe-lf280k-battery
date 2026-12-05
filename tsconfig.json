@@ -1,0 +1,21 @@
+{
+  // Type-checks the battery, its models, its tests and its scripts. Nothing is emitted:
+  // Node runs the sources directly, and the brep CLI loads the models itself.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "ESNext.Disposable"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // Node runs the sources directly by stripping their types, which only works for
+    // erasable syntax and type-only imports marked as such.
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "models", "scripts"]
+}

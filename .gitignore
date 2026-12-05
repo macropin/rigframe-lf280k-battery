@@ -1,1 +1,8 @@
-openscad-modular-box
+.DS_Store
+context/
+node_modules/
+out/
+web/dist/
+tmp/
+
+# media/ is tracked — it holds the README previews

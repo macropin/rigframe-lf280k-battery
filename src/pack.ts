@@ -1,0 +1,340 @@
+/**
+ * The pack: four EVE LF280K cells stood side by side along their thickness, a
+ * fibreglass separator between each pair and on both outer faces, clamped between
+ * two printed end plates by six M6 threaded rods.
+ *
+ * The cell's terminals and vent are all on its top face, so the end plates clamp
+ * plain faces and the only constraint on the rods is that each runs outside the
+ * cell's footprint the whole length of the stack. Each rod sits exactly
+ * `rodBatteryClearance` off the cell edge, and the end plate is exactly as wide as
+ * that rod and its nut landing need: the plate's margin is derived, not set.
+ *
+ * Two frames, millimetres:
+ *
+ *   - The end plate's own, as it prints: x across the cell's width, y up the cell's
+ *     height (the cell bottom-aligned at y = 0, `epTerminalClearance` of plate above
+ *     it for the terminals), the slab z = 0..`epThickness`, its ribs on the outer
+ *     face above that.
+ *   - The pack's, as it stands: x across the cell's width, y along the stack from
+ *     the first end plate's outer face, z up. Its rods stand `rodProtrusion` proud
+ *     of each end plate, and its rib grids `epRibHeight`.
+ *
+ * Every builder here is pure geometry from the parameters; the checks that they fit
+ * are in `packChecks`, run by `design()` before anything is built.
+ */
+import { cylinder, fuseAll, cutAll, getSolids, rotate, translate, unwrap, type Shape3D, type ValidSolid } from 'brepjs';
+import { boxBetween, check, fuseSolids, plate, type Vec2 } from 'rigframe';
+
+/** Overshoot, so a cut breaks cleanly out of the face it is made in. */
+export const EPS = 0.01;
+
+export interface PackParams {
+  /** The cell, from EVE's LF280K specification: its width, across the terminals. */
+  readonly cellWidth: number;
+  /** Body height, and the height over the terminals. */
+  readonly cellHeightBody: number;
+  readonly cellHeightTotal: number;
+  /** Thickness: each cell's share of the stack. */
+  readonly cellThickness: number;
+  /** Terminal centre to terminal centre, and each terminal boss's diameter. */
+  readonly cellTabDistance: number;
+  readonly cellTerminalD: number;
+  /** Mass, for the bill of materials. */
+  readonly cellWeightKg: number;
+
+  /** Cells in the stack. */
+  readonly stackCellCount: number;
+  /** The yellow fibreglass separator, between each pair of cells and on both outer faces. */
+  readonly stackSeparatorT: number;
+
+  /** Plate above the cell (bottom-aligned on the plate) for the terminals and busbars to clear. */
+  readonly epTerminalClearance: number;
+  /** The end plate's slab, its corner radius in plan, and the chamfer on its outer edges. */
+  readonly epThickness: number;
+  readonly epCornerRadius: number;
+  readonly epEdgeChamfer: number;
+  /** The stiffening rib grid on the outer face: evenly spaced vertical and horizontal ribs (0 = none). */
+  readonly epRibCountV: number;
+  readonly epRibCountH: number;
+  /** Each rib's thickness, and its height off the outer face. */
+  readonly epRibThickness: number;
+  readonly epRibHeight: number;
+
+  /** The M6 tie rods: nominal diameter. */
+  readonly rodDiameter: number;
+  /** Rod surface to cell edge, exactly: the rod and the end plate's margin both derive from it. */
+  readonly rodBatteryClearance: number;
+  /** Added to the rod for its hole through the end plates, across the diameter. */
+  readonly rodHoleClearance: number;
+  /** The rod's hex nut across the flats, with its fit: the flat, unribbed landing it seats on. */
+  readonly rodNutAf: number;
+  /** Plate left round the nut landing, out to the end plate's side edge and clear of the ribs. */
+  readonly rodNutWall: number;
+  /** Rod proud of each end plate's outer face: an M6 nut's thickness, so it ends flush with the nut. */
+  readonly rodProtrusion: number;
+}
+
+export const packDefaults: PackParams = {
+  cellWidth: 173.7,
+  cellHeightBody: 204.6,
+  cellHeightTotal: 207.5,
+  cellThickness: 72,
+  cellTabDistance: 123,
+  cellTerminalD: 27.4,
+  cellWeightKg: 5.42,
+  stackCellCount: 4,
+  stackSeparatorT: 0.5,
+  epTerminalClearance: 25,
+  epThickness: 10,
+  epCornerRadius: 6,
+  epEdgeChamfer: 1.5,
+  epRibCountV: 3,
+  epRibCountH: 7,
+  epRibThickness: 4,
+  epRibHeight: 6,
+  rodDiameter: 6,
+  rodBatteryClearance: 1.5,
+  rodHoleClearance: 0.6,
+  rodNutAf: 11,
+  rodNutWall: 2,
+  rodProtrusion: 5,
+};
+
+const cos30 = Math.cos(Math.PI / 6);
+
+/**
+ * The pack's dimensions, derived from its parameters. The rod train, inboard to
+ * outboard: the cell edge, `rodBatteryClearance` of air, the rod to its centre, the
+ * nut's corner radius, `rodNutWall` to the plate's side edge. The plate's margin is
+ * the sum, so the plate is exactly as wide as the rods need.
+ */
+export function packDims(g: PackParams) {
+  const rodNutR = g.rodNutAf / 2 / cos30;
+  /** A rod's centre, in from the end plate's side edge. */
+  const rodInset = rodNutR + g.rodNutWall;
+  /** The cell's edge, in from the end plate's side edge. */
+  const epMargin = rodInset + g.rodDiameter / 2 + g.rodBatteryClearance;
+  const epWidth = g.cellWidth + 2 * epMargin;
+  const epHeight = g.cellHeightTotal + g.epTerminalClearance;
+  const rodHoleD = g.rodDiameter + g.rodHoleClearance;
+  // Three rods a side, a quarter of the cell's height apart, centred on its middle.
+  const rodSpacing = g.cellHeightTotal / 4;
+  const rodCenterY = g.cellHeightTotal / 2;
+  const n = g.stackCellCount;
+  const stackLen = n * g.cellThickness + (n + 1) * g.stackSeparatorT;
+  const assemblyLen = stackLen + 2 * g.epThickness;
+  return {
+    rodNutR,
+    rodInset,
+    epMargin,
+    epWidth,
+    epHeight,
+    rodHoleD,
+    rodSpacing,
+    rodCenterY,
+    stackLen,
+    /** End plate outer face to outer face. */
+    assemblyLen,
+    /** Rod end to rod end. */
+    totalLen: assemblyLen + 2 * g.rodProtrusion,
+    /** The rib grid covers the cell's height, leaving the terminal band flat. */
+    ribSpan: epHeight - g.epTerminalClearance,
+    /** The flat landing round each rod the ribs stop short of. */
+    keepoutR: rodNutR + g.rodNutWall,
+    rodCentres: rodLayout(epWidth, rodInset, rodCenterY, rodSpacing),
+  };
+}
+
+export type PackDims = ReturnType<typeof packDims>;
+
+/**
+ * The six rod centres in the end plate's frame: a column of three down each side,
+ * `spacing` apart about `centerY`, `xInset` in from each side edge. A rod's x is the
+ * same whatever its y, so every rod clears the cell on x alone.
+ */
+export function rodLayout(w: number, xInset: number, centerY: number, spacing: number): Vec2[] {
+  return [xInset, w - xInset].flatMap((x) => [-1, 0, 1].map((k): Vec2 => [x, centerY + k * spacing]));
+}
+
+/** Throws a `DesignError` naming the first pack parameter out of range. */
+export function packChecks(g: PackParams, d: PackDims): void {
+  const whole = Number.isInteger;
+  check(g.cellWidth > 0 && g.cellHeightBody > 0 && g.cellThickness > 0, 'the cell dimensions must be positive');
+  check(g.cellHeightTotal >= g.cellHeightBody, 'cellHeightTotal must be at least cellHeightBody (it includes the terminals)');
+  check(
+    g.cellTerminalD > 0 && g.cellTabDistance + g.cellTerminalD <= g.cellWidth,
+    'the cell terminals must fit across its width (cellTabDistance + cellTerminalD <= cellWidth)',
+  );
+  check(g.stackCellCount >= 1 && whole(g.stackCellCount), 'stackCellCount must be a whole number, at least 1');
+  check(g.stackSeparatorT >= 0, 'stackSeparatorT must be non-negative');
+  check(g.rodBatteryClearance > 0, 'rodBatteryClearance must be positive');
+  check(g.rodDiameter > 0 && g.rodHoleClearance >= 0, 'rodDiameter must be positive and rodHoleClearance non-negative');
+  check(d.rodHoleD < g.rodNutAf, 'the rod hole must be smaller than the nut across its flats (rodNutAf)');
+  check(g.rodNutWall >= 0, 'rodNutWall must be non-negative');
+  check(g.rodProtrusion >= 0, 'rodProtrusion must be non-negative');
+  check(g.epTerminalClearance >= 0, 'epTerminalClearance must be non-negative');
+  // The rods are centred on the cell, which the plate only extends above: the top rod's landing
+  // has at least as much plate round it as the bottom one's.
+  check(
+    d.rodCenterY - d.rodSpacing - d.keepoutR >= 0,
+    "the bottom rod's nut landing runs off the end plate's bottom edge (reduce rodNutAf or rodNutWall)",
+  );
+  check(g.epThickness > 0, 'epThickness must be positive');
+  check(
+    g.epCornerRadius > 0 && g.epCornerRadius <= Math.min(d.epWidth, d.epHeight) / 2,
+    'epCornerRadius must be positive and fit the end plate',
+  );
+  check(g.epEdgeChamfer >= 0 && g.epEdgeChamfer < g.epThickness / 2, 'epEdgeChamfer must be between 0 and half epThickness');
+  check(
+    g.epEdgeChamfer <= g.epCornerRadius,
+    'epEdgeChamfer must not exceed epCornerRadius (the chamfer runs round the rounded corners)',
+  );
+  check(
+    g.epRibCountV >= 0 && whole(g.epRibCountV) && g.epRibCountH >= 0 && whole(g.epRibCountH),
+    'epRibCountV and epRibCountH must be non-negative whole numbers',
+  );
+  check(g.epRibThickness > 0 && g.epRibHeight >= 0, 'epRibThickness must be positive and epRibHeight non-negative');
+  check(
+    g.epRibCountV === 0 || d.epWidth / (g.epRibCountV + 1) > g.epRibThickness,
+    'the vertical ribs would run into each other (reduce epRibCountV or epRibThickness)',
+  );
+  check(
+    g.epRibCountH === 0 || d.ribSpan / (g.epRibCountH + 1) > g.epRibThickness,
+    'the horizontal ribs would run into each other (reduce epRibCountH or epRibThickness)',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The end plate
+// ---------------------------------------------------------------------------
+
+/**
+ * The rib grid's boxes in the end plate's frame, before the nut landings are cut
+ * from them: `epRibCountV` vertical ribs across the plate, `epRibCountH` horizontal
+ * ribs between the two rod columns (not out to the edges, where they would leave a
+ * sliver beside each landing), all over the cell's height only.
+ */
+export function ribRects(g: PackParams, d: PackDims): [number, number, number, number][] {
+  const xs = d.rodCentres.map(([x]) => x);
+  const [hx0, hx1] = [Math.min(...xs), Math.max(...xs)];
+  const half = g.epRibThickness / 2;
+  return [
+    ...Array.from({ length: g.epRibCountV }, (_, k): [number, number, number, number] => {
+      const x = ((k + 1) * d.epWidth) / (g.epRibCountV + 1);
+      return [x - half, 0, x + half, d.ribSpan];
+    }),
+    ...Array.from({ length: g.epRibCountH }, (_, k): [number, number, number, number] => {
+      const y = ((k + 1) * d.ribSpan) / (g.epRibCountH + 1);
+      return [hx0, y - half, hx1, y + half];
+    }),
+  ];
+}
+
+/**
+ * The end plate, as it prints: a rounded, chamfered slab with a plain clearance hole
+ * for each rod (no counterbore or nut pocket: the nut seats on a washer on the flat
+ * outer face), and the rib grid standing on that face, cut back round every nut
+ * landing. Print it as modelled, ribs up: they are plain walls off a flat face.
+ */
+export function endPlate(g: PackParams, d: PackDims): ValidSolid {
+  const t = g.epThickness;
+  const slab = plate({
+    width: d.epWidth,
+    depth: d.epHeight,
+    thickness: t,
+    cornerRadius: g.epCornerRadius,
+    edgeChamfer: g.epEdgeChamfer,
+    centers: d.rodCentres,
+    holeD: d.rodHoleD,
+  });
+  const rects = ribRects(g, d);
+  if (rects.length === 0 || !(g.epRibHeight > 0)) return slab;
+  const ribs = rects.map((r) => boxBetween(r[0], r[1], t, r[2], r[3], t + g.epRibHeight));
+  const grid = rects.length > 1 ? unwrap(fuseAll(ribs, { unsafe: true })) : ribs[0]!;
+  const landings = d.rodCentres.map(([x, y]) => cylinder(d.keepoutR, g.epRibHeight + 2, { at: [x, y, t - 1] }));
+  const clipped = getSolids(unwrap(cutAll(grid, landings, { unsafe: true })));
+  return fuseSolids([slab, ...clipped]);
+}
+
+/**
+ * The end plate from its own frame into the pack's: stood up, its outer face on
+ * y = 0 and its ribs beyond it. `second` stands it at the far end of the stack, turned
+ * to face the other way.
+ */
+export function placeEndPlate(plateShape: ValidSolid, g: PackParams, d: PackDims, second = false): ValidSolid {
+  const first = translate(rotate(plateShape, 90, { axis: [1, 0, 0] }), [0, g.epThickness, 0]);
+  return second ? rotate(first, 180, { at: [d.epWidth / 2, d.assemblyLen / 2, 0], axis: [0, 0, 1] }) : first;
+}
+
+// ---------------------------------------------------------------------------
+// The cells, separators and rods (reference geometry: bought in, not printed)
+// ---------------------------------------------------------------------------
+
+/** One cell, standing on z = 0 at the origin: its body, and a terminal boss each side on its top face. */
+export function cell(g: PackParams): ValidSolid {
+  const body = boxBetween(0, 0, 0, g.cellWidth, g.cellThickness, g.cellHeightBody);
+  const boss = g.cellHeightTotal - g.cellHeightBody;
+  if (!(boss > 0)) return body;
+  const terminals = [-1, 1].map((side) =>
+    cylinder(g.cellTerminalD / 2, boss + EPS, {
+      at: [g.cellWidth / 2 + (side * g.cellTabDistance) / 2, g.cellThickness / 2, g.cellHeightBody - EPS],
+    }),
+  );
+  return fuseSolids([body, ...terminals]);
+}
+
+/** One separator sheet over a cell's face, standing on z = 0 at the origin. */
+export function separator(g: PackParams): ValidSolid {
+  return boxBetween(0, 0, 0, g.cellWidth, g.stackSeparatorT, g.cellHeightBody);
+}
+
+/** Where each cell and separator stands in the pack, its y along the stack; `gap` spreads them from the first end plate. */
+export function stackLayout(g: PackParams, gap = 0) {
+  const pitch = g.cellThickness + g.stackSeparatorT;
+  const y0 = g.epThickness + gap;
+  return {
+    separators: Array.from({ length: g.stackCellCount + 1 }, (_, i) => y0 + i * pitch),
+    cells: Array.from({ length: g.stackCellCount }, (_, i) => y0 + g.stackSeparatorT + i * pitch),
+  };
+}
+
+/** A rod, `len` long, along y from y = 0, centred on (x, z). */
+export function rod(g: PackParams, x: number, z: number, len: number): ValidSolid {
+  return cylinder(g.rodDiameter / 2, len, { at: [x, 0, z], axis: [0, 1, 0] });
+}
+
+/** A pack part placed in the pack's frame. */
+export interface PackPart {
+  readonly name: string;
+  readonly kind: 'plate' | 'cell' | 'separator' | 'rod';
+  readonly shape: Shape3D;
+}
+
+/**
+ * The pack in its own frame: both end plates, the cells and separators between
+ * them, and the six rods. `gap` spreads it along the stack for an exploded view: the
+ * first end plate stays put, the stack moves one gap, the second plate two, and the
+ * rods grow to reach.
+ */
+export function packParts(plateShape: ValidSolid, g: PackParams, d: PackDims, gap = 0): PackPart[] {
+  const at = (shape: ValidSolid, y: number) => translate(shape, [d.epMargin, y, 0]);
+  const { separators, cells } = stackLayout(g, gap);
+  const oneCell = cell(g);
+  const oneSeparator = separator(g);
+  const len = d.totalLen + 2 * gap;
+  return [
+    { name: 'end-plate-0', kind: 'plate', shape: placeEndPlate(plateShape, g, d) },
+    ...cells.map((y, i): PackPart => ({ name: `cell-${i}`, kind: 'cell', shape: at(oneCell, y) })),
+    ...separators.map((y, i): PackPart => ({ name: `separator-${i}`, kind: 'separator', shape: at(oneSeparator, y) })),
+    {
+      name: 'end-plate-1',
+      kind: 'plate',
+      shape: translate(placeEndPlate(plateShape, g, d, true), [0, 2 * gap, 0]),
+    },
+    ...d.rodCentres.map(([x, y], i): PackPart => ({
+      name: `rod-${i}`,
+      kind: 'rod',
+      shape: translate(rod(g, x, y, len), [0, -g.rodProtrusion, 0]),
+    })),
+  ];
+}

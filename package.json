@@ -1,0 +1,38 @@
+{
+  "name": "rigframe-lf280k-battery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A 4S EVE LF280K LiFePO4 battery built on Rigframe: the cell stack clamped between ribbed end plates, seated in a two-bay box with the BMS above it",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/macropin/rigframe-lf280k-battery.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "make typecheck",
+    "test": "make test",
+    "verify": "make verify"
+  },
+  "dependencies": {
+    "brepjs": "20.13.2",
+    "occt-wasm": "5.11.0",
+    "rigframe": "github:macropin/rigframe"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/three": "0.187.0",
+    "brepjs-cad": "^0.178.0",
+    "three": "0.187.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.6"
+  },
+  "allowScripts": {
+    "github:macropin/rigframe": true,
+    "puppeteer": true,
+    "fsevents": false
+  }
+}

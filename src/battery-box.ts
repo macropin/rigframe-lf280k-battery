@@ -1,0 +1,660 @@
+/**
+ * The battery box: the pack (four EVE LF280K cells clamped between two ribbed end
+ * plates, see ./pack.ts) stood upright in the lower bay of a two-bay Rigframe box,
+ * with a Daly smart BMS lying in the bay above it and an Anderson SB175 on the lid.
+ *
+ * The pack seats in pockets cut into the bottom plate's top face and the middle
+ * plate's underside, so once the box is bolted up it is captive on every axis with
+ * no cradle of its own. The middle plate is drilled for the BMS's mounting pattern
+ * and for its cables to drop into the pack bay; the top plate for the SB175 and its
+ * cable.
+ *
+ * The box is sized from the pack: `boxWidth` clears every post either side of it,
+ * `boxDepth` is its rod-tip-to-rod-tip length and a margin at each end, the pack bay
+ * its end plates' height less what seats in the two pockets.
+ *
+ * Each column is fastened with hex joiners (coupling nuts) captured in the posts, cap
+ * bolts in from both outer plates and a stud through the middle plate between the
+ * two bays' joiners. Rigframe stacks bays only on one tie rod per column, so this is
+ * one frame of the pack bay's height, the BMS bay's posts stood from it at their own
+ * height (the library's recipe for a second frame of the same layout) and its middle
+ * plate taken from the frame's own specification.
+ *
+ * `design(overrides)` builds the whole box from its parameters and checks every
+ * placement first: a cut that would break into the frame, or a part that would not
+ * fit, throws a `DesignError` naming the parameter to change. Nothing is built until
+ * a part is asked for, and each part once.
+ *
+ * Units: millimetres, in the frame's coordinates: the box from the origin, z = 0 on
+ * the bottom plate's underside. Each plate is built in its own frame,
+ * z = 0..plateThickness.
+ */
+import { compound, cylinder, getBounds, rotate, translate, type Shape3D, type ValidSolid } from 'brepjs';
+import {
+  boxBetween,
+  check,
+  cornerAngle,
+  cutTools,
+  defaults as rigframeDefaults,
+  panel,
+  panelBoxes,
+  rigframe,
+  type BomRow,
+  type Placement,
+  type Rect,
+  type RigframeParams,
+  type Vec2,
+} from 'rigframe';
+
+import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, type PackParams } from './pack.js';
+
+// ---------------------------------------------------------------------------
+// The frame
+// ---------------------------------------------------------------------------
+
+/** The frame's parameters the box sets for itself: its size, from the pack. */
+type Derived = 'boxWidth' | 'boxDepth' | 'boxHeight' | 'levels' | 'bayHeights';
+export type FrameParams = Partial<Omit<RigframeParams, Derived>>;
+
+/**
+ * The frame. Its size is the pack's (see `design()`); these are its plates, posts and
+ * fastening.
+ */
+export const frameParams: FrameParams = {
+  // The stock 8 mm plate and the pack pocket's depth again, so a full plate stays under
+  // each pocket floor.
+  plateThickness: 16,
+  // The plates' corners, rounded: the posts at them follow the curve.
+  plateCornerRadius: 20,
+  // At least plateCornerRadius: the rounded corner post follows the plate's corner.
+  postSize: 25,
+  // A mid-span post on each long side: the pack is heavy, its cells alone over 20 kg.
+  postsAlongDepth: 1,
+  // A hex joiner (coupling nut) captured in each post, cap bolts in from both outer plates:
+  // round head counterbores on the outer faces, no nut pockets.
+  postFastening: 'joiner',
+  // A panel in every wall, seated in grooves in the posts and plates.
+  panelSeatsInPosts: true,
+  grooveFront: true,
+  grooveBack: true,
+  grooveLeft: true,
+  grooveRight: true,
+  // The gap between parts in the exploded views.
+  explodeGap: 30,
+};
+
+// ---------------------------------------------------------------------------
+// The box's own parameters
+// ---------------------------------------------------------------------------
+
+export interface BatteryBoxParams extends PackParams {
+  /** Air between the pack's end plates and the posts either side: sets boxWidth. */
+  readonly postPackGap: number;
+  /** Box end to the pack's rod tips, at each end: sets boxDepth, and the pocket's end walls. */
+  readonly packMarginLow: number;
+  readonly packMarginHigh: number;
+  /** The pack pocket cut into the bottom plate's top face and the middle plate's underside. */
+  readonly packPocketDepth: number;
+  /** Fit clearance round the pack in its pockets, per side, and off each pocket floor. */
+  readonly packPocketClearance: number;
+
+  /** ⚠ The Daly BMS (LiFePO4 4S 250 A, 1 A active balance, BT), measured: width over its B+ / B- connectors. */
+  readonly bmsWidth: number;
+  readonly bmsBodyLength: number;
+  /** Its length with room for the cables to bend at each end. */
+  readonly bmsClearanceLength: number;
+  /** Thickness over its cooling fans. */
+  readonly bmsThickness: number;
+  /** ⚠ Its four mounting holes: across its width, along its length, and the near pair in from its connector end. */
+  readonly bmsHoleSpacingW: number;
+  readonly bmsHoleSpacingL: number;
+  readonly bmsHoleEndOffset: number;
+  /** The middle plate's hole for each: fits an M3 or M3.5 bolt. */
+  readonly bmsBoltHoleD: number;
+  /** The BMS bay's clear height: the BMS and air over its fans. */
+  readonly bmsBayHeight: number;
+  /** The two power cable holes (B- / P-) past the BMS's connector end: diameter, and body edge to hole centre. */
+  readonly bmsPowerHoleD: number;
+  readonly bmsPowerHoleSetback: number;
+  /** The balance lead hole past its far end: diameter, body edge to hole centre, and its offset left of the centreline. */
+  readonly bmsBalanceHoleD: number;
+  readonly bmsBalanceHoleSetback: number;
+  readonly bmsBalanceHoleXOff: number;
+
+  /** The Anderson SB175 on the top plate, from its datasheet: the housing's length, width and height. */
+  readonly sb175BodyLen: number;
+  readonly sb175BodyW: number;
+  readonly sb175BodyH: number;
+  /** Its two mounting holes, on the housing's centreline: diameter, spacing, and the first one's distance from the mating face. */
+  readonly sb175HoleD: number;
+  readonly sb175HoleSpacing: number;
+  readonly sb175FaceOffset: number;
+  /** The mating face, in from the top plate's front edge. */
+  readonly sb175EdgeMargin: number;
+  /** Its cable hole behind the housing: diameter, and housing rear to hole centre. */
+  readonly sb175CableHoleD: number;
+  readonly sb175CableHoleSetback: number;
+
+  /** ⚠ The hex joiners' length: each stands against the middle plate, its bolt and the stud threading half into it. */
+  readonly joinerLength: number;
+}
+
+export const defaults: BatteryBoxParams = {
+  ...packDefaults,
+  postPackGap: 2,
+  packMarginLow: 9.5,
+  packMarginHigh: 9.5,
+  packPocketDepth: 8,
+  packPocketClearance: 0.5,
+  bmsWidth: 150,
+  bmsBodyLength: 225,
+  bmsClearanceLength: 270,
+  bmsThickness: 32,
+  bmsHoleSpacingW: 112,
+  bmsHoleSpacingL: 184,
+  bmsHoleEndOffset: 8,
+  bmsBoltHoleD: 3.7,
+  bmsBayHeight: 40,
+  bmsPowerHoleD: 22,
+  bmsPowerHoleSetback: 25,
+  bmsBalanceHoleD: 22,
+  bmsBalanceHoleSetback: 15,
+  bmsBalanceHoleXOff: 40,
+  sb175BodyLen: 79.5,
+  sb175BodyW: 53.1,
+  sb175BodyH: 28.6,
+  sb175HoleD: 6.6,
+  sb175HoleSpacing: 28.6,
+  sb175FaceOffset: 11.2,
+  sb175EdgeMargin: 10,
+  sb175CableHoleD: 22,
+  sb175CableHoleSetback: 25,
+  joinerLength: 20,
+};
+
+/**
+ * A part in place, coloured by kind in the previews: a printed `plate`, `post` or
+ * `panel`; the pack's `cell`s, `separator`s and `rod`s; a bought-in `device` (the BMS,
+ * the SB175).
+ */
+export interface BatteryBoxPart {
+  readonly name: string;
+  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'device';
+  readonly shape: Shape3D;
+}
+
+/** A bill of materials row; a screw's carries its length under the head. */
+export interface BatteryBoxBomRow extends BomRow {
+  readonly length?: number;
+}
+
+/** A hole drilled in a plate: its centre and diameter, in the plate's frame. */
+export interface Hole {
+  readonly at: Vec2;
+  readonly d: number;
+}
+
+const rectsOverlap = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+const rectInside = (a: Rect, b: Rect) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
+/** A hole's bounding square, grown by `margin`. */
+const holeRect = (h: Hole, margin = 0): Rect => {
+  const r = h.d / 2 + margin;
+  return [h.at[0] - r, h.at[1] - r, h.at[0] + r, h.at[1] + r];
+};
+const holesApart = (a: Hole, b: Hole) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) > (a.d + b.d) / 2;
+/** Whether a circle of radius `r` at `c` reaches into rect `q`. */
+const circleMeetsRect = (c: Vec2, r: number, q: Rect) =>
+  Math.hypot(Math.max(q[0] - c[0], 0, c[0] - q[2]), Math.max(q[1] - c[1], 0, c[1] - q[3])) < r;
+const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+
+/**
+ * The battery box from its parameters: `overrides` over `defaults`, and
+ * `frameOverrides` over `frameParams`. Every placement is checked first, throwing a
+ * `DesignError`.
+ */
+export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides: FrameParams = {}) {
+  const g: BatteryBoxParams = { ...defaults, ...overrides };
+  const pd = packDims(g);
+  packChecks(g, pd);
+
+  // --- the box's size, from the pack ----------------------------------------------------------
+
+  const base: FrameParams = { ...frameParams, ...frameOverrides };
+  const t = base.plateThickness ?? rigframeDefaults.plateThickness;
+  const s = base.postSize ?? rigframeDefaults.postSize;
+  check(g.packPocketDepth > 0 && g.packPocketDepth < t, 'packPocketDepth must be positive and less than plateThickness');
+  check(g.packPocketClearance >= 0, 'packPocketClearance must be non-negative');
+  check(g.postPackGap >= 0, 'postPackGap must be non-negative');
+  check(g.packMarginLow >= 0 && g.packMarginHigh >= 0, 'packMarginLow and packMarginHigh must be non-negative');
+  check(g.bmsBayHeight > 0, 'bmsBayHeight must be positive');
+  /** The pack bay's clear height: the pack, less what seats in the two pockets, plus its float off each floor. */
+  const packBayHeight = pd.epHeight - 2 * g.packPocketDepth + 2 * g.packPocketClearance;
+  check(packBayHeight > 0, 'the pack pockets are deeper than the pack is tall');
+
+  const frame = rigframe({
+    ...base,
+    // The pack's end plates clear every post's x-range, corner and mid-span alike, so the
+    // posts need no room along the depth: it is the pack's length and its margins.
+    boxWidth: pd.epWidth + 2 * (s + g.postPackGap),
+    boxDepth: pd.totalLen + g.packMarginLow + g.packMarginHigh,
+    // One bay: the pack's. The BMS bay stands on it.
+    boxHeight: packBayHeight + 2 * t,
+  });
+  const p = frame.params;
+  const [W, D] = [p.boxWidth, p.boxDepth];
+
+  /** The middle plate's underside, its top face (the BMS bay's floor), the top plate's underside. */
+  const midZ = t + packBayHeight;
+  const bmsFloorZ = midZ + t;
+  const topZ = bmsFloorZ + g.bmsBayHeight;
+  /** The whole box, outer face to outer face. */
+  const boxHeight = topZ + t;
+  const bayHeights = [packBayHeight, g.bmsBayHeight] as const;
+  const bayZ = [0, midZ] as const;
+
+  // --- the pack, and its pockets --------------------------------------------------------------
+
+  /** The pack's frame origin in the box: its first end plate's outer face, floating off the bottom pocket's floor. */
+  const packAt: [number, number, number] = [(W - pd.epWidth) / 2, g.packMarginLow + g.rodProtrusion, t - g.packPocketDepth + g.packPocketClearance];
+  // The pocket takes the pack's end plates and the rib grids standing off them, with its clearance.
+  const pocketRect: Rect = [
+    packAt[0] - g.packPocketClearance,
+    packAt[1] - g.epRibHeight - g.packPocketClearance,
+    packAt[0] + pd.epWidth + g.packPocketClearance,
+    packAt[1] + pd.assemblyLen + g.epRibHeight + g.packPocketClearance,
+  ];
+  const postRects: Rect[] = frame.placements.map((pl) => [
+    pl.x - (s * pl.spanX) / 2,
+    pl.y - (s * pl.spanY) / 2,
+    pl.x + (s * pl.spanX) / 2,
+    pl.y + (s * pl.spanY) / 2,
+  ]);
+  check(
+    rectInside(pocketRect, [0, 0, W, D]) && !postRects.some((r) => rectsOverlap(r, pocketRect)),
+    'the pack pocket reaches a post or the plate edge (raise postPackGap, packMarginLow or packMarginHigh)',
+  );
+  check(
+    !frame.wallRects.some((r) => rectsOverlap(r, pocketRect)),
+    'the pack pocket reaches a panel groove (raise packMarginLow or packMarginHigh)',
+  );
+  // Rigframe checks this only for a stack of its own; the middle plate here is one too.
+  check(
+    2 * p.panelGrooveDepth < t,
+    'panel grooves on both faces of the middle plate would meet through it (need 2 * panelGrooveDepth < plateThickness)',
+  );
+
+  // --- the BMS bay ----------------------------------------------------------------------------
+
+  // The BMS lies flat on the middle plate, its long axis along the box, centred both ways, its
+  // battery-connector end towards y = 0. Its body does not fit across between the mid-span posts.
+  const bmsAt: Vec2 = [(W - g.bmsWidth) / 2, (D - g.bmsBodyLength) / 2];
+  const bmsRect: Rect = [bmsAt[0], bmsAt[1], bmsAt[0] + g.bmsWidth, bmsAt[1] + g.bmsBodyLength];
+  check(g.bmsThickness <= g.bmsBayHeight, 'the BMS is thicker than its bay is tall (raise bmsBayHeight)');
+  check(
+    !postRects.some((r) => rectsOverlap(r, bmsRect)) && g.bmsWidth <= W - 2 * s,
+    'the BMS runs into the posts across the box (it does not fit; check bmsWidth)',
+  );
+  check(
+    g.bmsClearanceLength >= g.bmsBodyLength && g.bmsClearanceLength <= D - 2 * s,
+    'the BMS and its cable bends do not fit between the corner posts (bmsClearanceLength)',
+  );
+  check(
+    g.bmsHoleSpacingW + g.bmsBoltHoleD < g.bmsWidth &&
+      g.bmsHoleEndOffset > g.bmsBoltHoleD / 2 &&
+      g.bmsHoleEndOffset + g.bmsHoleSpacingL + g.bmsBoltHoleD / 2 < g.bmsBodyLength,
+    "the BMS's mounting pattern runs off its body (bmsHoleSpacingW, bmsHoleSpacingL, bmsHoleEndOffset)",
+  );
+  const centreX = W / 2;
+  const bmsBoltHoles: Hole[] = [-1, 1].flatMap((side) =>
+    [0, 1].map((i): Hole => ({
+      at: [centreX + (side * g.bmsHoleSpacingW) / 2, bmsAt[1] + g.bmsHoleEndOffset + i * g.bmsHoleSpacingL],
+      d: g.bmsBoltHoleD,
+    })),
+  );
+  // Two power holes past the connector end, on the bolt columns; the balance hole past the far end.
+  const bmsPowerHoles: Hole[] = [-1, 1].map((side) => ({
+    at: [centreX + (side * g.bmsHoleSpacingW) / 2, bmsAt[1] - g.bmsPowerHoleSetback],
+    d: g.bmsPowerHoleD,
+  }));
+  const bmsBalanceHole: Hole = {
+    at: [centreX - g.bmsBalanceHoleXOff, bmsRect[3] + g.bmsBalanceHoleSetback],
+    d: g.bmsBalanceHoleD,
+  };
+  const bmsCableHoles = [...bmsPowerHoles, bmsBalanceHole];
+  // Every hole in the middle plate opens into the pocket, so its nut or cable lands in the pack
+  // bay over the cells' terminal band, clear of the pocket walls.
+  check(
+    bmsBoltHoles.every((h) => rectInside(holeRect(h), pocketRect)),
+    "the BMS's mounting holes fall outside the pack pocket (they must open into the pack bay)",
+  );
+  check(
+    bmsCableHoles.every((h) => rectInside(holeRect(h), pocketRect)),
+    'a BMS cable hole falls outside the pack pocket (bmsPowerHoleSetback, bmsBalanceHoleSetback, bmsBalanceHoleXOff)',
+  );
+  check(
+    bmsCableHoles.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)),
+    'a BMS cable hole opens under the BMS body (raise bmsPowerHoleSetback or bmsBalanceHoleSetback)',
+  );
+  check(
+    bmsCableHoles.every((h, i) => [...bmsBoltHoles, ...bmsCableHoles.slice(i + 1)].every((o) => holesApart(h, o))),
+    'two holes in the middle plate run into each other (move the BMS cable holes)',
+  );
+
+  // --- the SB175 on the top plate -------------------------------------------------------------
+
+  // Centred across the plate, its mating face towards y = 0, at the BMS's connector end.
+  const sb175Rect: Rect = [
+    centreX - g.sb175BodyW / 2,
+    g.sb175EdgeMargin,
+    centreX + g.sb175BodyW / 2,
+    g.sb175EdgeMargin + g.sb175BodyLen,
+  ];
+  const sb175Holes: Hole[] = [0, 1].map((i) => ({
+    at: [centreX, g.sb175EdgeMargin + g.sb175FaceOffset + i * g.sb175HoleSpacing],
+    d: g.sb175HoleD,
+  }));
+  const sb175CableHole: Hole = { at: [centreX, sb175Rect[3] + g.sb175CableHoleSetback], d: g.sb175CableHoleD };
+  /** Every column's counterbore in the top plate, and its post below. */
+  const columnKeepOut = (h: Hole) =>
+    frame.fastenerCenters.some(([x, y]) => Math.hypot(x - h.at[0], y - h.at[1]) < (p.counterboreDiameter + h.d) / 2) ||
+    postRects.some((r) => circleMeetsRect(h.at, h.d / 2, r));
+  check(
+    sb175Holes.every((h) => h.at[1] - h.d / 2 > sb175Rect[1] && h.at[1] + h.d / 2 < sb175Rect[3]) &&
+      g.sb175HoleD < g.sb175BodyW,
+    "the SB175's mounting holes run off its housing (sb175FaceOffset, sb175HoleSpacing)",
+  );
+  // On the flat of the top face: off its chamfer, its rounded corners and every column's counterbore.
+  const ch = p.plateEdgeChamfer;
+  const r = p.plateCornerRadius;
+  const corners: Rect[] = [
+    [0, 0, r, r],
+    [W - r, 0, W, r],
+    [0, D - r, r, D],
+    [W - r, D - r, W, D],
+  ];
+  check(
+    rectInside(sb175Rect, [ch, ch, W - ch, D - ch]) &&
+      !corners.some((c) => rectsOverlap(c, sb175Rect)) &&
+      !frame.fastenerCenters.some(([x, y]) => circleMeetsRect([x, y], p.counterboreDiameter / 2, sb175Rect)),
+    'the SB175 runs off the top plate or over a column (sb175EdgeMargin)',
+  );
+  check(
+    sb175Holes.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)),
+    "the SB175's mounting bolts land on the BMS below (they must fall in front of its body: sb175EdgeMargin)",
+  );
+  check(
+    ![...sb175Holes, sb175CableHole].some(columnKeepOut) &&
+      rectInside(holeRect(sb175CableHole), [0, 0, W, D]) &&
+      sb175Holes.every((h) => holesApart(h, sb175CableHole)),
+    "the SB175's cable hole runs off the top plate, or reaches a column, a post or a mounting hole (sb175CableHoleSetback)",
+  );
+
+  // --- the column hardware --------------------------------------------------------------------
+
+  check(
+    g.joinerLength > 0 && g.joinerLength <= Math.min(...bayHeights),
+    'joinerLength must be positive and fit in the shorter bay',
+  );
+
+  // ---------------------------------------------------------------------------------------------
+
+  const cache = new Map<string, unknown>();
+  function cached<T>(key: string, build: () => T): T {
+    if (!cache.has(key)) cache.set(key, build());
+    return cache.get(key) as T;
+  }
+  const at = (shape: Shape3D, [x, y, z]: readonly [number, number, number]) => translate(shape, [x, y, z]);
+  /** A hole through a plate, z = 0..t. */
+  const drill = (h: Hole) => cylinder(h.d / 2, t + 2 * EPS, { at: [h.at[0], h.at[1], -EPS] });
+  /** The pack pocket's negative, `z0` up by its depth. */
+  const pocket = (z0: number) =>
+    boxBetween(pocketRect[0], pocketRect[1], z0, pocketRect[2], pocketRect[3], z0 + g.packPocketDepth + EPS);
+
+  // --- the parts ------------------------------------------------------------------------------
+
+  /** The end plate, as it prints: see ./pack.ts. */
+  const theEndPlate = () => cached('end-plate', () => endPlate(g, pd));
+
+  /** The bottom plate: the stock plate (round counterbores underneath), the pack pocket in its top face. */
+  const bottomPlate = (): ValidSolid =>
+    cached('bottom-plate', () => cutTools(frame.plate('bottom'), [pocket(t - g.packPocketDepth)]));
+
+  /**
+   * The middle plate: the frame's middle plate (plain holes, grooved both faces), the pack
+   * pocket in its underside, the BMS's mounting holes and its cable holes. Print it turned
+   * over, pocket up.
+   */
+  const middlePlate = (): ValidSolid =>
+    cached('middle-plate', () =>
+      cutTools(frame.plate('middle'), [pocket(-EPS), ...bmsBoltHoles.map(drill), ...bmsCableHoles.map(drill)]),
+    );
+
+  /** The top plate: the stock plate (round counterbores on top), the SB175's mounting holes and its cable hole. */
+  const topPlate = (): ValidSolid =>
+    cached('top-plate', () => cutTools(frame.plate('top'), [...sb175Holes, sb175CableHole].map(drill)));
+
+  /** A placement of each kind: a corner post, a mid-span post. */
+  const placementOf = (kind: Placement['kind']) => {
+    const pl = frame.placements.find((q) => q.kind === kind);
+    if (!pl) throw new Error(`the frame has no ${kind} post`);
+    return pl;
+  };
+  /**
+   * A post as it prints, with the grooves the panels cut into it, standing on its end in its
+   * footprint frame: a corner post turned back so its round is at the origin.
+   */
+  const printedPost = (kind: Placement['kind'], h: number): ValidSolid =>
+    cached(`post:${kind}:${h}`, () => {
+      const pl = placementOf(kind);
+      const local = translate(frame.placedPost(pl, h), [s / 2 - pl.x, s / 2 - pl.y, 0]);
+      const angle = kind === 'edge' ? 0 : cornerAngle(pl.x, pl.y, W, D);
+      return angle === 0 ? local : rotate(local, -angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] });
+    });
+
+  /** A bay's panels, in the box: their size from the groove and the bay's height, as Rigframe sizes its own. */
+  const bayPanels = (bay: 0 | 1) =>
+    panelBoxes(frame.wallRects, {
+      grooveWidth: p.panelGrooveWidth,
+      grooveDepth: p.panelGrooveDepth,
+      clearance: p.panelGrooveClearance,
+      plateThickness: t,
+      bayHeight: bayHeights[bay] + 2 * t,
+    }).map((tongue) => ({ ...tongue, centre: [tongue.centre[0], tongue.centre[1], tongue.centre[2] + bayZ[bay]] as const }));
+  /** A panel as it prints: laid flat on its broad face. `end`: across the box's width, else along its side. */
+  const printedPanel = (bay: 0 | 1, end: boolean): ValidSolid =>
+    cached(`panel:${bay}:${end}`, () => {
+      const tongue = bayPanels(bay).find((b) => b.alongX === end);
+      if (!tongue) throw new Error('the frame has no panel there');
+      const [x, y, z] = tongue.size;
+      return boxBetween(0, 0, 0, end ? x : y, z, end ? y : x);
+    });
+
+  /** The pack, in its own frame. */
+  const pack = (gap = 0) => packParts(theEndPlate(), g, pd, gap);
+  /** The pack seated in the bottom pocket. */
+  const seatedPack = (): BatteryBoxPart[] => cached('seated-pack', () => pack().map((part) => ({ ...part, shape: at(part.shape, packAt) })));
+
+  /** The BMS, a block lying on the middle plate. `shrink` insets it, to test what it rests on without counting the contact. */
+  const theBms = (shrink = 0) =>
+    boxBetween(bmsRect[0] + shrink, bmsRect[1] + shrink, bmsFloorZ + shrink, bmsRect[2] - shrink, bmsRect[3] - shrink, bmsFloorZ + g.bmsThickness - shrink);
+  /** The SB175's housing, a block standing on the top plate. */
+  const theSb175 = (shrink = 0) =>
+    boxBetween(sb175Rect[0] + shrink, sb175Rect[1] + shrink, boxHeight + shrink, sb175Rect[2] - shrink, sb175Rect[3] - shrink, boxHeight + g.sb175BodyH - shrink);
+
+  // --- views ----------------------------------------------------------------------------------
+
+  const plate = (name: string, shape: ValidSolid, z: number): BatteryBoxPart => ({ name, kind: 'plate', shape: at(shape, [0, 0, z]) });
+  const posts = (bay: 0 | 1, z: number): BatteryBoxPart[] =>
+    frame.placePosts(z, bayHeights[bay], bay).map((pl) => ({ name: pl.name, kind: 'post', shape: pl.shape }));
+  /** A bay's panels in their grooves, each slid `out` along its wall's normal for an exploded view. */
+  const panels = (bay: 0 | 1, lift = 0, out = 0): BatteryBoxPart[] =>
+    bayPanels(bay).map((b, i) => {
+      const [x, y, z] = b.centre;
+      const dx = b.alongX ? 0 : x < W / 2 ? -out : out;
+      const dy = b.alongX ? (y < D / 2 ? -out : out) : 0;
+      return { name: `panel-${bay}-${i}`, kind: 'panel', shape: at(panel(b.size), [x + dx, y + dy, z + lift]) };
+    });
+
+  /** The frame alone: the three plates and both bays' posts. `gap` spreads the stack apart. */
+  const frameAssembly = (gap = 0): BatteryBoxPart[] => [
+    plate('bottom-plate', bottomPlate(), 0),
+    ...posts(0, t + gap),
+    plate('middle-plate', middlePlate(), midZ + 2 * gap),
+    ...posts(1, bmsFloorZ + 3 * gap),
+    plate('top-plate', topPlate(), topZ + 4 * gap),
+  ];
+  /**
+   * The box with everything in it: the pack seated in its pocket (it stays seated when the
+   * stack is spread), the BMS on the middle plate and the SB175 on the top plate, each riding
+   * with its plate. `panelOut`, when given, adds the panels, each slid that far out.
+   */
+  const assembly = (gap = 0, panelOut?: number): BatteryBoxPart[] => [
+    ...frameAssembly(gap),
+    ...seatedPack(),
+    { name: 'bms', kind: 'device', shape: at(theBms(), [0, 0, 2 * gap]) },
+    { name: 'sb175', kind: 'device', shape: at(theSb175(), [0, 0, 4 * gap]) },
+    ...(panelOut === undefined ? [] : [...panels(0, gap, panelOut), ...panels(1, 3 * gap, panelOut)]),
+  ];
+
+  // --- the bill of materials ------------------------------------------------------------------
+
+  /**
+   * Every printed part, the pack's hardware and the frame's, counted from the layout;
+   * every length worked out from the geometry it spans.
+   */
+  function bom(): BatteryBoxBomRow[] {
+    const nCol = frame.fastenerCenters.length;
+    const nCorner = frame.placements.filter((pl) => pl.kind === 'corner').length;
+    const nEdge = frame.placements.filter((pl) => pl.kind === 'edge').length;
+    const nEnd = frame.wallRects.filter((r) => r[2] - r[0] >= r[3] - r[1]).length;
+    const nSide = frame.wallRects.length - nEnd;
+    const nRod = pd.rodCentres.length;
+    const M = `M${p.boltDiameter}`;
+    const M6 = `M${g.rodDiameter}`;
+    // A column bolt passes its plate less the counterbore its head seats in, then its post to
+    // the joiner standing against the middle plate, and threads half the joiner.
+    const plateLeft = t - (p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight);
+    const bolt = (bay: number) => plateLeft + bayHeights[bay]! - g.joinerLength / 2;
+    const stud = t + g.joinerLength;
+    const panelSize = (bay: 0 | 1, end: boolean) => {
+      const b = bayPanels(bay).find((q) => q.alongX === end)!;
+      const [x, y, z] = b.size;
+      return `${mm(end ? x : y)} × ${mm(z)} × ${mm(end ? y : x)}`;
+    };
+    const kg = g.stackCellCount * g.cellWeightKg;
+    return [
+      { part: 'end-plate', qty: 2, note: `the pack's compression plate, ${mm(g.epThickness)} ribbed — print it as modelled, ribs up` },
+      { part: 'bottom-plate', qty: 1, note: 'the pack pocket in its top face, the column heads counterbored underneath' },
+      { part: 'middle-plate', qty: 1, note: 'the pack pocket underneath, the BMS mounting and cable holes — print it turned over, pocket up' },
+      { part: 'top-plate', qty: 1, note: 'the column heads counterbored on top, the SB175 mounting and cable holes' },
+      { part: 'post', qty: nCorner, note: 'rounded corner post of the pack bay, grooved for its panels' },
+      { part: 'mid-post', qty: nEdge, note: 'mid-span post of the pack bay, one each long side' },
+      { part: 'bms-post', qty: nCorner, note: "the corner post again, at the BMS bay's height" },
+      { part: 'bms-mid-post', qty: nEdge, note: "the mid-span post again, at the BMS bay's height" },
+      { part: 'pack-end-panel', qty: nEnd, note: `wall panel across each end of the pack bay, ${panelSize(0, true)}` },
+      { part: 'pack-side-panel', qty: nSide, note: `wall panel along the pack bay's sides, either side of the mid-span posts, ${panelSize(0, false)}` },
+      { part: 'bms-end-panel', qty: nEnd, note: `wall panel across each end of the BMS bay, ${panelSize(1, true)}` },
+      { part: 'bms-side-panel', qty: nSide, note: `wall panel along the BMS bay's sides, ${panelSize(1, false)}` },
+      { part: 'cell', qty: g.stackCellCount, note: `EVE LF280K, 3.2 V 280 Ah, ${g.cellWeightKg} kg each (${Number(kg.toFixed(2))} kg in all) — bought in` },
+      {
+        part: 'separator',
+        qty: g.stackCellCount + 1,
+        note: `${mm(g.stackSeparatorT)} yellow fibreglass sheet, ${mm(g.cellWidth)} × ${mm(g.cellHeightBody)}, between each pair of cells and on both outer faces`,
+      },
+      { part: 'rod', qty: nRod, note: `${M6} threaded rod, ${mm(pd.totalLen)}: end plate to end plate and a nut beyond each`, length: pd.totalLen },
+      { part: 'rod-nut', qty: 2 * nRod, note: `${M6} hex nut and washer, 2 per rod, on the end plates' outer faces` },
+      {
+        part: 'column-bolt',
+        qty: nCol,
+        note: `${M} cap screw, 1 per column, up through the bottom plate and the pack bay's post into its joiner: ${mm(bolt(0))} under the head at most`,
+        length: bolt(0),
+      },
+      {
+        part: 'bms-column-bolt',
+        qty: nCol,
+        note: `${M} cap screw, 1 per column, down through the top plate and the BMS bay's post into its joiner: ${mm(bolt(1))} under the head at most`,
+        length: bolt(1),
+      },
+      {
+        part: 'joiner',
+        qty: 2 * nCol,
+        note: `${M} hex joiner / coupling nut, ${mm(p.joinerAcrossFlats)} across the flats, ${mm(g.joinerLength)} long, 2 per column: one either side of the middle plate`,
+      },
+      { part: 'stud', qty: nCol, note: `${M} threaded stud, ${mm(stud)}, 1 per column: through the middle plate, half into each joiner`, length: stud },
+      { part: 'bms', qty: 1, note: 'Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth — see docs/bms.md before wiring it' },
+      { part: 'bms-bolt', qty: bmsBoltHoles.length, note: `M3 or M3.5 bolt and nut, through the BMS and the middle plate, the nut in the pack bay` },
+      { part: 'sb175', qty: 1, note: 'Anderson SB175, on the top plate' },
+      { part: 'sb175-bolt', qty: sb175Holes.length, note: `${M6} bolt and nut, through the SB175's housing and the top plate` },
+    ];
+  }
+
+  return {
+    params: g,
+    frame,
+    pack: pd,
+    boxHeight,
+    packBayHeight,
+    bayHeights,
+    midZ,
+    bmsFloorZ,
+    topZ,
+    packAt,
+    pocketRect,
+    postRects,
+    bmsAt,
+    bmsRect,
+    bmsBoltHoles,
+    bmsCableHoles,
+    sb175Rect,
+    sb175Holes,
+    sb175CableHole,
+    // the parts
+    endPlate: theEndPlate,
+    bottomPlate,
+    middlePlate,
+    topPlate,
+    post: () => printedPost('corner', packBayHeight),
+    midPost: () => printedPost('edge', packBayHeight),
+    bmsPost: () => printedPost('corner', g.bmsBayHeight),
+    bmsMidPost: () => printedPost('edge', g.bmsBayHeight),
+    packEndPanel: () => printedPanel(0, true),
+    packSidePanel: () => printedPanel(0, false),
+    bmsEndPanel: () => printedPanel(1, true),
+    bmsSidePanel: () => printedPanel(1, false),
+    // what they go with
+    packParts: pack,
+    seatedPack,
+    theBms,
+    theSb175,
+    bayPanels,
+    // views
+    frameAssembly,
+    assembly,
+    panels,
+    bom,
+  };
+}
+
+export type BatteryBox = ReturnType<typeof design>;
+
+/** Every part's shape as one compound, for the brep CLI. */
+export const asCompound = (parts: readonly BatteryBoxPart[]) => compound(parts.map((part) => part.shape));
+
+/** Where a set of parts' bounds start and end. */
+export function boundsOf(parts: readonly BatteryBoxPart[]) {
+  const b = parts.map((part) => getBounds(part.shape));
+  return {
+    xMin: Math.min(...b.map((q) => q.xMin)),
+    xMax: Math.max(...b.map((q) => q.xMax)),
+    yMin: Math.min(...b.map((q) => q.yMin)),
+    yMax: Math.max(...b.map((q) => q.yMax)),
+    zMin: Math.min(...b.map((q) => q.zMin)),
+    zMax: Math.max(...b.map((q) => q.zMax)),
+  };
+}
+
+/**
+ * The battery box as built. Marked pure, so a bundle that takes only the parameters
+ * (the viewer's page, in web/) leaves it out, and the geometry with it.
+ */
+export const batteryBox = /* @__PURE__ */ design();

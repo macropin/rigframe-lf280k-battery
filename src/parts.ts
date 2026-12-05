@@ -1,0 +1,88 @@
+/**
+ * The battery's printed parts, each once with how many it takes, and the views it is
+ * shown in: what the viewer in web/ lists, draws and downloads. Each printed part is
+ * built as its model in models/ exports it, and named after that model.
+ *
+ * Nothing is built until a shape is asked for.
+ */
+import { getBounds, type Shape3D } from 'brepjs';
+
+import type { BatteryBox, BatteryBoxPart } from './battery-box.js';
+
+export type PartKind = BatteryBoxPart['kind'];
+
+/** A distinct printed part, as it prints. */
+export interface Printable {
+  /** Its model: models/<name>.brep.ts. */
+  readonly name: string;
+  readonly kind: PartKind;
+  /** How many the battery takes, from the bill of materials. */
+  readonly count: number;
+  readonly shape: () => Shape3D;
+}
+
+/** Every printed part, in the bill of materials' order. */
+export function printables(box: BatteryBox): Printable[] {
+  const rows = box.bom();
+  const qty = (part: string) => rows.find((row) => row.part === part)?.qty ?? 0;
+  const part = (name: string, kind: PartKind, shape: () => Shape3D): Printable => ({ name, kind, count: qty(name), shape });
+  return [
+    part('end-plate', 'plate', box.endPlate),
+    part('bottom-plate', 'plate', box.bottomPlate),
+    part('middle-plate', 'plate', box.middlePlate),
+    part('top-plate', 'plate', box.topPlate),
+    part('post', 'post', box.post),
+    part('mid-post', 'post', box.midPost),
+    part('bms-post', 'post', box.bmsPost),
+    part('bms-mid-post', 'post', box.bmsMidPost),
+    part('pack-end-panel', 'panel', box.packEndPanel),
+    part('pack-side-panel', 'panel', box.packSidePanel),
+    part('bms-end-panel', 'panel', box.bmsEndPanel),
+    part('bms-side-panel', 'panel', box.bmsSidePanel),
+  ];
+}
+
+export type View = 'pack' | 'box' | 'fitted' | 'enclosed';
+
+export const viewNames: Readonly<Record<View, string>> = {
+  pack: 'Pack',
+  box: 'Box',
+  fitted: 'Fitted',
+  enclosed: 'Enclosed',
+};
+
+/**
+ * The parts a view shows, in place, spread `gap` apart: the pack on its own, its plates
+ * and cells spread along the stack (as models/pack.brep.ts and pack-exploded.brep.ts);
+ * the box's frame, its plates and posts; the box with the pack seated, the BMS and the
+ * SB175 (as models/assembled.brep.ts); and that with every wall panel in its groove, the
+ * panels slid out by the gap as well (as models/exploded.brep.ts slides them).
+ */
+export function viewParts(box: BatteryBox, view: View, gap = 0): BatteryBoxPart[] {
+  switch (view) {
+    case 'pack':
+      return box.packParts(gap);
+    case 'box':
+      return box.frameAssembly(gap);
+    case 'fitted':
+      return box.assembly(gap);
+    case 'enclosed':
+      return box.assembly(gap, gap);
+  }
+}
+
+/**
+ * How far each of a view's parts moves for each millimetre of gap, as `viewParts` spreads
+ * them: what the viewer moves them by, without a rebuild, to explode the view.
+ */
+export function viewSpread(box: BatteryBox, view: View): [number, number, number][] {
+  const centre = (shape: Shape3D) => {
+    const b = getBounds(shape);
+    return [(b.xMin + b.xMax) / 2, (b.yMin + b.yMax) / 2, (b.zMin + b.zMax) / 2];
+  };
+  const together = viewParts(box, view, 0).map((part) => centre(part.shape));
+  return viewParts(box, view, 1).map((part, i) => {
+    const [x, y, z] = centre(part.shape).map((v, k) => Math.round((v - together[i]![k]!) * 1e6) / 1e6);
+    return [x!, y!, z!];
+  });
+}

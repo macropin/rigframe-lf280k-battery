@@ -1,37 +1,335 @@
-# LF280K x4 Battery Box
+# Rigframe LF280K battery
 
-## Cell dimensions (EVE LF280K, 3.2V 280Ah)
+**A 4S LiFePO4 battery built on [Rigframe](https://github.com/macropin/rigframe): four EVE
+LF280K cells clamped between two ribbed end plates by six M6 rods, seated in pockets in a two-bay
+box, with a Daly smart BMS in the bay above them and an Anderson SB175 on top.**
 
-Source: EVE Power Co. official product specification (LF280K-72174, Version B, 2021-03-23).
+A whole build, with Rigframe used as a library: every part, a check on every placement, fit cases
+and a bill of materials. [Open it in the browser](https://macropin.github.io/rigframe-lf280k-battery/)
+to turn it over, set its measurements to the cells and BMS in hand, and download every part to
+print.
 
-| Dimension | Value |
-|---|---|
-| Width | 173.7 ± 0.5 mm |
-| Thickness (thinnest dimension) | 72.0 ± 1.0 mm |
-| Height, total (incl. terminals) | 207.5 ± 0.5 mm |
-| Height, body only | 204.6 ± 0.5 mm |
-| Tab distance | 123.0 ± 0.3 mm |
-| Weight | 5.42 ± 0.3 kg |
+| Assembled | Exploded |
+| --- | --- |
+| ![The battery assembled: the pack seated in the bottom plate's pocket, six posts up to the middle plate, the BMS on the middle plate in a shorter bay above, and the SB175 on the top plate](media/assembled.png) | ![The battery exploded: the plates and both bays' posts spread apart, the BMS riding with the middle plate, the SB175 with the top plate, and the twelve wall panels slid out of their grooves](media/exploded.png) |
 
-The **thickness (72.0 mm)** is the thinnest face and is the dimension the cells are stacked along side by side.
+Everything is built from the parameters in [`battery-box.ts`](src/battery-box.ts); the pack —
+cells, separators, end plates and rods — is in [`pack.ts`](src/pack.ts).
 
-## 4-cell stack, side by side (thinnest dimension)
+<details>
+<summary><b>Contents</b></summary>
 
-Stacking 4 cells face-to-face with 0.5 mm yellow fibreglass separators between each cell and on both outer faces (5 separator layers total: 3 internal + 2 outer):
+- [The parts](#the-parts)
+- [The viewer](#the-viewer)
+- [Building it](#building-it)
+- [The cells](#the-cells)
+- [The pack](#the-pack)
+- [The box](#the-box)
+- [Fastening](#fastening)
+- [The pack pocket](#the-pack-pocket)
+- [The BMS bay](#the-bms-bay)
+- [The SB175](#the-sb175)
+- [The panels](#the-panels)
+- [Measure before you print](#measure-before-you-print)
+- [Not built yet](#not-built-yet)
+- [Checks and tests](#checks-and-tests)
+- [How it is built](#how-it-is-built)
+- [This repository](#this-repository)
 
+</details>
+
+## The parts
+
+Each printed part is a `.brep.ts` with an `expected` block, verified against it.
+
+| Model | Qty | What it is |
+| --- | ---: | --- |
+| [`end-plate`](models/end-plate.brep.ts) | 2 | The pack's compression plate, ribbed on its outer face — print ribs up |
+| [`bottom-plate`](models/bottom-plate.brep.ts) | 1 | The pack pocket in its top face, the column heads counterbored underneath |
+| [`middle-plate`](models/middle-plate.brep.ts) | 1 | The pack pocket underneath; the BMS's mounting and cable holes — print it turned over, pocket up |
+| [`top-plate`](models/top-plate.brep.ts) | 1 | The column heads counterbored on top; the SB175's mounting and cable holes |
+| [`post`](models/post.brep.ts), [`mid-post`](models/mid-post.brep.ts) | 4, 2 | The pack bay's rounded corner posts and its mid-span posts, one each long side |
+| [`bms-post`](models/bms-post.brep.ts), [`bms-mid-post`](models/bms-mid-post.brep.ts) | 4, 2 | The same two posts at the BMS bay's height |
+| [`pack-end-panel`](models/pack-end-panel.brep.ts), [`pack-side-panel`](models/pack-side-panel.brep.ts) | 2, 4 | The pack bay's wall panels |
+| [`bms-end-panel`](models/bms-end-panel.brep.ts), [`bms-side-panel`](models/bms-side-panel.brep.ts) | 2, 4 | The BMS bay's wall panels |
+| [`pack`](models/pack.brep.ts), [`pack-exploded`](models/pack-exploded.brep.ts) | — | Views: the pack, and the pack spread along its length |
+| [`assembled`](models/assembled.brep.ts), [`exploded`](models/exploded.brep.ts) | — | Views: the battery, panels left out so the frame shows; and spread apart, panels and all |
+
+## The viewer
+
+A page that builds the battery in the browser, in [web/](web/), published at
+[macropin.github.io/rigframe-lf280k-battery](https://macropin.github.io/rigframe-lf280k-battery/):
+a 3D preview of the pack, the frame, the fitted box and the box enclosed, together or exploded; a
+form for every parameter, each with its documentation from the source; and every printed part to
+download as STL or STEP, with the bill of materials. A change that fails a placement check shows
+its message by the form instead of a preview. The battery is built in the browser, so nothing is
+uploaded, and the changes ride in the link.
+
+```bash
+make web
 ```
-Stack width = (4 x cell thickness) + (5 x separator thickness)
-            = (4 x 72.0 mm) + (5 x 0.5 mm)
-            = 288.0 mm + 2.5 mm
-            = 290.5 mm
+
+`make web-build` type-checks it and builds a static site into `web/dist`; every push to `main`
+publishes it to GitHub Pages. See [development.md](docs/development.md#the-viewer).
+
+## Building it
+
+Requires Node 24+. Rigframe comes from its GitHub repository, built as it installs:
+
+```bash
+make install
 ```
 
-## Approximate internal box dimensions (4-cell pack)
+```bash
+make verify
+```
 
-| Axis | Dimension | Notes |
-|---|---|---|
-| Stack width | ~290.5 mm | 4 cells + 5x 0.5mm separators |
-| Depth | ~173.7 mm | cell width, unchanged by stacking |
-| Height | ~207.5 mm | cell height incl. terminals; add clearance for busbars/lugs |
+```bash
+make render
+```
 
-These are cell-stack-only figures (no box wall thickness, compression allowance, or busbar/terminal clearance included yet). Cells are also usually held under light compression, so final stack width may be slightly less than nominal.
+```bash
+make export
+```
+
+```bash
+make test
+```
+
+```bash
+make bom
+```
+
+`make` lists every target. `MODEL=<name>` picks one part (`make export MODEL=middle-plate`).
+`export` writes STEP and STL into `out/export/<name>/`. The bill of materials counts every part
+and fastener from the layout, and works out the rods' and every screw's length from the geometry
+— which is why no length is written here.
+
+## The cells
+
+EVE LF280K, 3.2 V 280 Ah, from EVE's product specification (LF280K-72174, version B, 2021-03-23):
+
+| Dimension | Value | Parameter |
+| --- | ---: | --- |
+| Width | 173.7 ± 0.5 mm | `cellWidth` |
+| Thickness | 72.0 ± 1.0 mm | `cellThickness` |
+| Height, total (with terminals) | 207.5 ± 0.5 mm | `cellHeightTotal` |
+| Height, body only | 204.6 ± 0.5 mm | `cellHeightBody` |
+| Tab distance | 123.0 ± 0.3 mm | `cellTabDistance` |
+| Weight | 5.42 ± 0.3 kg | `cellWeightKg` |
+
+The cells stack face to face along their thickness, with a 0.5 mm yellow fibreglass separator
+between each pair and on both outer faces (`stackSeparatorT`): four cells and five separators,
+290.5 mm. The terminals and the vent are all on the cells' top face, none on the faces the end
+plates clamp.
+
+## The pack
+
+| End plate | The pack | Spread along its length |
+| --- | --- | --- |
+| ![The end plate: a slab with rounded corners and a rib grid on its outer face, three vertical ribs and seven horizontal, stopped short of six flat landings round the rod holes down its two sides, the band across its top left flat](media/end-plate.png) | ![The pack: four cells and five separators between the two end plates, six rods through both plates, a nut's thickness proud of each](media/pack.png) | ![The pack spread along its length: an end plate, the cells and separators, the other end plate, the rods between them](media/pack-exploded.png) |
+
+EVE's datasheet clamps a cell at 300 ± 20 kgf to measure its thickness: that is the pack's
+target preload. It is carried through the stack in series and shared by six rods, about 490 N
+each, well inside an M6's capacity — so the end plate's stiffness, not the rods' strength, is
+what the design is driven by.
+
+**The end plate is as wide as the rods need, and the cell stands on its bottom edge.** Across
+the plate, from the cell's edge outwards: `rodBatteryClearance` of air, the rod, then the nut's
+landing — its across-corners radius from `rodNutAf` and a `rodNutWall` round it — to the plate's
+edge. The plate's margin and the rods' inset are both worked out from that one sum, so they
+cannot drift apart. Up the plate, the cell sits flush with its bottom edge, and the plate runs
+`epTerminalClearance` above the cell's terminals for the busbars to clear.
+
+**The rods run down the plate's two sides**, three a side, a quarter of the cell's height apart
+and centred on its middle (`rodLayout` in [`pack.ts`](src/pack.ts)). Each rod's inset fixes it
+clear of the cells along the whole stack, whatever its height. Every rod hole is a plain
+clearance hole: the nut and its washer sit on the flat outer face, with no pocket.
+
+**The rib grid** is `epRibCountV` vertical and `epRibCountH` horizontal ribs on the outer face,
+plain walls off a flat face, so it prints without support. It covers the cells' height and stops
+short of the terminal band, and every rib stops short of each rod's nut landing, whatever the
+counts, so a nut always seats flat.
+
+⚠ **A printed end plate is a prototype**: reacting the preload for the pack's life is marginal
+for FDM plastic, which creeps under a sustained load and is weakest across its layers. A
+machined or laser-cut plate — aluminium or plywood — is a change of parameters: set
+`epRibCountV` and `epRibCountH` to 0 and thin `epThickness`.
+
+## The box
+
+| Corner post | Mid-span post | BMS bay corner post | BMS bay mid-span post |
+| --- | --- | --- | --- |
+| ![The pack bay's corner post: rounded outside, its inner corner chamfered, grooved on its two inner faces for the panels, a hex bore end to end](media/post.png) | ![The pack bay's mid-span post: square, grooved either side for the panels, a hex bore end to end](media/mid-post.png) | ![The BMS bay's corner post: the same section, shorter](media/bms-post.png) | ![The BMS bay's mid-span post: the same section, shorter](media/bms-mid-post.png) |
+
+The box is two bays of one Rigframe frame: the pack bay, the middle plate, and the BMS bay above
+it. Its size is the pack's, worked out in [`design()`](src/battery-box.ts) rather than set:
+
+- **`boxWidth`** is the end plate's width and, either side, a post and `postPackGap`. The pack
+  clears every post across the box, the corner posts included.
+- **`boxDepth`** is the pack from rod tip to rod tip and `packMarginLow` / `packMarginHigh` at its
+  ends. Since the pack clears every post across the box, a post's place along it does not matter:
+  the end plates stand right beside the corner posts, and the depth takes no post at all.
+- **`boxHeight`** is the bottom plate, the pack bay, the middle plate, the BMS bay
+  (`bmsBayHeight`) and the top plate. The pack bay is the end plate's height less the two pocket
+  depths, plus the pocket clearance top and bottom.
+
+As built, the box is 253.4 × 339.5 × 305.5 mm, with a 217.5 mm pack bay.
+
+The plates are the stock 8 mm and the pocket's depth again (`plateThickness`), so a full 8 mm
+stays under each pocket's floor. There is a mid-span post on each long side (`postsAlongDepth`):
+the pack is over 20 kg of cells alone.
+
+## Fastening
+
+**Hex joiners in the posts** (`postFastening: 'joiner'`): every post captures an M5 coupling nut
+in a hex bore its full height, and the columns are bolted into them from both outer plates. Each
+column, bottom to top: a cap screw up through the bottom plate into the pack bay's joiner; a stud
+through the middle plate's plain hole, half into each bay's joiner; a cap screw down through the
+top plate into the BMS bay's joiner. So both outer plates carry plain round counterbores, with no
+nut pockets on their faces.
+
+The stud is the two-bay version of the library's joiner fastening. Rigframe stacks bays only on
+one tie rod per column, so the box is one frame of the pack bay's height, and the BMS bay's posts
+are the library's own, placed at the BMS floor at their own height
+(`frame.placePosts(z, h)`); the middle plate is the library's `middle` plate. `joinerLength` sets
+the stud's length and the screws'.
+
+## The pack pocket
+
+| Bottom plate | Middle plate, from beneath |
+| --- | --- |
+| ![The bottom plate: the pack pocket in its top face, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate from beneath: the pack pocket in its underside, the BMS's four mounting holes and three cable holes opening into it](media/middle-plate.png) |
+
+**The pack is captive, with nothing fastened to it.** A pocket the pack's footprint is cut
+`packPocketDepth` into the bottom plate's top face and the middle plate's underside; the pack
+drops into the one and the other comes down over it. It is held on every axis, and needs no
+cradle.
+
+**The pocket takes the rib grids.** The ribs stand `epRibHeight` off each end plate and start at
+its bottom edge, so the pocket's footprint is the end plates and their ribs, the same on both
+plates. A `packPocketClearance` runs all round, top and bottom included: the pack drops in
+without force, and floats that far off each pocket's floor.
+
+## The BMS bay
+
+A **Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth**, lies flat on the middle
+plate. **Read [docs/bms.md](docs/bms.md) before wiring it**: landing its balance leads in the
+wrong order destroys it. Its dimensions are measured off the unit, which is a little larger than
+Daly's drawing:
+
+| Dimension | Value | Parameter |
+| --- | ---: | --- |
+| ⚠ Width, with its B+ / B− connectors | 150 mm | `bmsWidth` |
+| ⚠ Body length | 225 mm | `bmsBodyLength` |
+| ⚠ Length with room to bend its cables | 270 mm | `bmsClearanceLength` |
+| ⚠ Thickness, with its fans | 32 mm | `bmsThickness` |
+| ⚠ Mounting holes, unthreaded, for M3 or M3.5 | 4 | `bmsBoltHoleD` |
+| ⚠ Hole spacing, across its width and along its length | 112 × 184 mm | `bmsHoleSpacingW`, `bmsHoleSpacingL` |
+| ⚠ The near pair, in from its connector end | 8 mm | `bmsHoleEndOffset` |
+
+It lies along the box, centred, its connector end towards the low end. It does not fit across:
+the mid-span posts leave too little between them. Its cable-bend length fits between the corner
+posts. The bay is `bmsBayHeight` tall: the unit and some air over its fans.
+
+**The middle plate is drilled for it.** Its four mounting holes drop through into the pack bay,
+their nuts in the band above the cells' terminals. Three cable holes take its cables down into
+the pack bay, each beyond an end of its body, where there is room for them: two power holes
+(B− / P−) beyond its connector end, `bmsPowerHoleSetback` from it and in line with the mounting
+holes, so each cable drops beside a bolt; and a balance hole beyond its far end,
+`bmsBalanceHoleSetback` from it and `bmsBalanceHoleXOff` off the centreline. Every one opens into
+the pack pocket, clear of the end plates and the pocket's walls.
+
+## The SB175
+
+![The top plate: grooves round its edges, the column heads counterbored at each post, and the SB175's two mounting holes and its cable hole near the low end](media/top-plate.png)
+
+An **Anderson SB175** stands on the top plate at the low end, over the BMS's connectors, centred
+across it with its mating face `sb175EdgeMargin` in from the edge. Its housing and mounting
+holes are from Anderson's DS-SB175 datasheet (`sb175Body…`, `sb175HoleD`, `sb175HoleSpacing`,
+`sb175FaceOffset`). Its two M6 bolts land in the BMS bay ahead of the BMS's body, clear of it.
+
+The cable hole is `sb175CableHoleSetback` behind the housing, over the BMS's body, so its cables
+run sideways over the unit to its terminals. To keep the air over the fans clear, move the hole
+across the box past the BMS's width instead: along the box, every place on the plate is over the
+BMS.
+
+## The panels
+
+| Pack bay end | Pack bay side | BMS bay end | BMS bay side |
+| --- | --- | --- | --- |
+| ![The pack bay's end panel: a plain sheet](media/pack-end-panel.png) | ![The pack bay's side panel: a plain sheet, narrower](media/pack-side-panel.png) | ![The BMS bay's end panel: a plain strip](media/bms-end-panel.png) | ![The BMS bay's side panel: a plain strip, shorter](media/bms-side-panel.png) |
+
+**Every wall has a panel** (`panelSeatsInPosts` and the four `groove…` flags): every plate and
+post is grooved, and each panel's thickness is the groove's less its clearance, so they cannot
+disagree. Each bay has its own six panels at its own height; the mid-span posts split each long
+wall in two. The `assembled` view leaves them out so the frame shows; `exploded` slides each one
+out along its wall.
+
+## Measure before you print
+
+- ⚠ **The BMS's sizes and mounting pattern are the unit in hand**, not Daly's drawing.
+- ⚠ **`joinerLength` is a typical coupling nut's**: measure yours, since it sets the stud's
+  length and both screws'.
+- ⚠ **Print an end plate first**, and check the rods and their spacing against the cells.
+- ⚠ **Print the middle plate first**, and check the BMS on its holes and its cables through the
+  pass-throughs.
+- ⚠ **Check the middle plate and an end plate together**: the end plate in the pocket, at its
+  clearance.
+
+## Not built yet
+
+- No access cut in the walls for the terminals or busbars: one is easier to place once the parts
+  are printed and fitted.
+- The SB175 could move to the middle plate, its cable through a side wall.
+- An end panel could be the end plate itself.
+
+## Checks and tests
+
+`design(overrides, frameOverrides)` builds the battery from its parameters and checks every
+placement first: the cells and their stack, the rods and their landings, the rib grid; the
+pocket clear of the posts, the grooves and the plate's edge; the BMS clear of the posts and in
+its bay; every hole in the middle plate inside the pocket, clear of the BMS's body and of each
+other; the SB175 on the plate, clear of the columns, its bolts clear of the BMS. A change that
+breaks one throws a `DesignError` naming the parameter to change.
+
+`make test` runs the fit cases, and the checks on what the viewer lists and links:
+
+| File | Checks |
+| --- | --- |
+| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; the stack between the plates, nothing running into anything; every pack check, passing and failing with its own message |
+| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; the pack floating `packPocketClearance` off each pocket floor and wall, probed both ways; a bolt clean up every column; every post on its plates; the BMS's and the SB175's bolts and holes; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the bill of materials |
+| [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed, and export; each view places what it should, and explodes as the models do |
+| [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |
+
+## How it is built
+
+The pattern is the one Rigframe's
+[`custom-deck`](https://github.com/macropin/rigframe/tree/main/examples/custom-deck) example
+shows:
+
+1. **The frame** is `rigframe(frameParams)`, sized to the pack.
+2. **Stock parts are kept as they are**: the posts (`frame.placedPost`, `frame.placePosts`), the
+   panels (`frame.bayPanels`, `panel`), and the plates the pocketed and drilled ones are cut from
+   (`frame.plate(role)`).
+3. **The end plate is the library's `plate()`**, on the pack's own rod layout, with its rib grid
+   added.
+4. **Every cut is placed against the frame's own layout** — `frame.fastenerCenters`,
+   `frame.placements`, `frame.wallRects` — and checked clear of it before anything is built.
+5. **Each part declares `expected`** — its bounds, and its volume in closed form — so
+   `brep verify --check` catches a change.
+
+## This repository
+
+| Path | Contents |
+| --- | --- |
+| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views) |
+| `models/` | Each printed part and view, for the `brep` CLI |
+| `media/` | The previews, rendered from the models |
+| `tests/` | The fit cases and the viewer's checks |
+| `web/` | The [viewer](#the-viewer) |
+| `scripts/` | The kernel and TypeScript hooks for Node, the preview renderer, the bill of materials |
+| `docs/` | [Development](docs/development.md): the toolchain, Rigframe as a dependency, the tests, the viewer, CI. [The BMS](docs/bms.md): its wiring order and its cautions |
+
+Rigframe is a dependency, taken from [its repository](https://github.com/macropin/rigframe) at the
+commit `package-lock.json` pins. [LICENSE](LICENSE): BSD 3-Clause.

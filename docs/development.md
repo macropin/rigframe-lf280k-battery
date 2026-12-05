@@ -1,0 +1,170 @@
+# Development
+
+[← README](../README.md)
+
+The battery is built on [Rigframe](https://github.com/macropin/rigframe), used as a library, and on
+[brepjs](https://github.com/andymai/brepjs), code-first B-rep CAD in TypeScript with OpenCascade
+compiled to WebAssembly as the kernel. Requires Node 24+ (`brew install node`) and, for the
+previews, ImageMagick (`brew install imagemagick`).
+
+```bash
+make install
+```
+
+## Make targets
+
+```bash
+make                  # list the targets and models
+make test             # the fit cases and the viewer's checks; K=<pattern> runs only matching tests
+make verify           # each model is a valid solid matching its expected block
+make typecheck        # the battery, its models, tests and scripts
+make render           # the previews into media/
+make bom              # the bill of materials, every rod and screw length worked out
+make export           # each model as STEP + STL into out/export/<name>/
+make preview MODEL=middle-plate  # live viewer, re-evaluating on save
+make web              # the viewer, served locally, reloading on save
+make web-build        # type-check the viewer and build it into web/dist
+make update-rigframe  # move to the newest Rigframe on its main branch
+make all              # typecheck, test, verify and build the viewer
+```
+
+Model targets act on every model, or on one with `MODEL=<name>`.
+
+## Rigframe
+
+Rigframe is a dependency like any other, installed from its GitHub repository
+(`github:macropin/rigframe`): npm clones it, and its `prepare` script compiles it, so the battery
+imports the built package by name, as any consumer does. `package-lock.json` pins the commit, so
+every install builds the same Rigframe.
+
+To take a newer Rigframe:
+
+```bash
+make update-rigframe
+```
+
+```bash
+make all
+```
+
+A change in Rigframe's geometry shows here as a model failing `make verify` or a fit case failing
+`make test`: the battery's `expected` blocks and closed forms are its baseline. Fix the battery, or
+Rigframe, before the new lock is committed.
+
+npm runs a dependency's install script only once it is approved: `allowScripts` in
+`package.json` approves Rigframe's build and Puppeteer's browser download (for the previews), and
+denies fsevents', which ships built.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/battery-box.ts` | `design(overrides, frameOverrides)`: the frame sized to the pack, the pocket, the BMS's and the SB175's holes and their checks, every part, the views and the bill of materials; `batteryBox`, the battery as built |
+| `src/pack.ts` | The cells, the separators, the end plate and its rib grid, the rods and their layout, and their checks |
+| `src/volumes.ts` | Each part's volume in closed form, for the `expected` blocks and the tests |
+| `src/parts.ts` | The printed parts, each once with its count, and the views the viewer shows |
+| `models/` | Each printed part and view, as a `.brep.ts` module with an `expected` block |
+| `tests/` | The fit cases and the viewer's checks; `kernel.ts` and `metrics.ts` are their helpers |
+| `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs`, `bom.ts` |
+| `web/` | The [viewer](#the-viewer): a static site that builds the battery in the browser |
+| `media/` | The committed previews |
+| `out/` | Generated output (git-ignored) |
+
+The sources import each other as `./x.js`, as brepjs and a bundler expect, while the files are
+`.ts`: Node strips the types itself, and [`scripts/ts-hooks.mjs`](../scripts/ts-hooks.mjs) maps the
+extension for anything run outside the `brep` CLI. Only erasable TypeScript is allowed
+(`erasableSyntaxOnly`), and type-only imports are marked as such.
+
+`design()` checks every placement before it builds anything, and builds each part once, when it
+is first asked for. The checks and the bill of materials need no kernel.
+
+## Tests
+
+`make test` runs every file in `tests/` with Node's test runner, each in its own process:
+
+| File | Checks |
+| --- | --- |
+| `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid and the nut landings; the stack; every pack check, passing and failing |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive; the columns; the BMS's and SB175's holes; each part's closed form; every box check, passing and failing; the bill of materials |
+| `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
+| `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
+
+**Coverage ships with the change that needs it.** A new check adds a passing and a failing case; a
+new cut or part adds a fit case built from the real geometry, and its closed form in
+`src/volumes.ts` where it has one.
+
+## Models and previews
+
+Each `models/<name>.brep.ts` default-exports its shape, as it prints, and exports the `expected`
+block `brep verify --check` asserts: its bounds, and its volume in closed form where it has one. A
+model that exports `parts` is drawn by kind, and shows a bolt-on part where it goes.
+
+`make render` draws each model with [`scripts/render.mjs`](../scripts/render.mjs): brepjs
+tessellates each part and three.js renders it in headless Chrome — plates grey, posts steel blue,
+panels tan, the cells yellow-green, the separators gold, the rods dim grey and the BMS and SB175
+dark red — through one camera fitted to the model. A new model
+ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
+it is a view: `tests/parts.test.ts` fails until it is.
+
+## The viewer
+
+[`web/`](../web/) is a static site, built with Vite, that builds the battery in the browser.
+
+| File | Contents |
+| --- | --- |
+| `web/src/params.ts` | The form's fields, made from `defaults` and `frameParams`, and their groups; the doc comments they are explained by; the changes and the link that carries them |
+| `web/src/worker.ts` | Registers the kernel and builds the battery, off the page's main thread |
+| `web/src/viewer.ts` | The three.js preview |
+| `web/src/main.ts` | The page: the form, the views, the parts list, the bill of materials and the downloads |
+
+**The form is made from the parameters**: every number, pair of numbers and switch in `defaults`
+and `frameParams` (`src/battery-box.ts`) is a field, explained by the doc comment it is declared
+with — in `src/battery-box.ts` or `src/pack.ts`; a comment carries down the members after it until a
+blank line. A new parameter shows without touching the viewer, but `make test` fails until it is
+documented and falls in a group (`web/src/params.ts`). A count takes whole numbers only: its name
+ends in `Count`, `CountV` or `CountH`, or starts `postsAlong`. The frame's choices, such as its
+fastening, are left to the source.
+
+The worker loads occt-wasm, kept in the browser's Cache Storage between visits, and registers it, as
+Rigframe leaves that to its caller. A build reports in stages: `design()` and its bill of
+materials first, which need no kernel, so a `DesignError` shows by the form at once; then the view
+(`src/parts.ts`), tessellated as `scripts/render.mjs` tessellates it; then the printed parts, each
+written as STL or STEP when it is downloaded. A newer build drops an older one between stages, and
+the battery last built is kept with what has been made of it, so a change of view builds only what
+it hasn't yet. The exploded view spreads the parts as the models do — the pack along its length,
+the box's plates up a gap a level with what rides on them, the panels out of their grooves — each
+part moved by `viewSpread` (`src/parts.ts`), without a rebuild.
+
+The changes ride in the link, in the form's order, with the view:
+`#stackCellCount=5&bmsBayHeight=45&view=enclosed`. A link edited by hand is tidied: names and values
+the form doesn't take are dropped.
+
+`batteryBox` is marked pure, so the page's bundle takes only the parameters from
+`src/battery-box.ts`, and the geometry stays in the worker's.
+
+Asset URLs in the build are relative, so `web/dist` serves from any path; `BASE_PATH` sets an
+absolute base instead. [`.claude/launch.json`](../.claude/launch.json) runs the dev server (`web`)
+and the built site (`web-dist`, after `make web-build`) in the desktop app's browser pane.
+
+## CI
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request:
+`make typecheck`, `make test`, `make verify` and `make web-build`.
+[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) builds the viewer on every push to
+`main` and publishes it to GitHub Pages. Pages has to be turned on once, with GitHub Actions as its
+source: the repository's Settings → Pages → Build and deployment.
+
+## Conventions
+
+The battery takes Rigframe's: see its
+[conventions](https://github.com/macropin/rigframe/blob/main/docs/development.md#conventions).
+
+- **The project's vocabulary**: the *pack* is the cells, the separators, the two *end plates* and
+  the *rods*; it sits in the *pack bay*, in the *pack pocket* cut into the bottom and middle plates;
+  the BMS is in the *BMS bay* above it. A *column* is one post position, a post in each bay; a
+  *joiner* is a coupling nut. Parameters are named by what they belong to: `cell…`, `stack…`,
+  `ep…` (the end plate), `rod…`, `packPocket…`, `bms…`, `sb175…`.
+- **Name the parameter, don't restate its value**, in comments and docs.
+- **⚠ marks a measured value**: what was in hand, not a specification.
+- **British spelling**: colour, centre, behaviour.
+- **Every part is one valid solid**; a boolean that fragments it fails loudly.

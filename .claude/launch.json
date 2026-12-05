@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "web", "--port", "5175", "--strictPort"],
+      "port": 5175
+    },
+    {
+      "name": "web-dist",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "preview", "web", "--port", "4175", "--strictPort"],
+      "port": 4175
+    }
+  ]
+}
