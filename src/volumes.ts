@@ -9,7 +9,8 @@
  * no nut landing reaches a vertical rib or a rib crossing, and that each horizontal
  * rib either clears a landing or ends wholly on it. The pads, as the pack's checks
  * hold, clear every landing and rib but the vertical ribs' lower ends, which the
- * bottom pad buries.
+ * bottom pad buries; the steps beside the cells clear the pads and every hole, and
+ * take in the plate's whole rounded corner.
  */
 import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
@@ -81,6 +82,22 @@ export function padPair(g: PackParams, d: PackDims): number {
   const plan = w * s - (2 - Math.PI / 2) * r * r;
   const fill = ((e * e) / 2) * (w - 2 * r + 2 * (s - r) + Math.PI * (r - e / 3));
   return 2 * (plan * d.padHeight + fill);
+}
+
+/**
+ * What stepping the end plate's inner face back by `takeUp` takes, at each corner: the
+ * slab `epMargin` wide and `padSpan` deep, `takeUp` into it. Under the inner face's
+ * chamfer the slab at depth z is its outline inset by e − z, its corner radius with it.
+ */
+export function steps(g: PackParams, d: PackDims): number {
+  const [m, s, r, e, u] = [d.epMargin, d.padSpan, g.epCornerRadius, g.epEdgeChamfer, d.takeUp];
+  if (!(u > 0)) return 0;
+  const k = 1 - Math.PI / 4;
+  // ∫ (m − i)(s − i) − k(r − i)² di, the inset i running from e back to e − u, or 0.
+  const F = (i: number) => m * s * i - ((m + s) * i * i) / 2 + i ** 3 / 3 - k * (r * r * i - r * i * i + i ** 3 / 3);
+  const under = F(e) - F(e - Math.min(u, e));
+  const past = Math.max(0, u - e) * (m * s - k * r * r);
+  return 4 * (under + past);
 }
 
 /**
@@ -162,7 +179,7 @@ export function volumes(b: BatteryBox) {
     }) -
     d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
   const ribs = ribGrid(g, d);
-  const endPlate = epSlab + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
+  const endPlate = epSlab - steps(g, d) + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,
@@ -177,7 +194,8 @@ export function volumes(b: BatteryBox) {
   const hole = circle(frame.dims.boltHoleD) * t;
   const cbore = counterboreVolume(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth, p.bridgeLayers, p.bridgeLayerHeight);
   const grooves = frame.wallRects.reduce((sum, r) => sum + area(r), 0) * p.panelGrooveDepth;
-  const pocket = area(b.pocketRect) * g.packPocketDepth;
+  // Both slots and the channel between them.
+  const pocket = [...b.slotRects, b.channelRect].reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
   const bottomPlate = slab - nCol * (hole + cbore) - grooves - pocket;

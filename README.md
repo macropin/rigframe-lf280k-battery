@@ -134,13 +134,14 @@ target preload. It is carried through the stack in series and shared by six rods
 each, well inside an M6's capacity — so the end plate's stiffness, not the rods' strength, is
 what the design is driven by.
 
-**The end plates' pads take up what the cells leave.** The box and its pocket are sized for the
-longest stack between the end plates (`stackLenMax`), and a shorter one sits centred in the pocket.
-Each end plate has a pad along its bottom and top edges, where it seats in the pockets, as deep as
-they are (`packPocketDepth`). A pad stands off the outer face by the rib grid's height and half what
-the stack is short, so the pack is as long in its pocket, pad to pad, whatever the cells, and each
-pocket holds the end plates across their whole width. The slab, the ribs and the box are the same
-whatever the cells; the rods are cut to the stack. The box can be printed before the cells are in
+**The end plates take up what the cells leave.** The box and its pocket are sized for the longest
+stack between the end plates (`stackLenMax`), and a shorter one sits centred in the pocket. Each
+end plate has a pad along its bottom and top edges, where it seats in the pockets, as deep as they
+are (`packPocketDepth`). A pad stands off the outer face by the rib grid's height and half what the
+stack is short; in the same bands, beside the cells, the inner face is stepped back by as much. So
+in the pockets each end plate is the same whatever the cells, pad face to stepped face, and the
+pocket holds it at both (see [the pack pocket](#the-pack-pocket)). The slab, the ribs and the box
+are the same whatever the cells; the rods are cut to the stack. The box can be printed before the cells are in
 hand; the end plates wait until they are measured. To leave room for a cell that swells, or a
 thicker replacement, set `cellThickness` a little over what you measure and make up the difference
 with a spare separator at each end.
@@ -215,17 +216,21 @@ the stud's length and the screws'.
 
 | Bottom plate | Middle plate, from beneath |
 | --- | --- |
-| ![The bottom plate: the pack pocket in its top face, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate from beneath: the pack pocket in its underside, the BMS's four mounting holes and three cable holes opening into it](media/middle-plate.png) |
+| ![The bottom plate: the pack pocket in its top face, a slot across each end for the end plates and a narrower channel between them for the cells, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate from beneath: the same stepped pocket in its underside, the BMS's four mounting holes and three cable holes opening into it](media/middle-plate.png) |
 
 **The pack is captive, with nothing fastened to it.** A pocket the pack's footprint is cut
 `packPocketDepth` into the bottom plate's top face and the middle plate's underside; the pack
 drops into the one and the other comes down over it. It is held on every axis, and needs no
 cradle.
 
-**The pocket takes the pads.** They stand furthest off each end plate, along its bottom and top
-edges, so the pocket's footprint is the end plates and their pads, the same on both plates, and
-each pocket's end walls bear on a pad across the plate's width. A `packPocketClearance` runs all round, top and bottom included: the pack drops in
-without force, and floats that far off each pocket's floor.
+**Each end plate is captive in a slot of its own.** The pocket is as wide as the end plates only
+where they land, at each end, and narrows between them to a channel as wide as the cells, the same
+on both plates. Each slot's end wall bears on the end plate's pad across its width, and the step
+to the channel on its inner face beside the cells, so each end plate is held both ways along the
+pack, not only the pack as a whole. The slots are sized for the longest stack; a shorter stack's
+end plates are stepped back beside the cells to meet them. A `packPocketClearance` runs all round,
+top and bottom included: the pack drops in without force, and floats that far off each pocket's
+floor.
 
 ## The BMS bay
 
@@ -254,7 +259,8 @@ the pack bay, each beyond an end of its body, where there is room for them: two 
 (B− / P−) beyond its connector end, `bmsPowerHoleSetback` from it and in line with the mounting
 holes, so each cable drops beside a bolt; and a balance hole beyond its far end,
 `bmsBalanceHoleSetback` from it and `bmsBalanceHoleXOff` off the centreline. Every one opens into
-the pack pocket, clear of the end plates and the pocket's walls.
+the pocket's channel, clear of the end plates' slots and the pocket's walls, so no cable drops onto
+an end plate.
 
 ## The SB175
 
@@ -307,16 +313,16 @@ out along its wall.
 `design(overrides, frameOverrides)` builds the battery from its parameters and checks every
 placement first: the cells and their stack, the rods and their landings, the rib grid; the
 pocket clear of the posts, the grooves and the plate's edge; the BMS clear of the posts and in
-its bay; every hole in the middle plate inside the pocket, clear of the BMS's body and of each
-other; the SB175 on the plate, clear of the columns, its bolts clear of the BMS. A change that
+its bay; every hole in the middle plate inside the pocket and clear of the end plates, clear of
+the BMS's body and of each other; the SB175 on the plate, clear of the columns, its bolts clear of the BMS. A change that
 breaks one throws a `DesignError` naming the parameter to change.
 
 `make test` runs the fit cases, and the checks on what the viewer lists and links:
 
 | File | Checks |
 | --- | --- |
-| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; each rib's chamfer and rounded ends, probed from both sides; the pads `padHeight` off the face and `padSpan` deep, the edge chamfer filled under them, probed from both sides; the end plate's closed form, whatever its ribs and pads; a washer and a nut on each rod's end, on its landing, the rod flush with the nut; the stack between the plates, nothing running into anything; a shorter stack raising the pads by half what it leaves, the pack as long pad to pad; every pack check, passing and failing with its own message |
-| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; the pack floating `packPocketClearance` off each pocket floor and wall, probed both ways; a bolt clean up every column; every post on its plates; the BMS's and the SB175's bolts and holes; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it as it is, centred in its pockets; the bill of materials |
+| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; each rib's chamfer and rounded ends, probed from both sides; the pads `padHeight` off the face and `padSpan` deep, the edge chamfer filled under them, and the inner face stepped back `takeUp` beside the cells, probed from both sides; the end plate's closed form, whatever its ribs and pads; a washer and a nut on each rod's end, on its landing, the rod flush with the nut; the stack between the plates, nothing running into anything; a shorter stack raising the pads by half what it leaves, the pack as long pad to pad; every pack check, passing and failing with its own message |
+| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off its sides, probed both ways; a bolt clean up every column; every post on its plates; the BMS's and the SB175's bolts and holes, the BMS's cables dropping clear of the pack; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it and its pocket as they are, its end plates held in the same slots; the bill of materials |
 | [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed, and export; each view places what it should, and explodes as the models do |
 | [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |
 

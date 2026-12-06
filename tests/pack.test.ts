@@ -8,6 +8,8 @@
  *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
  *   - a pad along the plate's bottom and top edges, `padHeight` off its face and
  *     `padSpan` deep, the edge chamfer filled under it, probed from both sides;
+ *   - beside the cells, in the same bands, the inner face stepped back by `takeUp`,
+ *     probed from both sides;
  *   - the end plates stand where the pack puts them, the stack between them;
  *   - a shorter stack raises the pads by half what it leaves each, the pack as long pad
  *     to pad;
@@ -189,6 +191,21 @@ describe('the end plate', () => {
     }
   });
 
+  test('steps its inner face back by takeUp beside the cells in each band, probed from both sides', () => {
+    const u = d.takeUp;
+    const probe = (x: number, y: number, z: number) => shared(boxBetween(x - 0.5, y - 0.5, z - 0.01, x + 0.5, y + 0.5, z + 0.01), plate);
+    for (const y of [d.padSpan / 2, d.epHeight - d.padSpan / 2]) {
+      for (const x of [d.epMargin / 2, d.epWidth - d.epMargin / 2]) {
+        empty(probe(x, y, u - 0.05), `the plate inside the step at ${x}, ${y}`);
+        assert.ok(probe(x, y, u + 0.05) > EMPTY, `the step at ${x}, ${y} cuts past takeUp`);
+      }
+      // Against the cells, the face is whole.
+      assert.ok(probe(d.epMargin + 1, y, 0.05) > EMPTY, `the step at ${y} runs in under the cells`);
+    }
+    // And past the band.
+    assert.ok(probe(d.epMargin / 2, d.padSpan + 1, 0.05) > EMPTY, 'the step runs past its band');
+  });
+
   test('is its closed form', () => {
     near(vol(plate), volumes(batteryBox).endPlate, 1e-9);
   });
@@ -203,8 +220,10 @@ describe('the end plate', () => {
       { epEdgeChamfer: 0.5 },
       { epEdgeChamfer: 3 },
       { epEdgeChamfer: 0 },
-      // Pads raised for the thinnest cells, deeper for a deeper pocket, and on a plate with no ribs.
+      // Pads raised and steps cut past the inner chamfer for the thinnest cells, neither for the
+      // longest stack; deeper for a deeper pocket; and on a plate with no ribs.
       { cellThickness: 71 },
+      { stackLenMax: 290.5 },
       { packPocketDepth: 12 },
       { epRibHeight: 0 },
     ]) {
@@ -308,6 +327,8 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a negative rib chamfer', { epRibChamfer: -1 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
   ['a rib chamfer past its rounded end', { epRibChamfer: 1.5 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
   ['a rib chamfer down to the plate', { epRibHeight: 1 }, /epRibChamfer must be non-negative and less than epRibEndRadius and epRibHeight/],
+  ['corners rounded in past the cells', { epCornerRadius: 13 }, /the end plate's rounded corners run in past the cells' edge/],
+  ['a stack too short to step back to', { cellThickness: 67 }, /the stack is too far short of stackLenMax/],
   ['pads stopping inside the rounded corners', { packPocketDepth: 4 }, /the end plate's pads stop inside its rounded corners/],
   ['a bottom pad into the nut landings', { rodNutWall: 40 }, /the bottom pad runs into the bottom nut landings/],
   ['a bottom pad into the lowest horizontal rib', { epRibCountH: 20 }, /the bottom pad runs into the bottom nut landings or the lowest horizontal rib/],

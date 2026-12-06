@@ -84,8 +84,8 @@ is first asked for. The checks and the bill of materials need no kernel.
 
 | File | Checks |
 | --- | --- |
-| `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid and the nut landings; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
-| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive; the columns; the BMS's and SB175's holes; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
+| `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid, the nut landings, the pads and the steps; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive, each end plate in its slot; the columns; the BMS's and SB175's holes, the BMS's cables clear of the end plates; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
 | `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
 | `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
 
@@ -160,8 +160,10 @@ The battery takes Rigframe's: see its
 [conventions](https://github.com/macropin/rigframe/blob/main/docs/development.md#conventions).
 
 - **The project's vocabulary**: the *pack* is the cells, the separators, the two *end plates* and
-  the *rods*; it sits in the *pack bay*, in the *pack pocket* cut into the bottom and middle plates;
-  the BMS is in the *BMS bay* above it. A *column* is one post position, a post in each bay; a
+  the *rods*; each end plate has a *pad* along its bottom and top edges, and beside the cells there
+  its inner face is *stepped* back. The pack sits in the *pack bay*, in the *pack pocket* cut into
+  the bottom and middle plates: a *slot* for each end plate and a *channel* for the cells between
+  them. The BMS is in the *BMS bay* above it. A *column* is one post position, a post in each bay; a
   *joiner* is a coupling nut. Parameters are named by what they belong to: `cell…`, `stack…`,
   `ep…` (the end plate), `rod…`, `packPocket…`, `bms…`, `sb175…`.
 - **Name the parameter, don't restate its value**, in comments and docs.

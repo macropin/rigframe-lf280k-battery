@@ -37,8 +37,10 @@ import {
   cornerAngle,
   cutTools,
   defaults as rigframeDefaults,
+  Outline,
   panel,
   panelBoxes,
+  prism,
   rigframe,
   type BomRow,
   type Placement,
@@ -157,7 +159,7 @@ export const defaults: BatteryBoxParams = {
   bmsBoltHoleD: 3.7,
   bmsBayHeight: 40,
   bmsPowerHoleD: 22,
-  bmsPowerHoleSetback: 25,
+  bmsPowerHoleSetback: 16,
   bmsBalanceHoleD: 22,
   bmsBalanceHoleSetback: 15,
   bmsBalanceHoleXOff: 40,
@@ -264,13 +266,28 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     g.packMarginLow + g.rodProtrusion + pd.takeUp,
     t - g.packPocketDepth + g.packPocketClearance,
   ];
-  // The pocket takes the pack's end plates and the pads standing off them, with its clearance.
-  const pocketRect: Rect = [
-    packAt[0] - g.packPocketClearance,
-    packAt[1] - pd.padHeight - g.packPocketClearance,
-    packAt[0] + pd.epWidth + g.packPocketClearance,
-    packAt[1] + pd.assemblyLen + pd.padHeight + g.packPocketClearance,
+  // The pocket holds each end plate in a slot of its own, with the clearance all round, and
+  // narrows between them to a channel for the cells: each end plate is held at its pads by the
+  // slot's end wall and beside the cells by the step to the channel. The slots are sized for the
+  // longest stack, so the pocket is the same whatever the cells: a shorter stack's end plates
+  // are stepped back to it.
+  const c = g.packPocketClearance;
+  /** The first end plate's outer face with the longest stack, and the pack's length then. */
+  const [x0, y0] = [packAt[0], packAt[1] - pd.takeUp];
+  const longest = pd.assemblyLen + 2 * pd.takeUp;
+  const slotRects: [Rect, Rect] = [
+    [x0 - c, y0 - g.epRibHeight - c, x0 + pd.epWidth + c, y0 + g.epThickness + c],
+    [x0 - c, y0 + longest - g.epThickness - c, x0 + pd.epWidth + c, y0 + longest + g.epRibHeight + c],
   ];
+  const channelRect: Rect = [x0 + pd.epMargin - c, slotRects[0][3], x0 + pd.epMargin + g.cellWidth + c, slotRects[1][1]];
+  /** The pocket's bounds, and the plate left either side of the channel inside them. */
+  const pocketRect: Rect = [slotRects[0][0], slotRects[0][1], slotRects[1][2], slotRects[1][3]];
+  const shoulderRects: Rect[] = [
+    [pocketRect[0], channelRect[1], channelRect[0], channelRect[3]],
+    [channelRect[2], channelRect[1], pocketRect[2], channelRect[3]],
+  ];
+  /** Whether a rect lies wholly in the pocket. */
+  const inPocket = (r: Rect) => rectInside(r, pocketRect) && !shoulderRects.some((q) => rectsOverlap(q, r));
   const postRects: Rect[] = frame.placements.map((pl) => [
     pl.x - (s * pl.spanX) / 2,
     pl.y - (s * pl.spanY) / 2,
@@ -329,15 +346,19 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     d: g.bmsBalanceHoleD,
   };
   const bmsCableHoles = [...bmsPowerHoles, bmsBalanceHole];
-  // Every hole in the middle plate opens into the pocket, so its nut or cable lands in the pack
-  // bay over the cells' terminal band, clear of the pocket walls.
+  // Every hole in the middle plate opens into the pocket's channel, so its nut or cable lands in
+  // the pack bay over the cells' terminal band, clear of the pocket walls and the end plates.
   check(
-    bmsBoltHoles.every((h) => rectInside(holeRect(h), pocketRect)),
+    bmsBoltHoles.every((h) => inPocket(holeRect(h))),
     "the BMS's mounting holes fall outside the pack pocket (they must open into the pack bay)",
   );
   check(
-    bmsCableHoles.every((h) => rectInside(holeRect(h), pocketRect)),
+    bmsCableHoles.every((h) => inPocket(holeRect(h))),
     'a BMS cable hole falls outside the pack pocket (bmsPowerHoleSetback, bmsBalanceHoleSetback, bmsBalanceHoleXOff)',
+  );
+  check(
+    [...bmsBoltHoles, ...bmsCableHoles].every((h) => !slotRects.some((r) => circleMeetsRect(h.at, h.d / 2, r))),
+    "a hole in the middle plate opens onto an end plate (reduce bmsPowerHoleSetback or bmsBalanceHoleSetback, or check the BMS's mounting pattern)",
   );
   check(
     bmsCableHoles.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)),
@@ -414,9 +435,23 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const at = (shape: Shape3D, [x, y, z]: readonly [number, number, number]) => translate(shape, [x, y, z]);
   /** A hole through a plate, z = 0..t. */
   const drill = (h: Hole) => cylinder(h.d / 2, t + 2 * EPS, { at: [h.at[0], h.at[1], -EPS] });
-  /** The pack pocket's negative, `z0` up by its depth. */
-  const pocket = (z0: number) =>
-    boxBetween(pocketRect[0], pocketRect[1], z0, pocketRect[2], pocketRect[3], z0 + g.packPocketDepth + EPS);
+  /** The pack pocket's negative, `z0` up by its depth: its outline round both slots and the channel. */
+  const [s0, s1] = slotRects;
+  const pocketOutline = Outline.polygon([
+    [s0[0], s0[1]],
+    [s0[2], s0[1]],
+    [s0[2], s0[3]],
+    [channelRect[2], s0[3]],
+    [channelRect[2], s1[1]],
+    [s1[2], s1[1]],
+    [s1[2], s1[3]],
+    [s1[0], s1[3]],
+    [s1[0], s1[1]],
+    [channelRect[0], s1[1]],
+    [channelRect[0], s0[3]],
+    [s0[0], s0[3]],
+  ]);
+  const pocket = (z0: number) => prism(pocketOutline.drawing(), z0, g.packPocketDepth + EPS);
 
   // --- the parts ------------------------------------------------------------------------------
 
@@ -612,6 +647,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     topZ,
     packAt,
     pocketRect,
+    slotRects,
+    channelRect,
     postRects,
     bmsAt,
     bmsRect,

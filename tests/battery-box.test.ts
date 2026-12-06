@@ -4,10 +4,12 @@
  *   - the frame clears what it holds: both bays' posts and panels clear the pack and the
  *     BMS, and the plates' pockets and holes clear them too;
  *   - the pack is captive: it floats `packPocketClearance` off each pocket floor and wall,
+ *     each end plate off the step to the channel and the cells off the channel's sides,
  *     probed from both sides;
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
  *     seats on its plates without fouling them;
- *   - the BMS and the SB175 bolt down clear of what is round them;
+ *   - the BMS and the SB175 bolt down clear of what is round them, and the BMS's cables drop
+ *     clear of the pack;
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
  *     own message;
@@ -96,6 +98,33 @@ describe('the pack is captive', () => {
     }
   });
 
+  test('each end plate held in its slot, packPocketClearance off the step to the channel', () => {
+    // Slid along the stack towards the cells, each end plate meets the step in both plates.
+    for (const [name, sign] of [
+      ['end-plate-0', 1],
+      ['end-plate-1', -1],
+    ] as const) {
+      const plate = seated.find((part) => part.name === name)!.shape;
+      const slid = (k: number) => translate(plate, [0, sign * k, 0]);
+      for (const [which, shape] of [
+        ['bottom', bottom],
+        ['middle', middle],
+      ] as const) {
+        empty(shared(slid(c - 0.05), shape), `${name} slid short of the clearance into the ${which} plate`);
+        assert.ok(shared(slid(c + 0.05), shape) > EMPTY, `${name} slid past the clearance clears the ${which} plate's step`);
+      }
+    }
+  });
+
+  test('the cells in a channel only as wide as they are, packPocketClearance off each side', () => {
+    const cells = all(seated.filter((part) => part.kind === 'cell' || part.kind === 'separator').map((part) => part.shape));
+    for (const side of [1, -1]) {
+      const slid = (k: number) => translate(cells, [side * k, 0, 0]);
+      empty(shared(slid(c - 0.05), bottom), `the cells slid ${side} short of the clearance`);
+      assert.ok(shared(slid(c + 0.05), bottom) > EMPTY, `the cells slid ${side} past the clearance clear the channel`);
+    }
+  });
+
   test('its pocket leaves the plate under it a full plate less the pocket', () => {
     near(b.packAt[2], t - g.packPocketDepth + c);
     near(getBounds(packShape).zMax, b.midZ + g.packPocketDepth - c);
@@ -139,6 +168,15 @@ describe('what bolts to the plates', () => {
     for (const h of b.bmsBoltHoles) {
       const nut = cylinder(3.2, 10, { at: [h.at[0], h.at[1], ceiling - 10] });
       empty(shared(nut, packShape), `the BMS bolt at ${h.at} into the pack`);
+    }
+  });
+
+  test("the BMS's cables drop through the middle plate clear of the end plates, over the cells", () => {
+    // A cable as fat as its hole, 10 mm down from the pocket's ceiling.
+    const ceiling = b.midZ + g.packPocketDepth;
+    for (const h of b.bmsCableHoles) {
+      const cable = cylinder(h.d / 2, 10, { at: [h.at[0], h.at[1], ceiling - 10] });
+      empty(shared(cable, packShape), `the cable through the hole at ${h.at} onto the pack`);
     }
   });
 
@@ -196,6 +234,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a BMS mounting pattern off its body', { bmsHoleSpacingW: 148 }, /mounting pattern runs off its body/],
   ['BMS mounting holes outside the pocket', { bmsWidth: 203, bmsHoleSpacingW: 198 }, /mounting holes fall outside the pack pocket/],
   ['a BMS cable hole outside the pocket', { bmsPowerHoleSetback: 50 }, /a BMS cable hole falls outside the pack pocket/],
+  ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 25 }, /a hole in the middle plate opens onto an end plate/],
   ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS body/],
   ['two BMS cable holes running together', { bmsHoleSpacingW: 10 }, /two holes in the middle plate run into each other/],
   ['SB175 holes off its housing', { sb175FaceOffset: 70 }, /the SB175's mounting holes run off its housing/],
@@ -236,17 +275,29 @@ describe('the box is sized from the pack', () => {
     near(longer.frame.params.boxDepth, D + more);
   });
 
-  test('a shorter stack leaves it as it is, centred in its pocket, the pads taking up the rest', () => {
+  test('a shorter stack leaves it as it is, centred in its pocket, the end plates taking up the rest', () => {
     // The thinnest cells EVE's tolerance allows.
     const thin = design({ cellThickness: 71 });
     near(thin.frame.params.boxDepth, D);
     near(thin.frame.params.boxWidth, W);
+    for (const [q, r] of [
+      [thin.channelRect, b.channelRect],
+      ...thin.slotRects.map((rect, i) => [rect, b.slotRects[i]!] as const),
+    ]) {
+      q.forEach((v, i) => near(v, r[i]!));
+    }
     // Its end plates reach as far as the built pack's, pad to pad, and the whole pack sits in the built box's pockets.
     const ends = (parts: readonly BatteryBoxPart[]) => getBounds(all(parts.filter((part) => part.kind === 'plate').map((part) => part.shape)));
     const [q, r] = [ends(thin.seatedPack()), ends(seated)];
     for (const k of ['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'] as const) near(q[k], r[k]);
     const pack = all(thin.seatedPack().map((part) => part.shape));
     for (const plate of plates) empty(shared(plate.shape, pack), `${plate.name} into the shorter stack's pack`);
+    // Its first end plate, stepped back beside the cells, still held by the built box's step.
+    const first = thin.seatedPack().find((part) => part.name === 'end-plate-0')!.shape;
+    const bottom = plates.find((part) => part.name === 'bottom-plate')!.shape;
+    const c = g.packPocketClearance;
+    empty(shared(translate(first, [0, c - 0.05, 0]), bottom), "the shorter stack's end plate slid short of the clearance");
+    assert.ok(shared(translate(first, [0, c + 0.05, 0]), bottom) > EMPTY, "the shorter stack's end plate slid past the step");
   });
 });
 

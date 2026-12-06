@@ -184,7 +184,7 @@ export function packDims(g: PackParams, padSpan: number) {
     stackLen,
     /** End plate outer face to outer face. */
     assemblyLen,
-    /** What each end plate's pads take up: half what the stack is short of `stackLenMax`. */
+    /** What each end plate's pads take up, and its inner face steps back beside the cells: half what the stack is short of `stackLenMax`. */
     takeUp,
     /** Each pad's height off the outer face: the rib grid's, and the take-up. */
     padHeight: g.epRibHeight + takeUp,
@@ -255,6 +255,7 @@ export function packChecks(g: PackParams, d: PackDims): void {
     g.epEdgeChamfer <= g.epCornerRadius,
     'epEdgeChamfer must not exceed epCornerRadius (the chamfer runs round the rounded corners)',
   );
+  check(d.epMargin >= g.epCornerRadius, "the end plate's rounded corners run in past the cells' edge (reduce epCornerRadius)");
   check(
     g.epRibCountV >= 0 && whole(g.epRibCountV) && g.epRibCountH >= 0 && whole(g.epRibCountH),
     'epRibCountV and epRibCountH must be non-negative whole numbers',
@@ -289,6 +290,11 @@ export function packChecks(g: PackParams, d: PackDims): void {
     'the bottom pad runs into the bottom nut landings or the lowest horizontal rib (reduce packPocketDepth)',
   );
   check(d.padSpan <= g.epTerminalClearance, 'the top pad runs into the rib grid (packPocketDepth must not exceed epTerminalClearance)');
+  // The step back beside the cells stops short of the pads' fill under the outer face's chamfer.
+  check(
+    d.takeUp < g.epThickness - g.epEdgeChamfer,
+    'the stack is too far short of stackLenMax for the end plates to step back beside the cells (lower stackLenMax)',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -323,21 +329,41 @@ export function ribRects(g: PackParams, d: PackDims): [number, number, number, n
  * for each rod (no counterbore or nut pocket: the nut seats on a washer on the flat
  * outer face), the rib grid standing on that face, cut back round every nut landing,
  * each rib's end rounded in plan and its top edges chamfered; and a pad along its
- * bottom and top edges, where it seats in the pockets, `padHeight` off that face so
- * the pack is as long in its pocket whatever its stack. Print it as modelled, ribs
- * up: they and the pads are plain walls off a flat face.
+ * bottom and top edges, where it seats in the pockets, `padHeight` off that face.
+ * There, beside the cells, its inner face is stepped back by `takeUp`, to where it
+ * would stand with the longest stack. So in the pockets each end plate is the same
+ * whatever its stack, pad face to stepped face: the slot it seats in holds it at both.
+ * Print it as modelled, ribs up: they and the pads are plain walls off a flat face.
  */
 export function endPlate(g: PackParams, d: PackDims): ValidSolid {
   const t = g.epThickness;
-  const slab = plate({
-    width: d.epWidth,
-    depth: d.epHeight,
-    thickness: t,
-    cornerRadius: g.epCornerRadius,
-    edgeChamfer: g.epEdgeChamfer,
-    centers: d.rodCentres,
-    holeD: d.rodHoleD,
-  });
+  const bands = [
+    [-1, d.padSpan],
+    [d.epHeight - d.padSpan, d.epHeight + 1],
+  ] as const;
+  // Each band's inner face beside the cells, stepped back.
+  const u = d.takeUp;
+  const steps =
+    u > 0
+      ? bands.flatMap(([y0, y1]) =>
+          [
+            [-1, d.epMargin],
+            [d.epWidth - d.epMargin, d.epWidth + 1],
+          ].map(([x0, x1]) => boxBetween(x0!, y0, -1, x1!, y1, u)),
+        )
+      : [];
+  const slab = cutTools(
+    plate({
+      width: d.epWidth,
+      depth: d.epHeight,
+      thickness: t,
+      cornerRadius: g.epCornerRadius,
+      edgeChamfer: g.epEdgeChamfer,
+      centers: d.rodCentres,
+      holeD: d.rodHoleD,
+    }),
+    steps,
+  );
   // Each pad: the plate's outline across its band, from under the edge chamfer, which it fills,
   // out to padHeight.
   const e = g.epEdgeChamfer;
@@ -346,13 +372,7 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
     chamferedSlab({ width: d.epWidth, depth: d.epHeight, thickness: e + s, cornerRadius: g.epCornerRadius, edgeChamfer: 0 }),
     [0, 0, t - e],
   );
-  const pads =
-    s > 0
-      ? [
-          [-1, d.padSpan],
-          [d.epHeight - d.padSpan, d.epHeight + 1],
-        ].map(([y0, y1]) => single(common(outline, boxBetween(-1, y0!, t - e - 1, d.epWidth + 1, y1!, t + s + 1))))
-      : [];
+  const pads = s > 0 ? bands.map(([y0, y1]) => single(common(outline, boxBetween(-1, y0, t - e - 1, d.epWidth + 1, y1, t + s + 1)))) : [];
   const rects = ribRects(g, d);
   if (rects.length === 0 || !(g.epRibHeight > 0)) return tidy(fuseSolids([slab, ...pads]));
   const top = t + g.epRibHeight;
