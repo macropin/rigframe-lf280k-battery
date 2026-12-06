@@ -6,7 +6,7 @@
 import { asCompound, batteryBox } from '../src/battery-box.js';
 
 const { params: g, pack: d } = batteryBox;
-const beyond = Math.max(g.epRibHeight, g.rodProtrusion);
+const beyond = Math.max(d.padHeight, g.rodProtrusion);
 
 export const expected = {
   bounds: { xMin: 0, xMax: d.epWidth, yMin: -beyond, yMax: d.assemblyLen + beyond, zMin: 0, zMax: d.epHeight },

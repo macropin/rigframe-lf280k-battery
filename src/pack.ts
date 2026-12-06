@@ -13,11 +13,11 @@
  *
  *   - The end plate's own, as it prints: x across the cell's width, y up the cell's
  *     height (the cell bottom-aligned at y = 0, `epTerminalClearance` of plate above
- *     it for the terminals), the slab z = 0..`epThickness`, its ribs on the outer
- *     face above that.
+ *     it for the terminals), the slab z = 0..`epThickness`, its ribs and pads on the
+ *     outer face above that.
  *   - The pack's, as it stands: x across the cell's width, y along the stack from
  *     the first end plate's outer face, z up. Its rods stand `rodProtrusion` proud
- *     of each end plate, and its rib grids `epRibHeight`.
+ *     of each end plate, its rib grids `epRibHeight`, and its pads `padHeight`.
  *
  * Every builder here is pure geometry from the parameters; the checks that they fit
  * are in `packChecks`, run by `design()` before anything is built.
@@ -32,12 +32,25 @@ import {
   getEdges,
   getSolids,
   rotate,
+  simplify,
   translate,
   unwrap,
   type Shape3D,
   type ValidSolid,
 } from 'brepjs';
-import { boxBetween, check, cutTools, fuseSolids, hexagonOutline, plate, prism, type Vec2 } from 'rigframe';
+import {
+  boxBetween,
+  chamferedSlab,
+  check,
+  common,
+  cutTools,
+  fuseSolids,
+  hexagonOutline,
+  plate,
+  prism,
+  single,
+  type Vec2,
+} from 'rigframe';
 
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
 export const EPS = 0.01;
@@ -48,7 +61,7 @@ export interface PackParams {
   /** Body height, and the height over the terminals. */
   readonly cellHeightBody: number;
   readonly cellHeightTotal: number;
-  /** Thickness: each cell's share of the stack. */
+  /** Thickness: each cell's share of the stack, as measured clamped. */
   readonly cellThickness: number;
   /** Terminal centre to terminal centre, and each terminal boss's diameter. */
   readonly cellTabDistance: number;
@@ -60,6 +73,8 @@ export interface PackParams {
   readonly stackCellCount: number;
   /** The yellow fibreglass separator, between each pair of cells and on both outer faces. */
   readonly stackSeparatorT: number;
+  /** The longest stack between the end plates the box and its pocket are sized for: the end plates' pads take up what a shorter one leaves. */
+  readonly stackLenMax: number;
 
   /** Plate above the cell (bottom-aligned on the plate) for the terminals and busbars to clear. */
   readonly epTerminalClearance: number;
@@ -107,6 +122,7 @@ export const packDefaults: PackParams = {
   cellWeightKg: 5.42,
   stackCellCount: 4,
   stackSeparatorT: 0.5,
+  stackLenMax: 291.5,
   epTerminalClearance: 25,
   epThickness: 10,
   epCornerRadius: 6,
@@ -134,9 +150,11 @@ const cos30 = Math.cos(Math.PI / 6);
  * The pack's dimensions, derived from its parameters. The rod train, inboard to
  * outboard: the cell edge, `rodBatteryClearance` of air, the rod to its centre, the
  * nut's corner radius, `rodNutWall` to the plate's side edge. The plate's margin is
- * the sum, so the plate is exactly as wide as the rods need.
+ * the sum, so the plate is exactly as wide as the rods need. `padSpan` is how far
+ * each end plate's pads run in from its bottom and top edges: as deep as the pocket
+ * they seat in.
  */
-export function packDims(g: PackParams) {
+export function packDims(g: PackParams, padSpan: number) {
   const rodNutR = g.rodNutAf / 2 / cos30;
   /** A rod's centre, in from the end plate's side edge. */
   const rodInset = rodNutR + g.rodNutWall;
@@ -151,6 +169,9 @@ export function packDims(g: PackParams) {
   const n = g.stackCellCount;
   const stackLen = n * g.cellThickness + (n + 1) * g.stackSeparatorT;
   const assemblyLen = stackLen + 2 * g.epThickness;
+  // Each end plate's pads take up half what the stack is short of the longest, so the pack is as
+  // long in its pocket, pad to pad, whatever the cells.
+  const takeUp = (g.stackLenMax - stackLen) / 2;
   return {
     rodNutR,
     rodInset,
@@ -163,6 +184,11 @@ export function packDims(g: PackParams) {
     stackLen,
     /** End plate outer face to outer face. */
     assemblyLen,
+    /** What each end plate's pads take up: half what the stack is short of `stackLenMax`. */
+    takeUp,
+    /** Each pad's height off the outer face: the rib grid's, and the take-up. */
+    padHeight: g.epRibHeight + takeUp,
+    padSpan,
     /** Rod end to rod end. */
     totalLen: assemblyLen + 2 * g.rodProtrusion,
     /** The rib grid covers the cell's height, leaving the terminal band flat. */
@@ -195,6 +221,10 @@ export function packChecks(g: PackParams, d: PackDims): void {
   );
   check(g.stackCellCount >= 1 && whole(g.stackCellCount), 'stackCellCount must be a whole number, at least 1');
   check(g.stackSeparatorT >= 0, 'stackSeparatorT must be non-negative');
+  check(
+    d.stackLen <= g.stackLenMax,
+    'the stack is longer than the pack is sized for (raise stackLenMax, or check cellThickness and stackCellCount)',
+  );
   check(g.rodBatteryClearance > 0, 'rodBatteryClearance must be positive');
   check(g.rodDiameter > 0 && g.rodHoleClearance >= 0, 'rodDiameter must be positive and rodHoleClearance non-negative');
   check(d.rodHoleD < g.rodNutAf, 'the rod hole must be smaller than the nut across its flats (rodNutAf)');
@@ -247,6 +277,18 @@ export function packChecks(g: PackParams, d: PackDims): void {
     g.epRibCountH === 0 || d.ribSpan / (g.epRibCountH + 1) > g.epRibThickness,
     'the horizontal ribs would run into each other (reduce epRibCountH or epRibThickness)',
   );
+  // Each pad runs past the plate's rounded corners; it buries the vertical ribs' lower ends, and
+  // stops short of every nut landing and the rest of the rib grid.
+  check(
+    d.padSpan >= g.epCornerRadius,
+    "the end plate's pads stop inside its rounded corners (packPocketDepth must be at least epCornerRadius)",
+  );
+  check(
+    d.rodCenterY - d.rodSpacing - d.keepoutR >= d.padSpan &&
+      (g.epRibCountH === 0 || d.ribSpan / (g.epRibCountH + 1) - g.epRibThickness / 2 >= d.padSpan),
+    'the bottom pad runs into the bottom nut landings or the lowest horizontal rib (reduce packPocketDepth)',
+  );
+  check(d.padSpan <= g.epTerminalClearance, 'the top pad runs into the rib grid (packPocketDepth must not exceed epTerminalClearance)');
 }
 
 // ---------------------------------------------------------------------------
@@ -255,9 +297,10 @@ export function packChecks(g: PackParams, d: PackDims): void {
 
 /**
  * The rib grid's boxes in the end plate's frame, before the nut landings are cut
- * from them: `epRibCountV` vertical ribs across the plate, `epRibCountH` horizontal
- * ribs between the two rod columns (not out to the edges, where they would leave a
- * sliver beside each landing), all over the cell's height only.
+ * from them: `epRibCountV` vertical ribs across the plate, from inside the bottom pad,
+ * which buries their lower ends, and `epRibCountH` horizontal ribs between the two rod
+ * columns (not out to the edges, where they would leave a sliver beside each landing),
+ * all over the cell's height only.
  */
 export function ribRects(g: PackParams, d: PackDims): [number, number, number, number][] {
   const xs = d.rodCentres.map(([x]) => x);
@@ -266,7 +309,7 @@ export function ribRects(g: PackParams, d: PackDims): [number, number, number, n
   return [
     ...Array.from({ length: g.epRibCountV }, (_, k): [number, number, number, number] => {
       const x = ((k + 1) * d.epWidth) / (g.epRibCountV + 1);
-      return [x - half, 0, x + half, d.ribSpan];
+      return [x - half, d.padSpan / 2, x + half, d.ribSpan];
     }),
     ...Array.from({ length: g.epRibCountH }, (_, k): [number, number, number, number] => {
       const y = ((k + 1) * d.ribSpan) / (g.epRibCountH + 1);
@@ -278,10 +321,11 @@ export function ribRects(g: PackParams, d: PackDims): [number, number, number, n
 /**
  * The end plate, as it prints: a rounded, chamfered slab with a plain clearance hole
  * for each rod (no counterbore or nut pocket: the nut seats on a washer on the flat
- * outer face), and the rib grid standing on that face, cut back round every nut
- * landing, each rib's end rounded in plan and its top edges chamfered; where a rib
- * runs out to the plate's edge, the edge is left square under it. Print it as
- * modelled, ribs up: they are plain walls off a flat face.
+ * outer face), the rib grid standing on that face, cut back round every nut landing,
+ * each rib's end rounded in plan and its top edges chamfered; and a pad along its
+ * bottom and top edges, where it seats in the pockets, `padHeight` off that face so
+ * the pack is as long in its pocket whatever its stack. Print it as modelled, ribs
+ * up: they and the pads are plain walls off a flat face.
  */
 export function endPlate(g: PackParams, d: PackDims): ValidSolid {
   const t = g.epThickness;
@@ -294,44 +338,51 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
     centers: d.rodCentres,
     holeD: d.rodHoleD,
   });
+  // Each pad: the plate's outline across its band, from under the edge chamfer, which it fills,
+  // out to padHeight.
+  const e = g.epEdgeChamfer;
+  const s = d.padHeight;
+  const outline = translate(
+    chamferedSlab({ width: d.epWidth, depth: d.epHeight, thickness: e + s, cornerRadius: g.epCornerRadius, edgeChamfer: 0 }),
+    [0, 0, t - e],
+  );
+  const pads =
+    s > 0
+      ? [
+          [-1, d.padSpan],
+          [d.epHeight - d.padSpan, d.epHeight + 1],
+        ].map(([y0, y1]) => single(common(outline, boxBetween(-1, y0!, t - e - 1, d.epWidth + 1, y1!, t + s + 1))))
+      : [];
   const rects = ribRects(g, d);
-  if (rects.length === 0 || !(g.epRibHeight > 0)) return slab;
+  if (rects.length === 0 || !(g.epRibHeight > 0)) return tidy(fuseSolids([slab, ...pads]));
   const top = t + g.epRibHeight;
   const landings = d.rodCentres.map(([x, y]) => cylinder(d.keepoutR, g.epRibHeight + 2, { at: [x, y, t - 1] }));
   // Each rib is finished on its own, then the grid fused: where two cross, their chamfers
-  // meet in the mitre a chamfer of the fused grid would have.
+  // meet in the mitre a chamfer of the fused grid would have. The vertical ribs' lower ends,
+  // buried in the bottom pad, are left square.
   const TOL = 1e-4;
   const edges = (shape: Shape3D, keep: (b: ReturnType<typeof getBounds>) => boolean) =>
     getEdges(shape).filter((edge) => keep(getBounds(edge)));
   const finished = rects.flatMap(([x0, y0, x1, y1]) =>
     getSolids(unwrap(cutAll(boxBetween(x0, y0, t, x1, y1, top), landings, { unsafe: true }))).map((rib) => {
-      // Its ends: every vertical edge of a rib on its own is a corner of one.
-      const corners = edges(rib, (b) => b.xMax - b.xMin < TOL && b.yMax - b.yMin < TOL);
+      // Its ends: every vertical edge of a rib on its own is a corner of one, clear of the pad.
+      const corners = edges(rib, (b) => b.xMax - b.xMin < TOL && b.yMax - b.yMin < TOL && b.yMin > d.padSpan);
       const rounded = unwrap(fillet(rib as ValidSolid, corners, g.epRibEndRadius));
       if (!(g.epRibChamfer > 0)) return rounded;
       const topEdges = edges(rounded, (b) => Math.abs(b.zMin - top) < TOL && Math.abs(b.zMax - top) < TOL);
       return unwrap(chamfer(rounded, topEdges, g.epRibChamfer));
     }),
   );
-  // The vertical ribs run out to the plate's bottom edge: under each one's end the slab's
-  // edge chamfer is filled, to the rib's rounded end, so the end runs straight down into
-  // the plate's edge with no gap beneath it.
-  const e = g.epEdgeChamfer;
-  const fills =
-    e > 0
-      ? rects.slice(0, g.epRibCountV).map(([x0, , x1]) => {
-          const block = boxBetween(x0, 0, t - e, x1, e + g.epRibEndRadius, t);
-          const corners = edges(block, (b) => b.xMax - b.xMin < TOL && b.yMax < TOL);
-          return unwrap(fillet(block, corners, g.epRibEndRadius));
-        })
-      : [];
   const grid = finished.length > 1 ? unwrap(fuseAll(finished, { unsafe: true })) : finished[0]!;
-  return fuseSolids([slab, ...fills, ...getSolids(grid)]);
+  return tidy(fuseSolids([slab, ...pads, ...getSolids(grid)]));
 }
+
+/** The faces a fuse leaves split along a seam, where the pads run on from the slab's, merged. */
+const tidy = (shape: ValidSolid): ValidSolid => single(unwrap(simplify(shape)));
 
 /**
  * The end plate from its own frame into the pack's: stood up, its outer face on
- * y = 0 and its ribs beyond it. `second` stands it at the far end of the stack, turned
+ * y = 0 and its ribs and pads beyond it. `second` stands it at the far end of the stack, turned
  * to face the other way.
  */
 export function placeEndPlate(plateShape: ValidSolid, g: PackParams, d: PackDims, second = false): ValidSolid {
@@ -376,7 +427,6 @@ export function rod(g: PackParams, x: number, z: number, len: number): ValidSoli
   return cylinder(g.rodDiameter / 2, len, { at: [x, 0, z], axis: [0, 1, 0] });
 }
 
-/** A pack part placed in the pack's frame. */
 /**
  * A washer and a hex nut, drawn round the rod's hole rather than threaded onto it, on
  * the axis z: the washer z = 0..`rodWasherT`, the nut on it. The nut is `rodNutAf`
@@ -392,6 +442,7 @@ export function nut(g: PackParams, d: PackDims): ValidSolid {
   ]);
 }
 
+/** A pack part placed in the pack's frame. */
 export interface PackPart {
   readonly name: string;
   readonly kind: 'plate' | 'cell' | 'separator' | 'rod' | 'fastener';

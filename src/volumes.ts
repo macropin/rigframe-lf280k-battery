@@ -7,7 +7,9 @@
  * Every figure assumes the cuts it subtracts do not meet, which the battery's own
  * placement checks hold; and on the end plate, as the rod layout holds as built, that
  * no nut landing reaches a vertical rib or a rib crossing, and that each horizontal
- * rib either clears a landing or ends wholly on it.
+ * rib either clears a landing or ends wholly on it. The pads, as the pack's checks
+ * hold, clear every landing and rib but the vertical ribs' lower ends, which the
+ * bottom pad buries.
  */
 import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
@@ -69,27 +71,23 @@ export function landingCorner(R: number, r: number, a: number) {
 }
 
 /**
- * What fills the plate's edge chamfer under a rib running out to the edge: the 45°
- * chamfer's void, `e` deep at the edge and gone `e` in, under the rib's plan — `w`
- * wide, its two corners at the edge rounded to `r`. The void under a strip `dy` from
- * the edge is (e − y) deep; each rounded corner leaves out, `s` along the edge from
- * its centre, the strip the round stands off the edge, y = r − √(r² − s²), clipped to
- * the chamfer.
+ * The end plate's two pads: each the plate's outline across `padSpan`, run `padHeight`
+ * off the outer face, and the edge chamfer it fills — c²/2 per unit length along the
+ * edge and up each side to `padSpan`, and round each corner (Pappus) at radius r − c/3.
  */
-export function edgeFill(w: number, e: number, r: number): number {
-  const depth = (y: number) => e * y - (y * y) / 2; // the void from the edge out to y
-  const q = (s: number) => (s * Math.sqrt(r * r - s * s) + r * r * Math.asin(s / r)) / 2; // ∫ √(r² − s²)
-  // Out to S the round stands off the edge by less than e; past it, by more, clipped at e.
-  const S = r <= e ? r : Math.sqrt(r * r - (r - e) ** 2);
-  const off = r * S - q(S); // ∫ y ds
-  const offSquared = 2 * r * r * S - S ** 3 / 3 - 2 * r * q(S); // ∫ y² ds
-  const corner = e * off - offSquared / 2 + (r - S) * depth(e);
-  return w * depth(e) - 2 * corner;
+export function padPair(g: PackParams, d: PackDims): number {
+  if (!(d.padHeight > 0)) return 0;
+  const [w, r, e, s] = [d.epWidth, g.epCornerRadius, g.epEdgeChamfer, d.padSpan];
+  const plan = w * s - (2 - Math.PI / 2) * r * r;
+  const fill = ((e * e) / 2) * (w - 2 * r + 2 * (s - r) + Math.PI * (r - e / 3));
+  return 2 * (plan * d.padHeight + fill);
 }
 
 /**
- * The end plate's rib grid, as `endPlate` finishes it: its plan, each rib's ends
- * rounded to `epRibEndRadius`, run its height; less the chamfer along its top edges.
+ * The end plate's rib grid, as `endPlate` finishes it, clear of the bottom pad that
+ * buries the vertical ribs' lower ends: its plan, each rib's ends rounded to
+ * `epRibEndRadius` (cut plain at the pad), run its height; less the chamfer along its
+ * top edges.
  * A chamfer of size c takes c²/2 per unit length of a straight edge, and round an arc
  * the same triangle swept about the arc's axis (Pappus): its centroid c/3 inside a
  * rounded end, c/3 outside a landing's arc. Where two ribs cross, each inside corner
@@ -107,10 +105,12 @@ export function ribGrid(g: PackParams, d: PackDims): number {
   let rounded = 0;
   let landing = 0;
 
-  for (const [, y0, , y1] of vertical) {
-    plan += w * (y1 - y0) - 4 * round;
-    straight += 2 * (y1 - y0 - 2 * r) + 2 * (w - 2 * r);
-    rounded += 2 * Math.PI;
+  for (const [, , , y1] of vertical) {
+    // From the bottom pad, its one rounded end at the top.
+    const y0 = d.padSpan;
+    plan += w * (y1 - y0) - 2 * round;
+    straight += 2 * (y1 - y0 - r) + (w - 2 * r);
+    rounded += Math.PI;
   }
   for (const [x0, y0, x1, y1] of horizontal) {
     plan += w * (x1 - x0);
@@ -162,9 +162,7 @@ export function volumes(b: BatteryBox) {
     }) -
     d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
   const ribs = ribGrid(g, d);
-  // The vertical ribs run out to the plate's bottom edge, its chamfer filled under each.
-  const fills = g.epRibCountV * edgeFill(g.epRibThickness, g.epEdgeChamfer, g.epRibEndRadius);
-  const endPlate = epSlab + (g.epRibHeight > 0 ? ribs + fills : 0);
+  const endPlate = epSlab + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,

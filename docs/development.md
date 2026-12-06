@@ -84,8 +84,8 @@ is first asked for. The checks and the bill of materials need no kernel.
 
 | File | Checks |
 | --- | --- |
-| `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid and the nut landings; the stack; every pack check, passing and failing |
-| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive; the columns; the BMS's and SB175's holes; each part's closed form; every box check, passing and failing; the bill of materials |
+| `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid and the nut landings; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive; the columns; the BMS's and SB175's holes; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
 | `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
 | `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
 
@@ -136,7 +136,7 @@ the box's plates up a gap a level with what rides on them, the panels out of the
 part moved by `viewSpread` (`src/parts.ts`), without a rebuild.
 
 The changes ride in the link, in the form's order, with the view:
-`#stackCellCount=5&bmsBayHeight=45&view=enclosed`. A link edited by hand is tidied: names and values
+`#stackLenMax=293&bmsBayHeight=45&view=enclosed`. A link edited by hand is tidied: names and values
 the form doesn't take are dropped.
 
 `batteryBox` is marked pure, so the page's bundle takes only the parameters from

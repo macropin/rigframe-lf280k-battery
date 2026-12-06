@@ -8,7 +8,7 @@ import { asCompound, batteryBox } from '../src/battery-box.js';
 const { params: g, pack: d, frame } = batteryBox;
 const gap = frame.params.explodeGap;
 // The nuts, two gaps off their plates, are the furthest out.
-const beyond = Math.max(g.epRibHeight, g.rodProtrusion, 2 * gap + g.rodWasherT + g.rodNutT);
+const beyond = Math.max(d.padHeight, g.rodProtrusion, 2 * gap + g.rodWasherT + g.rodNutT);
 
 export const expected = {
   bounds: { xMin: 0, xMax: d.epWidth, yMin: -beyond, yMax: d.assemblyLen + 2 * gap + beyond, zMin: 0, zMax: d.epHeight },

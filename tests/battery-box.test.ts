@@ -11,6 +11,7 @@
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
  *     own message;
+ *   - the box is sized from the pack, for its longest stack: a shorter one leaves it as it is;
  *   - the bill of materials counts and measures what is modelled.
  */
 import './kernel.js';
@@ -21,7 +22,7 @@ import { describe, test } from 'node:test';
 import { compound, cylinder, getBounds, translate, type Shape3D } from 'brepjs';
 import { DesignError } from 'rigframe';
 
-import { batteryBox, design, type BatteryBoxParams, type FrameParams } from '../src/battery-box.js';
+import { batteryBox, design, type BatteryBoxParams, type BatteryBoxPart, type FrameParams } from '../src/battery-box.js';
 import { printables } from '../src/parts.js';
 import { volumes } from '../src/volumes.js';
 import { shared, vol } from './metrics.js';
@@ -55,7 +56,7 @@ describe('the frame clears what it holds', () => {
     }
   });
 
-  test('the plates’ pockets take the pack, rib grids and all, and the BMS', () => {
+  test('the plates’ pockets take the pack, rib grids, pads and all, and the BMS', () => {
     for (const plate of plates) {
       empty(shared(plate.shape, packShape), `${plate.name} into the pack`);
       empty(shared(plate.shape, bms), `${plate.name} into the BMS`);
@@ -225,13 +226,27 @@ describe('the box is sized from the pack', () => {
     near(W, b.pack.epWidth + 2 * (p.postSize + g.postPackGap));
   });
 
-  test('its depth is the pack, rod tip to rod tip, and a margin each end', () => {
-    near(D, b.pack.totalLen + g.packMarginLow + g.packMarginHigh);
+  test('its depth is the pack, rod tip to rod tip with its longest stack, and a margin each end', () => {
+    near(D, b.pack.totalLen + 2 * b.pack.takeUp + g.packMarginLow + g.packMarginHigh);
   });
 
-  test('a longer pack makes a longer box', () => {
-    const longer = design({ stackCellCount: 5 });
-    near(longer.frame.params.boxDepth, D + g.cellThickness + g.stackSeparatorT);
+  test('a longer stack makes a longer box', () => {
+    const more = g.cellThickness + g.stackSeparatorT;
+    const longer = design({ stackCellCount: g.stackCellCount + 1, stackLenMax: g.stackLenMax + more });
+    near(longer.frame.params.boxDepth, D + more);
+  });
+
+  test('a shorter stack leaves it as it is, centred in its pocket, the pads taking up the rest', () => {
+    // The thinnest cells EVE's tolerance allows.
+    const thin = design({ cellThickness: 71 });
+    near(thin.frame.params.boxDepth, D);
+    near(thin.frame.params.boxWidth, W);
+    // Its end plates reach as far as the built pack's, pad to pad, and the whole pack sits in the built box's pockets.
+    const ends = (parts: readonly BatteryBoxPart[]) => getBounds(all(parts.filter((part) => part.kind === 'plate').map((part) => part.shape)));
+    const [q, r] = [ends(thin.seatedPack()), ends(seated)];
+    for (const k of ['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'] as const) near(q[k], r[k]);
+    const pack = all(thin.seatedPack().map((part) => part.shape));
+    for (const plate of plates) empty(shared(plate.shape, pack), `${plate.name} into the shorter stack's pack`);
   });
 });
 

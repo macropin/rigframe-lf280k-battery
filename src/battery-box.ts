@@ -10,8 +10,9 @@
  * cable.
  *
  * The box is sized from the pack: `boxWidth` clears every post either side of it,
- * `boxDepth` is its rod-tip-to-rod-tip length and a margin at each end, the pack bay
- * its end plates' height less what seats in the two pockets.
+ * `boxDepth` is its rod-tip-to-rod-tip length with the longest stack it is sized for
+ * and a margin at each end, the pack bay its end plates' height less what seats in the
+ * two pockets. A shorter stack sits centred, its end plates' pads taking up the rest.
  *
  * Each column is fastened with hex joiners (coupling nuts) captured in the posts, cap
  * bolts in from both outer plates and a stud through the middle plate between the
@@ -90,7 +91,7 @@ export const frameParams: FrameParams = {
 export interface BatteryBoxParams extends PackParams {
   /** Air between the pack's end plates and the posts either side: sets boxWidth. */
   readonly postPackGap: number;
-  /** Box end to the pack's rod tips, at each end: sets boxDepth, and the pocket's end walls. */
+  /** Box end to the pack's rod tips at each end, its stack at `stackLenMax`: sets boxDepth, and the pocket's end walls. */
   readonly packMarginLow: number;
   readonly packMarginHigh: number;
   /** The pack pocket cut into the bottom plate's top face and the middle plate's underside. */
@@ -214,8 +215,8 @@ const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
  */
 export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides: FrameParams = {}) {
   const g: BatteryBoxParams = { ...defaults, ...overrides };
-  const pd = packDims(g);
-  packChecks(g, pd);
+  // The end plates' pads run as far up and down them as they seat in the pockets.
+  const pd = packDims(g, g.packPocketDepth);
 
   // --- the box's size, from the pack ----------------------------------------------------------
 
@@ -230,13 +231,16 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   /** The pack bay's clear height: the pack, less what seats in the two pockets, plus its float off each floor. */
   const packBayHeight = pd.epHeight - 2 * g.packPocketDepth + 2 * g.packPocketClearance;
   check(packBayHeight > 0, 'the pack pockets are deeper than the pack is tall');
+  // The pack's own, once the pocket its pads are sized by is.
+  packChecks(g, pd);
 
   const frame = rigframe({
     ...base,
     // The pack's end plates clear every post's x-range, corner and mid-span alike, so the
     // posts need no room along the depth: it is the pack's length and its margins.
     boxWidth: pd.epWidth + 2 * (s + g.postPackGap),
-    boxDepth: pd.totalLen + g.packMarginLow + g.packMarginHigh,
+    // The longest stack's rod tips: a shorter stack's are inside them.
+    boxDepth: pd.totalLen + 2 * pd.takeUp + g.packMarginLow + g.packMarginHigh,
     // One bay: the pack's. The BMS bay stands on it.
     boxHeight: packBayHeight + 2 * t,
   });
@@ -254,14 +258,18 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the pack, and its pockets --------------------------------------------------------------
 
-  /** The pack's frame origin in the box: its first end plate's outer face, floating off the bottom pocket's floor. */
-  const packAt: [number, number, number] = [(W - pd.epWidth) / 2, g.packMarginLow + g.rodProtrusion, t - g.packPocketDepth + g.packPocketClearance];
-  // The pocket takes the pack's end plates and the rib grids standing off them, with its clearance.
+  /** The pack's frame origin in the box: its first end plate's outer face, centred along the pocket, floating off the bottom pocket's floor. */
+  const packAt: [number, number, number] = [
+    (W - pd.epWidth) / 2,
+    g.packMarginLow + g.rodProtrusion + pd.takeUp,
+    t - g.packPocketDepth + g.packPocketClearance,
+  ];
+  // The pocket takes the pack's end plates and the pads standing off them, with its clearance.
   const pocketRect: Rect = [
     packAt[0] - g.packPocketClearance,
-    packAt[1] - g.epRibHeight - g.packPocketClearance,
+    packAt[1] - pd.padHeight - g.packPocketClearance,
     packAt[0] + pd.epWidth + g.packPocketClearance,
-    packAt[1] + pd.assemblyLen + g.epRibHeight + g.packPocketClearance,
+    packAt[1] + pd.assemblyLen + pd.padHeight + g.packPocketClearance,
   ];
   const postRects: Rect[] = frame.placements.map((pl) => [
     pl.x - (s * pl.spanX) / 2,
@@ -543,7 +551,11 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     };
     const kg = g.stackCellCount * g.cellWeightKg;
     return [
-      { part: 'end-plate', qty: 2, note: `the pack's compression plate, ${mm(g.epThickness)} ribbed — print it as modelled, ribs up` },
+      {
+        part: 'end-plate',
+        qty: 2,
+        note: `the pack's compression plate, ribbed, its pads ${mm(pd.padHeight)} off its face for a ${mm(pd.stackLen)} stack — print it as modelled, ribs up`,
+      },
       { part: 'bottom-plate', qty: 1, note: 'the pack pocket in its top face, the column heads counterbored underneath' },
       { part: 'middle-plate', qty: 1, note: 'the pack pocket underneath, the BMS mounting and cable holes — print it turned over, pocket up' },
       { part: 'top-plate', qty: 1, note: 'the column heads counterbored on top, the SB175 mounting and cable holes' },

@@ -6,9 +6,11 @@
  *     through the nut;
  *   - the ribs stop short of every nut landing, and every landing is on the plate;
  *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
- *   - the plate's edge is left square under each rib that runs out to it, to the rib's
- *     rounded end, and chamfered beside it;
+ *   - a pad along the plate's bottom and top edges, `padHeight` off its face and
+ *     `padSpan` deep, the edge chamfer filled under it, probed from both sides;
  *   - the end plates stand where the pack puts them, the stack between them;
+ *   - a shorter stack raises the pads by half what it leaves each, the pack as long pad
+ *     to pad;
  *   - nothing in the pack runs into anything else;
  *   - the end plate is its closed form;
  *   - every pack check passes as built, and catches the change it is there for, with its
@@ -33,6 +35,8 @@ const all = (shapes: readonly Shape3D[]) => compound([...shapes]);
 
 const g = batteryBox.params;
 const d = batteryBox.pack;
+/** The cells that make the longest stack the pack is sized for. */
+const longest = (g.stackLenMax - (g.stackCellCount + 1) * g.stackSeparatorT) / g.stackCellCount;
 const pack = batteryBox.packParts();
 const named = (prefix: string) => pack.filter((p) => p.name.startsWith(prefix)).map((p) => p.shape);
 const cells = all(named('cell-'));
@@ -117,9 +121,10 @@ describe('the end plate', () => {
 
   test('ribs the cell band only, leaving the terminal band flat', () => {
     const top = d.epHeight - g.epTerminalClearance;
-    near(getBounds(plate).zMax, t + g.epRibHeight);
-    // Nothing of the plate stands above its slab over the terminal band...
-    empty(shared(boxBetween(0, top + 1e-3, t + 1e-3, d.epWidth, d.epHeight, t + g.epRibHeight), plate), 'a rib in the terminal band');
+    near(getBounds(plate).zMax, t + d.padHeight);
+    // Nothing of the plate stands above its slab over the terminal band, short of the top pad...
+    const band = boxBetween(0, top + 1e-3, t + 1e-3, d.epWidth, d.epHeight - d.padSpan - 1e-3, t + g.epRibHeight);
+    empty(shared(band, plate), 'a rib in the terminal band');
     // ...and the ribs reach its edge.
     assert.ok(shared(boxBetween(0, top - 1, t + 1e-3, d.epWidth, top, t + g.epRibHeight), plate) > EMPTY, 'the ribs stop short of the band');
   });
@@ -148,27 +153,39 @@ describe('the end plate', () => {
     empty(probe(r + 0.05), 'the plate outside the round');
   });
 
-  test('leaves its edge square under each rib that runs out to it, chamfered beside it', () => {
+  test('stands a pad padHeight off its face along its bottom and top edges, padSpan deep, probed from both sides', () => {
+    // Beside the first vertical rib, clear of every landing and rib.
+    const x = d.epWidth / (g.epRibCountV + 1) / 2;
+    const probe = (y: number, z: number) => shared(boxBetween(x - 0.5, y - 0.01, z - 0.01, x + 0.5, y + 0.01, z + 0.01), plate);
+    const h = d.padHeight;
+    for (const [edge, inward] of [
+      [0, 1],
+      [d.epHeight, -1],
+    ] as const) {
+      const y = edge + (inward * d.padSpan) / 2;
+      assert.ok(probe(y, t + h - 0.05) > EMPTY, `the pad at ${edge} stops short of padHeight`);
+      empty(probe(y, t + h + 0.05), `the pad at ${edge} past padHeight`);
+      assert.ok(probe(edge + inward * (d.padSpan - 0.05), t + h / 2) > EMPTY, `the pad at ${edge} stops short of padSpan`);
+      empty(probe(edge + inward * (d.padSpan + 0.05), t + h / 2), `the pad at ${edge} past padSpan`);
+    }
+  });
+
+  test('fills the edge chamfer under each pad, and leaves it past the pad', () => {
     const e = g.epEdgeChamfer;
-    const r = g.epRibEndRadius;
-    const pitch = d.epWidth / (g.epRibCountV + 1);
-    for (let k = 1; k <= g.epRibCountV; k++) {
-      const [x0, x1] = [k * pitch - g.epRibThickness / 2, k * pitch + g.epRibThickness / 2];
-      // The chamfer's whole wedge under the rib's flat end is plate.
-      const wedge = boxBetween(x0 + r, 1e-3, t - e + 1e-3, x1 - r, e - 1e-3, t - 1e-3);
+    const r = g.epCornerRadius;
+    // The chamfer's whole wedge along the bottom and top edges is plate.
+    for (const [y0, y1] of [
+      [1e-3, e - 1e-3],
+      [d.epHeight - e + 1e-3, d.epHeight - 1e-3],
+    ] as const) {
+      const wedge = boxBetween(r, y0, t - e + 1e-3, d.epWidth - r, y1, t - 1e-3);
       near(shared(wedge, plate), vol(wedge), 1e-9);
-      // Beside the rib, the chamfer is still cut.
-      const beside = (x: number) => shared(boxBetween(x - 0.5, 0, t - 0.1, x + 0.5, 0.1, t), plate);
-      empty(beside(x0 - 5), `the edge chamfer beside rib ${k}`);
-      empty(beside(x1 + 5), `the edge chamfer beside rib ${k}`);
-      // Under its rounded corner the fill follows the round, probed from both sides.
-      const z = t - 0.2;
-      const probe = (from: number) => {
-        const [x, y] = [x1 - r + from / Math.SQRT2, r - from / Math.SQRT2];
-        return shared(boxBetween(x - 0.01, y - 0.01, z - 0.01, x + 0.01, y + 0.01, z + 0.01), plate);
-      };
-      assert.ok(probe(r - 0.05) > EMPTY, `rib ${k}: the fill stops short of its round`);
-      empty(probe(r + 0.05), `rib ${k}: the fill past its round`);
+    }
+    // Up each side, filled to the pad's span and cut past it.
+    const side = (x: number, y: number) => shared(boxBetween(x, y - 0.01, t - 0.1, x + 0.1, y + 0.01, t), plate);
+    for (const x of [0, d.epWidth - 0.1]) {
+      assert.ok(side(x, d.padSpan - 0.05) > EMPTY, 'the side chamfer cut under the pad');
+      empty(side(x, d.padSpan + 0.05), 'the side chamfer filled past the pad');
     }
   });
 
@@ -176,28 +193,32 @@ describe('the end plate', () => {
     near(vol(plate), volumes(batteryBox).endPlate, 1e-9);
   });
 
-  test('is its closed form whatever its ribs and its edge: square or on a landing at the ends, crossed or not', () => {
+  test('is its closed form whatever its ribs, its pads and its edge: square or on a landing at the ends, crossed or not', () => {
     for (const ribs of [
       { epRibChamfer: 0 },
       { epRibCountV: 0, epRibCountH: 1 },
       { epRibCountV: 1, epRibCountH: 2 },
       { epRibEndRadius: 1.9, epRibChamfer: 0.4 },
-      // The edge chamfer filled under a rib: shallower than its round, deeper, and none.
+      // The edge chamfer filled under the pads: shallower, deeper, and none.
       { epEdgeChamfer: 0.5 },
       { epEdgeChamfer: 3 },
       { epEdgeChamfer: 0 },
+      // Pads raised for the thinnest cells, deeper for a deeper pocket, and on a plate with no ribs.
+      { cellThickness: 71 },
+      { packPocketDepth: 12 },
+      { epRibHeight: 0 },
     ]) {
       const b = design(ribs);
       near(vol(b.endPlate()), volumes(b).endPlate, 1e-9);
     }
   });
 
-  test('stands in the pack with its outer face on the stack end, its ribs beyond', () => {
+  test('stands in the pack with its outer face on the stack end, its ribs and pads beyond', () => {
     const [first, second] = endPlates.map((p) => getBounds(p));
-    near(first!.yMin, -g.epRibHeight);
+    near(first!.yMin, -d.padHeight);
     near(first!.yMax, t);
     near(second!.yMin, d.assemblyLen - t);
-    near(second!.yMax, d.assemblyLen + g.epRibHeight);
+    near(second!.yMax, d.assemblyLen + d.padHeight);
     for (const b of [first!, second!]) {
       near(b.zMin, 0);
       near(b.zMax, d.epHeight);
@@ -215,6 +236,29 @@ describe('the stack', () => {
     // Bottom-aligned on the end plates, the terminals reaching cellHeightTotal.
     near(b.zMin, 0);
     near(b.zMax, g.cellHeightTotal);
+  });
+
+  test('shorter, raises each end plate’s pads by half what it leaves, the pack as long pad to pad', () => {
+    // From the longest stack the box is sized for to the thinnest cells EVE's tolerance allows.
+    for (const c of [longest, g.cellThickness, 71.3, 71]) {
+      const bd = design({ cellThickness: c }).pack;
+      near(bd.padHeight, g.epRibHeight + (g.stackLenMax - bd.stackLen) / 2);
+      near(bd.assemblyLen + 2 * bd.padHeight, d.assemblyLen + 2 * d.padHeight);
+    }
+  });
+
+  test('of the thinnest cells is clamped between the slabs, the pads out where the built pack’s are', () => {
+    const b = design({ cellThickness: 71 });
+    const parts = b.packParts();
+    const of = (name: string) => getBounds(parts.find((p) => p.name === name)!.shape);
+    const stack = getBounds(all(parts.filter((p) => /^(cell|separator)-/.test(p.name)).map((p) => p.shape)));
+    const [first, second] = [of('end-plate-0'), of('end-plate-1')];
+    near(first.yMax, g.epThickness);
+    near(stack.yMin, first.yMax);
+    near(stack.yMax, second.yMin);
+    near(second.yMin, b.pack.assemblyLen - g.epThickness);
+    near(first.yMin, -b.pack.padHeight);
+    near(second.yMax - first.yMin, d.assemblyLen + 2 * d.padHeight);
   });
 
   test('nothing in the pack runs into anything else', () => {
@@ -239,6 +283,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['no cells', { stackCellCount: 0 }, /stackCellCount must be a whole number/],
   ['half a cell', { stackCellCount: 2.5 }, /stackCellCount must be a whole number/],
   ['a separator of negative thickness', { stackSeparatorT: -0.5 }, /stackSeparatorT must be non-negative/],
+  ['a stack longer than the pack is sized for', { cellThickness: 72.5 }, /the stack is longer than the pack is sized for/],
   ['terminals below the cell body', { cellHeightTotal: 200 }, /cellHeightTotal must be at least cellHeightBody/],
   ['terminals off the cell', { cellTabDistance: 160 }, /the cell terminals must fit across its width/],
   ['a rod touching the cells', { rodBatteryClearance: 0 }, /rodBatteryClearance must be positive/],
@@ -263,11 +308,19 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a negative rib chamfer', { epRibChamfer: -1 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
   ['a rib chamfer past its rounded end', { epRibChamfer: 1.5 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
   ['a rib chamfer down to the plate', { epRibHeight: 1 }, /epRibChamfer must be non-negative and less than epRibEndRadius and epRibHeight/],
+  ['pads stopping inside the rounded corners', { packPocketDepth: 4 }, /the end plate's pads stop inside its rounded corners/],
+  ['a bottom pad into the nut landings', { rodNutWall: 40 }, /the bottom pad runs into the bottom nut landings/],
+  ['a bottom pad into the lowest horizontal rib', { epRibCountH: 20 }, /the bottom pad runs into the bottom nut landings or the lowest horizontal rib/],
+  ['a top pad into the rib grid', { epTerminalClearance: 7 }, /the top pad runs into the rib grid/],
 ];
 
 describe('the pack checks', () => {
   test('pass as built', () => {
     assert.doesNotThrow(() => design());
+  });
+
+  test('take the longest stack the pack is sized for', () => {
+    assert.doesNotThrow(() => design({ cellThickness: longest }));
   });
 
   test('take a plate with no ribs, whatever its rib chamfer', () => {

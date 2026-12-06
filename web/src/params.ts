@@ -126,7 +126,7 @@ export function parseDocs(...sources: readonly string[]): Map<string, string> {
 }
 
 // ---------------------------------------------------------------------------
-// Changes, and the link that carries them: #stackCellCount=5&bmsBayHeight=45
+// Changes, and the link that carries them: #stackLenMax=293&bmsBayHeight=45
 // ---------------------------------------------------------------------------
 
 /** The parameters changed from their values as built. */
