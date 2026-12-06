@@ -72,6 +72,9 @@ export const frameParams: FrameParams = {
   plateThickness: 16,
   // The plates' corners, rounded: the posts at them follow the curve.
   plateCornerRadius: 20,
+  // The plates' edge chamfer left off where a post stands, so each post seats on the full face
+  // out to its edge.
+  plateChamferAtPosts: false,
   // At least plateCornerRadius: the rounded corner post follows the plate's corner.
   postSize: 25,
   // A mid-span post on each long side: the pack is heavy, its cells alone over 20 kg.

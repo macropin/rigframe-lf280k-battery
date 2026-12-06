@@ -201,6 +201,19 @@ export function volumes(b: BatteryBox) {
     chamferTop: p.plateChamferTop,
     chamferBottom: p.plateChamferBottom,
   });
+  // Each face the posts meet keeps its edge square under them (plateChamferAtPosts off): the
+  // chamfer's c²/2 put back per unit length of edge each post covers, and round the plate's
+  // corner under a corner post, its centroid sweeping r - c/3 there (Pappus). The posts stand
+  // flush with the edges; an edge post covers s along its edge for each footprint it spans.
+  const ch = p.plateEdgeChamfer;
+  const round = p.plateCornerRadius;
+  const covered = frame.placements.reduce(
+    (sum, pl) => sum + (pl.kind === 'corner' ? 2 * (s - round) + (Math.PI / 2) * (round - ch / 3) : s * pl.spanX * pl.spanY),
+    0,
+  );
+  const underPosts = p.plateChamferAtPosts ? 0 : ((ch * ch) / 2) * covered;
+  // The faces the posts meet: the top of the bottom plate, the underside of the top one.
+  const [onTop, onBottom] = [Number(p.plateChamferTop) * underPosts, Number(p.plateChamferBottom) * underPosts];
   const nCol = frame.fastenerCenters.length;
   const hole = circle(frame.dims.boltHoleD) * t;
   const cbore = counterboreVolume(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth, p.bridgeLayers, p.bridgeLayerHeight);
@@ -209,15 +222,17 @@ export function volumes(b: BatteryBox) {
   const pocket = [...b.slotRects, b.channelRect].reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
-  const bottomPlate = slab - nCol * (hole + cbore) - grooves - pocket;
+  const bottomPlate = slab + onTop - nCol * (hole + cbore) - grooves - pocket;
   const middlePlate =
-    slab -
+    slab +
+    onTop +
+    onBottom -
     nCol * hole -
     2 * grooves -
     pocket -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + circle(h.d) * overPocket, 0);
   const topPlate =
-    slab - nCol * (hole + cbore) - grooves - [...b.sb175Holes, ...b.sb175CableHoles].reduce((sum, h) => sum + circle(h.d) * t, 0);
+    slab + onBottom - nCol * (hole + cbore) - grooves - [...b.sb175Holes, ...b.sb175CableHoles].reduce((sum, h) => sum + circle(h.d) * t, 0);
 
   // --- the posts: a section run the part's height, less the joiner's hex cut and the grooves ---
   const bore = hex(frame.dims.joinerHexAf);

@@ -7,7 +7,8 @@
  *     each end plate off the step to the channel and the cells off the channel's sides,
  *     probed from both sides;
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
- *     seats on its plates without fouling them;
+ *     seats on its plates without fouling them, on the plate's full face out to its edge,
+ *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
  *   - the BMS and the SB175 bolt down clear of what is round them, and the BMS's cables drop
  *     clear of the pack;
  *   - each printed part is its closed form, exactly;
@@ -147,6 +148,30 @@ describe('the columns', () => {
       const [z0, z1] = post.name.startsWith('post-0-') ? [t, b.midZ] : [b.bmsFloorZ, b.topZ];
       near(z.zMin, z0);
       near(z.zMax, z1);
+    }
+  });
+
+  test('every post seats on its plate out to the edge: the chamfer left off under it, kept between the posts and on the outer faces', () => {
+    const half = p.plateEdgeChamfer / 2;
+    const [s, r] = [p.postSize, p.plateCornerRadius];
+    // A probe the chamfer's own size in the edge, its inner corner on the chamfer's facet:
+    // empty where the edge is chamfered, the whole probe where it is square.
+    const front = (x0: number, x1: number, z: number) => boxBetween(x0, 0, z, x1, half, z + half);
+    const side = (y0: number, y1: number, z: number) => boxBetween(0, y0, z, half, y1, z + half);
+    const mid = b.frame.placements.find((pl) => pl.kind === 'edge' && pl.x < W / 2)!.y;
+    for (const [name, plate, square] of [
+      ['bottom', b.bottomPlate(), [t - half]],
+      ['middle', b.middlePlate(), [0, t - half]],
+      ['top', b.topPlate(), [0]],
+    ] as const) {
+      for (const z of [0, t - half]) {
+        const at = `the ${name} plate's ${z === 0 ? 'underside' : 'top'}`;
+        const full = (square as readonly number[]).includes(z);
+        // Under a corner post, past the plate's round, and under a mid-span post.
+        near(shared(plate, front(r, s, z)), full ? (s - r) * half * half : 0);
+        near(shared(plate, side(mid - s / 2, mid + s / 2, z)), full ? s * half * half : 0);
+        empty(shared(plate, front(s, W - s, z)), `the edge between the posts on ${at}`);
+      }
     }
   });
 
