@@ -34,6 +34,16 @@ The hole pattern is aligned to the battery-connector end: the near pair sits
 across the width (19mm in from each side). The box's middle plate is drilled
 with this pattern; the unit bolts down with 4x M3/M3.5 bolts and nuts.
 
+⚠ **Daly's current 1A active-balance unit is a different case.** The 4S 250A
+BMS with a built-in 1A active balancer that Daly sells now is smaller: about
+196 × 109 × 26mm by its sellers' listings
+([B0F8NP28XT](https://www.amazon.com/DALY-BMS-12V-250A-Management/dp/B0F8NP28XT),
+[B0DL33DY8Q](https://www.amazon.com/DALY-Balance-12V-24V-Bluetooth-Protection/dp/B0DL33DY8Q)),
+not a Daly drawing. The unit here is the older board format of the
+specification above. A replacement bought today will not fit the middle
+plate's holes: measure it and set the `bms…` parameters before printing.
+Daly publishes no CAD model or hole drawing for either.
+
 The bay is `bmsBayHeight` tall: the unit, and room over it for the SB175's two
 cables, which come down through the top plate over its connector end and turn
 onto its top (see [The SB175](../README.md#the-sb175)). With no fan, nothing on
