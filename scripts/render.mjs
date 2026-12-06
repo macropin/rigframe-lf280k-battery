@@ -34,7 +34,7 @@ const THREE = resolve('node_modules/three/build');
 const VIEWPORT = { width: 1800, height: 1400 };
 /** The preview's largest size: it is scaled to fit inside this box. */
 const FIT = '1000x800';
-const BACKDROP = '#06060c';
+const BACKDROP = '#ffffff';
 // One per kind of part (BatteryBoxPart['kind'] in ../src/battery-box.ts).
 const COLOURS = {
   plate: '#d6d6d6',
