@@ -85,7 +85,7 @@ is first asked for. The checks and the bill of materials need no kernel.
 
 | File | Checks |
 | --- | --- |
-| `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid, the nut landings, the pads and the steps; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
+| `tests/pack.test.ts` | The rods against the cells and the end plates; the corner chamfers, the rib grid, the nut landings, the pads and the steps; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
 | `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive, each end plate in its slot; the columns; the BMS's holes, its cables clear of the end plates; the SB175 on the plate behind its nose, its bolts through it, its cables through their holes with room to turn onto the BMS; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
 | `tests/sb175.test.ts` | The SB175's housing: its size, its nose, its holes and their nut pockets, its cavities and cable entries, its ribs, its polarity |
 | `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |

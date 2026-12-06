@@ -40,13 +40,12 @@ import {
 } from 'brepjs';
 import {
   boxBetween,
-  chamferedSlab,
   check,
   common,
   cutTools,
   fuseSolids,
   hexagonOutline,
-  plate,
+  Outline,
   prism,
   single,
   type Vec2,
@@ -78,9 +77,9 @@ export interface PackParams {
 
   /** Plate above the cell (bottom-aligned on the plate) for the terminals and busbars to clear. */
   readonly epTerminalClearance: number;
-  /** The end plate's slab, its corner radius in plan, and the chamfer on its outer edges. */
+  /** The end plate's slab, the chamfer across each of its corners in plan (its leg along each edge), and the chamfer on its outer edges. */
   readonly epThickness: number;
-  readonly epCornerRadius: number;
+  readonly epCornerChamfer: number;
   readonly epEdgeChamfer: number;
   /** The stiffening rib grid on the outer face: evenly spaced vertical and horizontal ribs (0 = none). */
   readonly epRibCountV: number;
@@ -125,7 +124,7 @@ export const packDefaults: PackParams = {
   stackLenMax: 291.5,
   epTerminalClearance: 25,
   epThickness: 10,
-  epCornerRadius: 6,
+  epCornerChamfer: 1.5,
   epEdgeChamfer: 1.5,
   epRibCountV: 3,
   epRibCountH: 7,
@@ -247,15 +246,19 @@ export function packChecks(g: PackParams, d: PackDims): void {
   );
   check(g.epThickness > 0, 'epThickness must be positive');
   check(
-    g.epCornerRadius > 0 && g.epCornerRadius <= Math.min(d.epWidth, d.epHeight) / 2,
-    'epCornerRadius must be positive and fit the end plate',
+    g.epCornerChamfer > 0 && g.epCornerChamfer < Math.min(d.epWidth, d.epHeight) / 2,
+    'epCornerChamfer must be positive and fit the end plate',
   );
   check(g.epEdgeChamfer >= 0 && g.epEdgeChamfer < g.epThickness / 2, 'epEdgeChamfer must be between 0 and half epThickness');
   check(
-    g.epEdgeChamfer <= g.epCornerRadius,
-    'epEdgeChamfer must not exceed epCornerRadius (the chamfer runs round the rounded corners)',
+    g.epEdgeChamfer <= g.epCornerChamfer,
+    'epEdgeChamfer must not exceed epCornerChamfer (the edge chamfer runs round the corner chamfers)',
   );
-  check(d.epMargin >= g.epCornerRadius, "the end plate's rounded corners run in past the cells' edge (reduce epCornerRadius)");
+  // A corner chamfer, with the edge chamfer round it, stops short of the cells.
+  check(
+    d.epMargin >= g.epCornerChamfer + g.epEdgeChamfer,
+    "the end plate's corner chamfers run in past the cells' edge (reduce epCornerChamfer or epEdgeChamfer)",
+  );
   check(
     g.epRibCountV >= 0 && whole(g.epRibCountV) && g.epRibCountH >= 0 && whole(g.epRibCountH),
     'epRibCountV and epRibCountH must be non-negative whole numbers',
@@ -278,11 +281,11 @@ export function packChecks(g: PackParams, d: PackDims): void {
     g.epRibCountH === 0 || d.ribSpan / (g.epRibCountH + 1) > g.epRibThickness,
     'the horizontal ribs would run into each other (reduce epRibCountH or epRibThickness)',
   );
-  // Each pad runs past the plate's rounded corners; it buries the vertical ribs' lower ends, and
-  // stops short of every nut landing and the rest of the rib grid.
+  // Each pad runs past the plate's corner chamfers, and the edge chamfer round them; it buries the
+  // vertical ribs' lower ends, and stops short of every nut landing and the rest of the rib grid.
   check(
-    d.padSpan >= g.epCornerRadius,
-    "the end plate's pads stop inside its rounded corners (packPocketDepth must be at least epCornerRadius)",
+    d.padSpan >= g.epCornerChamfer + g.epEdgeChamfer,
+    "the end plate's pads stop inside its corner chamfers (packPocketDepth must be at least epCornerChamfer + epEdgeChamfer)",
   );
   check(
     d.rodCenterY - d.rodSpacing - d.keepoutR >= d.padSpan &&
@@ -325,11 +328,12 @@ export function ribRects(g: PackParams, d: PackDims): [number, number, number, n
 }
 
 /**
- * The end plate, as it prints: a rounded, chamfered slab with a plain clearance hole
- * for each rod (no counterbore or nut pocket: the nut seats on a washer on the flat
- * outer face), the rib grid standing on that face, cut back round every nut landing,
- * each rib's end rounded in plan and its top edges chamfered; and a pad along its
- * bottom and top edges, where it seats in the pockets, `padHeight` off that face.
+ * The end plate, as it prints: a slab chamfered across its corners and along its edges,
+ * with a plain clearance hole for each rod (no counterbore or nut pocket: the nut seats
+ * on a washer on the flat outer face), the rib grid standing on that face, cut back
+ * round every nut landing, each rib's end rounded in plan and its top edges chamfered;
+ * and a pad along its bottom and top edges, where it seats in the pockets, `padHeight`
+ * off that face.
  * There, beside the cells, its inner face is stepped back by `takeUp`, to where it
  * would stand with the longest stack. So in the pockets each end plate is the same
  * whatever its stack, pad face to stepped face: the slot it seats in holds it at both.
@@ -352,26 +356,18 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
           ].map(([x0, x1]) => boxBetween(x0!, y0, -1, x1!, y1, u)),
         )
       : [];
-  const slab = cutTools(
-    plate({
-      width: d.epWidth,
-      depth: d.epHeight,
-      thickness: t,
-      cornerRadius: g.epCornerRadius,
-      edgeChamfer: g.epEdgeChamfer,
-      centers: d.rodCentres,
-      holeD: d.rodHoleD,
-    }),
-    steps,
-  );
+  const e = g.epEdgeChamfer;
+  const plan = epOutline(g, d).drawing();
+  // The perimeter edges of both faces: everything that lies in z = 0 or z = t.
+  const inFace = (b: ReturnType<typeof getBounds>) => [0, t].some((z) => Math.abs(b.zMin - z) < TOL && Math.abs(b.zMax - z) < TOL);
+  const blank = prism(plan, 0, t);
+  const chamfered = e > 0 ? single(unwrap(chamfer(blank, edges(blank, inFace), e))) : blank;
+  const holes = d.rodCentres.map(([x, y]) => cylinder(d.rodHoleD / 2, t + 2 * EPS, { at: [x, y, -EPS] }));
+  const slab = cutTools(chamfered, [...holes, ...steps]);
   // Each pad: the plate's outline across its band, from under the edge chamfer, which it fills,
   // out to padHeight.
-  const e = g.epEdgeChamfer;
   const s = d.padHeight;
-  const outline = translate(
-    chamferedSlab({ width: d.epWidth, depth: d.epHeight, thickness: e + s, cornerRadius: g.epCornerRadius, edgeChamfer: 0 }),
-    [0, 0, t - e],
-  );
+  const outline = prism(plan, t - e, e + s);
   const pads = s > 0 ? bands.map(([y0, y1]) => single(common(outline, boxBetween(-1, y0, t - e - 1, d.epWidth + 1, y1, t + s + 1)))) : [];
   const rects = ribRects(g, d);
   if (rects.length === 0 || !(g.epRibHeight > 0)) return tidy(fuseSolids([slab, ...pads]));
@@ -380,9 +376,6 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
   // Each rib is finished on its own, then the grid fused: where two cross, their chamfers
   // meet in the mitre a chamfer of the fused grid would have. The vertical ribs' lower ends,
   // buried in the bottom pad, are left square.
-  const TOL = 1e-4;
-  const edges = (shape: Shape3D, keep: (b: ReturnType<typeof getBounds>) => boolean) =>
-    getEdges(shape).filter((edge) => keep(getBounds(edge)));
   const finished = rects.flatMap(([x0, y0, x1, y1]) =>
     getSolids(unwrap(cutAll(boxBetween(x0, y0, t, x1, y1, top), landings, { unsafe: true }))).map((rib) => {
       // Its ends: every vertical edge of a rib on its own is a corner of one, clear of the pad.
@@ -395,6 +388,28 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
   );
   const grid = finished.length > 1 ? unwrap(fuseAll(finished, { unsafe: true })) : finished[0]!;
   return tidy(fuseSolids([slab, ...pads, ...getSolids(grid)]));
+}
+
+/** How near an edge's bounds must come to a face to lie in it. */
+const TOL = 1e-4;
+
+/** A shape's edges whose bounds `keep` takes. */
+const edges = (shape: Shape3D, keep: (b: ReturnType<typeof getBounds>) => boolean) =>
+  getEdges(shape).filter((edge) => keep(getBounds(edge)));
+
+/** The end plate's outline in plan, `epWidth` by `epHeight`, each corner chamfered `epCornerChamfer` along both edges. */
+function epOutline(g: PackParams, d: PackDims): Outline {
+  const [w, h, c] = [d.epWidth, d.epHeight, g.epCornerChamfer];
+  return Outline.polygon([
+    [c, 0],
+    [w - c, 0],
+    [w, c],
+    [w, h - c],
+    [w - c, h],
+    [c, h],
+    [0, h - c],
+    [0, c],
+  ]);
 }
 
 /** The faces a fuse leaves split along a seam, where the pads run on from the slab's, merged. */

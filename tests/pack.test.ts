@@ -5,6 +5,7 @@
  *     and clean through both end plates, a washer and a nut on each end, the rod reaching
  *     through the nut;
  *   - the ribs stop short of every nut landing, and every landing is on the plate;
+ *   - each corner of the slab chamfered across in plan, probed from both sides;
  *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
  *   - a pad along the plate's bottom and top edges, `padHeight` off its face and
  *     `padSpan` deep, the edge chamfer filled under it, probed from both sides;
@@ -131,6 +132,32 @@ describe('the end plate', () => {
     assert.ok(shared(boxBetween(0, top - 1, t + 1e-3, d.epWidth, top, t + g.epRibHeight), plate) > EMPTY, 'the ribs stop short of the band');
   });
 
+  test('chamfers each corner of its slab epCornerChamfer along both edges, probed from both sides', () => {
+    const c = g.epCornerChamfer;
+    // Through the slab's thickness, clear of the edge chamfers and the steps.
+    const [z0, z1] = [Math.max(g.epEdgeChamfer, d.takeUp) + 0.1, t - g.epEdgeChamfer - 0.1];
+    for (const [x, sx] of [
+      [0, 1],
+      [d.epWidth, -1],
+    ] as const) {
+      for (const [y, sy] of [
+        [0, 1],
+        [d.epHeight, -1],
+      ] as const) {
+        // The corner's square holds half of it, plate: the chamfer's straight line, not a round.
+        const square = boxBetween(Math.min(x, x + sx * c), Math.min(y, y + sy * c), z0, Math.max(x, x + sx * c), Math.max(y, y + sy * c), z1);
+        near(shared(square, plate), vol(square) / 2);
+        // Across the chamfer, midway along it.
+        const probe = (from: number) => {
+          const [px, py] = [x + sx * (c / 2 + from), y + sy * (c / 2 + from)];
+          return shared(boxBetween(px - 0.01, py - 0.01, z0, px + 0.01, py + 0.01, z1), plate);
+        };
+        empty(probe(-0.05), `the plate outside the chamfer at ${x}, ${y}`);
+        assert.ok(probe(0.05) > EMPTY, `the chamfer at ${x}, ${y} cuts past its size`);
+      }
+    }
+  });
+
   test('chamfers each rib along its top edges, probed from both sides', () => {
     // Along a vertical rib's side, clear of its ends and the crossings.
     const x1 = d.epWidth / (g.epRibCountV + 1) + g.epRibThickness / 2;
@@ -174,13 +201,13 @@ describe('the end plate', () => {
 
   test('fills the edge chamfer under each pad, and leaves it past the pad', () => {
     const e = g.epEdgeChamfer;
-    const r = g.epCornerRadius;
+    const c = g.epCornerChamfer;
     // The chamfer's whole wedge along the bottom and top edges is plate.
     for (const [y0, y1] of [
       [1e-3, e - 1e-3],
       [d.epHeight - e + 1e-3, d.epHeight - 1e-3],
     ] as const) {
-      const wedge = boxBetween(r, y0, t - e + 1e-3, d.epWidth - r, y1, t - 1e-3);
+      const wedge = boxBetween(c, y0, t - e + 1e-3, d.epWidth - c, y1, t - 1e-3);
       near(shared(wedge, plate), vol(wedge), 1e-9);
     }
     // Up each side, filled to the pad's span and cut past it.
@@ -210,16 +237,17 @@ describe('the end plate', () => {
     near(vol(plate), volumes(batteryBox).endPlate, 1e-9);
   });
 
-  test('is its closed form whatever its ribs, its pads and its edge: square or on a landing at the ends, crossed or not', () => {
+  test('is its closed form whatever its ribs, its pads, its corners and its edge: square or on a landing at the ends, crossed or not', () => {
     for (const ribs of [
       { epRibChamfer: 0 },
       { epRibCountV: 0, epRibCountH: 1 },
       { epRibCountV: 1, epRibCountH: 2 },
       { epRibEndRadius: 1.9, epRibChamfer: 0.4 },
-      // The edge chamfer filled under the pads: shallower, deeper, and none.
+      // The edge chamfer filled under the pads: shallower, deeper, and none; and a wider corner chamfer.
       { epEdgeChamfer: 0.5 },
-      { epEdgeChamfer: 3 },
+      { epEdgeChamfer: 3, epCornerChamfer: 3 },
       { epEdgeChamfer: 0 },
+      { epCornerChamfer: 6 },
       // Pads raised and steps cut past the inner chamfer for the thinnest cells, neither for the
       // longest stack; deeper for a deeper pocket; and on a plate with no ribs.
       { cellThickness: 71 },
@@ -315,9 +343,9 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['an end plate cut into the cell', { epTerminalClearance: -1 }, /epTerminalClearance must be non-negative/],
   ['a nut landing off the plate', { rodNutWall: 50 }, /the bottom rod's nut landing runs off/],
   ['an end plate with no slab', { epThickness: 0 }, /epThickness must be positive/],
-  ['a square end plate', { epCornerRadius: 0 }, /epCornerRadius must be positive/],
+  ['a square end plate', { epCornerChamfer: 0 }, /epCornerChamfer must be positive/],
   ['a chamfer through the end plate', { epEdgeChamfer: 5 }, /epEdgeChamfer must be between 0 and half epThickness/],
-  ['a chamfer round a tighter corner', { epEdgeChamfer: 3, epCornerRadius: 2 }, /epEdgeChamfer must not exceed epCornerRadius/],
+  ['an edge chamfer round a smaller corner chamfer', { epEdgeChamfer: 3, epCornerChamfer: 2 }, /epEdgeChamfer must not exceed epCornerChamfer/],
   ['half a rib', { epRibCountV: 1.5 }, /must be non-negative whole numbers/],
   ['a rib of no thickness', { epRibThickness: 0 }, /epRibThickness must be positive/],
   ['vertical ribs run together', { epRibCountV: 60 }, /the vertical ribs would run into each other/],
@@ -327,9 +355,9 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a negative rib chamfer', { epRibChamfer: -1 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
   ['a rib chamfer past its rounded end', { epRibChamfer: 1.5 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
   ['a rib chamfer down to the plate', { epRibHeight: 1 }, /epRibChamfer must be non-negative and less than epRibEndRadius and epRibHeight/],
-  ['corners rounded in past the cells', { epCornerRadius: 13 }, /the end plate's rounded corners run in past the cells' edge/],
+  ['corner chamfers, and the edge chamfer round them, in past the cells', { epCornerChamfer: 12 }, /the end plate's corner chamfers run in past the cells' edge/],
   ['a stack too short to step back to', { cellThickness: 67 }, /the stack is too far short of stackLenMax/],
-  ['pads stopping inside the rounded corners', { packPocketDepth: 4 }, /the end plate's pads stop inside its rounded corners/],
+  ['pads stopping inside the corner chamfers', { epCornerChamfer: 7 }, /the end plate's pads stop inside its corner chamfers/],
   ['a bottom pad into the nut landings', { rodNutWall: 40 }, /the bottom pad runs into the bottom nut landings/],
   ['a bottom pad into the lowest horizontal rib', { epRibCountH: 20 }, /the bottom pad runs into the bottom nut landings or the lowest horizontal rib/],
   ['a top pad into the rib grid', { epTerminalClearance: 7 }, /the top pad runs into the rib grid/],

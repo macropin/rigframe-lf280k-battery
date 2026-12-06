@@ -10,7 +10,7 @@
  * rib either clears a landing or ends wholly on it. The pads, as the pack's checks
  * hold, clear every landing and rib but the vertical ribs' lower ends, which the
  * bottom pad buries; the steps beside the cells clear the pads and every hole, and
- * take in the plate's whole rounded corner.
+ * take in the plate's whole corner chamfer.
  */
 import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
@@ -72,31 +72,51 @@ export function landingCorner(R: number, r: number, a: number) {
 }
 
 /**
+ * What an edge chamfer of size e takes at each of the end plate's corners in plan, beyond
+ * e²/2 per unit length of its outline: each corner chamfer turns the outline through two
+ * 135° corners, where the chamfers either side mitre, and each gives back e³/3 · tan(π/8).
+ */
+const mitre = (e: number) => (e ** 3 / 3) * (Math.SQRT2 - 1);
+
+/**
+ * The end plate's slab less its rod holes: its outline in plan, `epCornerChamfer` off each
+ * corner, run its thickness; less the edge chamfer round both faces.
+ */
+export function epSlab(g: PackParams, d: PackDims): number {
+  const [w, h, c, e] = [d.epWidth, d.epHeight, g.epCornerChamfer, g.epEdgeChamfer];
+  const plan = w * h - 2 * c * c;
+  const perimeter = 2 * (w + h) - 8 * c + 4 * Math.SQRT2 * c;
+  const face = ((e * e) / 2) * perimeter - 8 * mitre(e);
+  return plan * g.epThickness - 2 * face - d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
+}
+
+/**
  * The end plate's two pads: each the plate's outline across `padSpan`, run `padHeight`
- * off the outer face, and the edge chamfer it fills — c²/2 per unit length along the
- * edge and up each side to `padSpan`, and round each corner (Pappus) at radius r − c/3.
+ * off the outer face, and the edge chamfer it fills — e²/2 per unit length along the
+ * edge, across both corner chamfers and up each side to `padSpan`, less four mitres.
  */
 export function padPair(g: PackParams, d: PackDims): number {
   if (!(d.padHeight > 0)) return 0;
-  const [w, r, e, s] = [d.epWidth, g.epCornerRadius, g.epEdgeChamfer, d.padSpan];
-  const plan = w * s - (2 - Math.PI / 2) * r * r;
-  const fill = ((e * e) / 2) * (w - 2 * r + 2 * (s - r) + Math.PI * (r - e / 3));
+  const [w, c, e, s] = [d.epWidth, g.epCornerChamfer, g.epEdgeChamfer, d.padSpan];
+  const plan = w * s - c * c;
+  const fill = ((e * e) / 2) * (w - 2 * c + 2 * Math.SQRT2 * c + 2 * (s - c)) - 4 * mitre(e);
   return 2 * (plan * d.padHeight + fill);
 }
 
 /**
  * What stepping the end plate's inner face back by `takeUp` takes, at each corner: the
  * slab `epMargin` wide and `padSpan` deep, `takeUp` into it. Under the inner face's
- * chamfer the slab at depth z is its outline inset by e − z, its corner radius with it.
+ * chamfer the slab at depth z is its outline inset by i = e − z: the corner chamfer moves
+ * in by i√2, and the triangle it cuts off has legs c − (2 − √2)i.
  */
 export function steps(g: PackParams, d: PackDims): number {
-  const [m, s, r, e, u] = [d.epMargin, d.padSpan, g.epCornerRadius, g.epEdgeChamfer, d.takeUp];
+  const [m, s, c, e, u] = [d.epMargin, d.padSpan, g.epCornerChamfer, g.epEdgeChamfer, d.takeUp];
   if (!(u > 0)) return 0;
-  const k = 1 - Math.PI / 4;
-  // ∫ (m − i)(s − i) − k(r − i)² di, the inset i running from e back to e − u, or 0.
-  const F = (i: number) => m * s * i - ((m + s) * i * i) / 2 + i ** 3 / 3 - k * (r * r * i - r * i * i + i ** 3 / 3);
+  const q = 2 - Math.SQRT2;
+  // ∫ (m − i)(s − i) − (c − qi)²/2 di, the inset i running from e back to e − u, or 0.
+  const F = (i: number) => m * s * i - ((m + s) * i * i) / 2 + i ** 3 / 3 + (c - q * i) ** 3 / (6 * q);
   const under = F(e) - F(e - Math.min(u, e));
-  const past = Math.max(0, u - e) * (m * s - k * r * r);
+  const past = Math.max(0, u - e) * (m * s - (c * c) / 2);
   return 4 * (under + past);
 }
 
@@ -169,17 +189,8 @@ export function volumes(b: BatteryBox) {
   const s = p.postSize;
 
   // --- the end plate: the slab less its rod holes, and the rib grid's plan run its height ---
-  const epSlab =
-    chamferedSlabVolume({
-      width: d.epWidth,
-      depth: d.epHeight,
-      thickness: g.epThickness,
-      cornerRadius: g.epCornerRadius,
-      edgeChamfer: g.epEdgeChamfer,
-    }) -
-    d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
   const ribs = ribGrid(g, d);
-  const endPlate = epSlab - steps(g, d) + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
+  const endPlate = epSlab(g, d) - steps(g, d) + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,
