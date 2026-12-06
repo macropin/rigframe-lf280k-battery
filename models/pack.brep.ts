@@ -1,7 +1,7 @@
 /**
  * The pack, assembled: four cells and five separators clamped between the two end plates
- * by six M6 rods, each rod a nut's thickness proud of its plate. Not a printed part. See
- * ../src/pack.ts.
+ * by six M6 rods, a washer and a nut on each rod at each plate, the rod flush with the
+ * nut. Not a printed part. See ../src/pack.ts.
  */
 import { asCompound, batteryBox } from '../src/battery-box.js';
 

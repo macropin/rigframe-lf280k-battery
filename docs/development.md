@@ -101,8 +101,8 @@ model that exports `parts` is drawn by kind, and shows a bolt-on part where it g
 
 `make render` draws each model with [`scripts/render.mjs`](../scripts/render.mjs): brepjs
 tessellates each part and three.js renders it in headless Chrome — plates grey, posts steel blue,
-panels tan, the cells yellow-green, the separators gold, the rods dim grey and the BMS and SB175
-dark red — through one camera fitted to the model. A new model
+panels tan, the cells yellow-green, the separators gold, the rods dim grey, their washers and nuts
+steel grey, and the BMS and SB175 dark red — through one camera fitted to the model. A new model
 ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
 it is a view: `tests/parts.test.ts` fails until it is.
 

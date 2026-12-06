@@ -185,7 +185,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a BMS bay of no height', { bmsBayHeight: 0 }, /bmsBayHeight must be positive/],
   ['pockets deeper than the pack', { packPocketDepth: 200 }, /the pack pockets are deeper than the pack is tall/, { plateThickness: 300 }],
   ['a pocket into the corner posts', { postPackGap: 0 }, /the pack pocket reaches a post or the plate edge/],
-  ['a pocket out through the plate end', { packMarginLow: 0 }, /the pack pocket reaches a post or the plate edge/],
+  ['a pocket out through the plate end', { packMarginLow: 0, packPocketClearance: 1 }, /the pack pocket reaches a post or the plate edge/],
   ['a pocket into the end grooves', { packMarginLow: 3 }, /the pack pocket reaches a panel groove/],
   ['grooves meeting through the middle plate', {}, /panel grooves on both faces of the middle plate/, { panelGrooveDepth: 8 }],
   ['a BMS taller than its bay', { bmsThickness: 41 }, /the BMS is thicker than its bay is tall/],

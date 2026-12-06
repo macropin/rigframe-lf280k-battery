@@ -2,7 +2,8 @@
  * The pack's own cases:
  *
  *   - every rod runs exactly `rodBatteryClearance` off the cells, probed from both sides,
- *     and clean through both end plates;
+ *     and clean through both end plates, a washer and a nut on each end, the rod reaching
+ *     through the nut;
  *   - the ribs stop short of every nut landing, and every landing is on the plate;
  *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
  *   - the plate's edge is left square under each rib that runs out to it, to the rib's
@@ -54,6 +55,37 @@ describe('the rods', () => {
       const bite = shared(rods(over), plate);
       assert.ok(bite > EMPTY, `end plate ${i}: a rod past its hole misses the plate`);
     }
+  });
+
+  test('carry a washer and a nut at each end plate, on its landing, the rod flush with the nut', () => {
+    const qty = batteryBox.bom().find((row) => row.part === 'rod-nut')!.qty;
+    assert.equal(named('washer-').length, qty);
+    assert.equal(named('nut-').length, qty);
+    const [tw, tn] = [g.rodWasherT, g.rodNutT];
+    d.rodCentres.forEach(([x, z], i) => {
+      for (const end of [0, 1]) {
+        const washer = getBounds(pack.find((p) => p.name === `washer-${end}-${i}`)!.shape);
+        const nut = getBounds(pack.find((p) => p.name === `nut-${end}-${i}`)!.shape);
+        // Out from the plate's outer face: the washer on it, the nut on the washer.
+        const [face, out] = end === 0 ? [0, -1] : [d.assemblyLen, 1];
+        const span = (b: typeof washer) => (out < 0 ? [-b.yMax, -b.yMin] : [b.yMin, b.yMax]).map((y) => y - out * face);
+        const [w0, w1] = span(washer);
+        const [n0, n1] = span(nut);
+        near(w0!, 0);
+        near(w1!, tw);
+        near(n0!, tw);
+        near(n1!, tw + tn);
+        // Centred on its rod, and as wide as its landing allows.
+        for (const b of [washer, nut]) {
+          near((b.xMin + b.xMax) / 2, x);
+          near((b.zMin + b.zMax) / 2, z);
+        }
+        near(washer.xMax - washer.xMin, g.rodWasherD);
+        assert.ok(g.rodWasherD / 2 <= d.keepoutR && (nut.xMax - nut.xMin) / 2 <= d.keepoutR, `${end}-${i} runs off its landing`);
+        // The rod's end flush with the nut's outer face, as built.
+        near(tw + tn, g.rodProtrusion);
+      }
+    });
   });
 
   test('stand rodProtrusion proud of each end plate', () => {
@@ -212,7 +244,10 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a rod touching the cells', { rodBatteryClearance: 0 }, /rodBatteryClearance must be positive/],
   ['a nut smaller than its rod hole', { rodNutAf: 6 }, /the rod hole must be smaller than the nut/],
   ['a negative nut wall', { rodNutWall: -1 }, /rodNutWall must be non-negative/],
-  ['a rod short of its plates', { rodProtrusion: -1 }, /rodProtrusion must be non-negative/],
+  ['a nut of no thickness', { rodNutT: 0 }, /the nut and washer must have a thickness/],
+  ['a washer through its own hole', { rodWasherD: 6 }, /the washer must be wider than the rod hole/],
+  ['a washer off its landing', { rodWasherD: 18 }, /the washer runs off its nut landing/],
+  ['a rod short of its nut', { rodProtrusion: 6 }, /the rods stop short of their nuts/],
   ['an end plate cut into the cell', { epTerminalClearance: -1 }, /epTerminalClearance must be non-negative/],
   ['a nut landing off the plate', { rodNutWall: 50 }, /the bottom rod's nut landing runs off/],
   ['an end plate with no slab', { epThickness: 0 }, /epThickness must be positive/],

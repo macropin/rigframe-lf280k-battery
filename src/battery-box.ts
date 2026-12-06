@@ -142,8 +142,8 @@ export interface BatteryBoxParams extends PackParams {
 export const defaults: BatteryBoxParams = {
   ...packDefaults,
   postPackGap: 2,
-  packMarginLow: 9.5,
-  packMarginHigh: 9.5,
+  packMarginLow: 7.9,
+  packMarginHigh: 7.9,
   packPocketDepth: 8,
   packPocketClearance: 0.5,
   bmsWidth: 150,
@@ -179,7 +179,7 @@ export const defaults: BatteryBoxParams = {
  */
 export interface BatteryBoxPart {
   readonly name: string;
-  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'device';
+  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'fastener' | 'device';
   readonly shape: Shape3D;
 }
 
@@ -561,7 +561,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         qty: g.stackCellCount + 1,
         note: `${mm(g.stackSeparatorT)} yellow fibreglass sheet, ${mm(g.cellWidth)} × ${mm(g.cellHeightBody)}, between each pair of cells and on both outer faces`,
       },
-      { part: 'rod', qty: nRod, note: `${M6} threaded rod, ${mm(pd.totalLen)}: end plate to end plate and a nut beyond each`, length: pd.totalLen },
+      { part: 'rod', qty: nRod, note: `${M6} threaded rod, ${mm(pd.totalLen)}: end plate to end plate and a washer and nut beyond each`, length: pd.totalLen },
       { part: 'rod-nut', qty: 2 * nRod, note: `${M6} hex nut and washer, 2 per rod, on the end plates' outer faces` },
       {
         part: 'column-bolt',

@@ -37,7 +37,7 @@ import {
   type Shape3D,
   type ValidSolid,
 } from 'brepjs';
-import { boxBetween, check, fuseSolids, plate, type Vec2 } from 'rigframe';
+import { boxBetween, check, cutTools, fuseSolids, hexagonOutline, plate, prism, type Vec2 } from 'rigframe';
 
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
 export const EPS = 0.01;
@@ -84,11 +84,16 @@ export interface PackParams {
   readonly rodBatteryClearance: number;
   /** Added to the rod for its hole through the end plates, across the diameter. */
   readonly rodHoleClearance: number;
-  /** The rod's hex nut across the flats, with its fit: the flat, unribbed landing it seats on. */
+  /** The rod's hex nut across the flats, with its fit: the flat, unribbed landing it seats on, and the nut as drawn. */
   readonly rodNutAf: number;
   /** Plate left round the nut landing, out to the end plate's side edge and clear of the ribs. */
   readonly rodNutWall: number;
-  /** Rod proud of each end plate's outer face: an M6 nut's thickness, so it ends flush with the nut. */
+  /** The nut's thickness. */
+  readonly rodNutT: number;
+  /** The washer under each nut: its outside diameter and its thickness. */
+  readonly rodWasherD: number;
+  readonly rodWasherT: number;
+  /** Rod proud of each end plate's outer face: at least its washer and nut, so it reaches through the nut. */
   readonly rodProtrusion: number;
 }
 
@@ -117,7 +122,10 @@ export const packDefaults: PackParams = {
   rodHoleClearance: 0.6,
   rodNutAf: 11,
   rodNutWall: 2,
-  rodProtrusion: 5,
+  rodNutT: 5,
+  rodWasherD: 12,
+  rodWasherT: 1.6,
+  rodProtrusion: 6.6,
 };
 
 const cos30 = Math.cos(Math.PI / 6);
@@ -191,7 +199,15 @@ export function packChecks(g: PackParams, d: PackDims): void {
   check(g.rodDiameter > 0 && g.rodHoleClearance >= 0, 'rodDiameter must be positive and rodHoleClearance non-negative');
   check(d.rodHoleD < g.rodNutAf, 'the rod hole must be smaller than the nut across its flats (rodNutAf)');
   check(g.rodNutWall >= 0, 'rodNutWall must be non-negative');
-  check(g.rodProtrusion >= 0, 'rodProtrusion must be non-negative');
+  check(
+    g.rodNutT > 0 && g.rodWasherT > 0 && g.rodWasherD > d.rodHoleD,
+    'the nut and washer must have a thickness, and the washer must be wider than the rod hole (rodNutT, rodWasherT, rodWasherD)',
+  );
+  check(g.rodWasherD / 2 <= d.keepoutR, 'the washer runs off its nut landing (reduce rodWasherD or raise rodNutWall)');
+  check(
+    g.rodProtrusion >= g.rodWasherT + g.rodNutT,
+    'the rods stop short of their nuts (rodProtrusion must be at least rodWasherT + rodNutT)',
+  );
   check(g.epTerminalClearance >= 0, 'epTerminalClearance must be non-negative');
   // The rods are centred on the cell, which the plate only extends above: the top rod's landing
   // has at least as much plate round it as the bottom one's.
@@ -361,17 +377,33 @@ export function rod(g: PackParams, x: number, z: number, len: number): ValidSoli
 }
 
 /** A pack part placed in the pack's frame. */
+/**
+ * A washer and a hex nut, drawn round the rod's hole rather than threaded onto it, on
+ * the axis z: the washer z = 0..`rodWasherT`, the nut on it. The nut is `rodNutAf`
+ * across the flats, as its landing is sized.
+ */
+export function washer(g: PackParams, d: PackDims): ValidSolid {
+  return cutTools(cylinder(g.rodWasherD / 2, g.rodWasherT), [cylinder(d.rodHoleD / 2, g.rodWasherT + 2 * EPS, { at: [0, 0, -EPS] })]);
+}
+
+export function nut(g: PackParams, d: PackDims): ValidSolid {
+  return cutTools(prism(hexagonOutline(g.rodNutAf).drawing(), g.rodWasherT, g.rodNutT), [
+    cylinder(d.rodHoleD / 2, g.rodNutT + 2 * EPS, { at: [0, 0, g.rodWasherT - EPS] }),
+  ]);
+}
+
 export interface PackPart {
   readonly name: string;
-  readonly kind: 'plate' | 'cell' | 'separator' | 'rod';
+  readonly kind: 'plate' | 'cell' | 'separator' | 'rod' | 'fastener';
   readonly shape: Shape3D;
 }
 
 /**
  * The pack in its own frame: both end plates, the cells and separators between
- * them, and the six rods. `gap` spreads it along the stack for an exploded view: the
- * first end plate stays put, the stack moves one gap, the second plate two, and the
- * rods grow to reach.
+ * them, the six rods, and a washer and a nut on each rod's end at each plate. `gap`
+ * spreads it along the stack for an exploded view: the first end plate stays put,
+ * the stack moves one gap, the second plate two, and the rods grow to reach; each
+ * washer comes a gap off its plate, and each nut two.
  */
 export function packParts(plateShape: ValidSolid, g: PackParams, d: PackDims, gap = 0): PackPart[] {
   const at = (shape: ValidSolid, y: number) => translate(shape, [d.epMargin, y, 0]);
@@ -393,5 +425,30 @@ export function packParts(plateShape: ValidSolid, g: PackParams, d: PackDims, ga
       kind: 'rod',
       shape: translate(rod(g, x, y, len), [0, -g.rodProtrusion, 0]),
     })),
+    ...fasteners(g, d, gap),
   ];
+}
+
+/**
+ * Each rod's washer and nut at each end plate, on its outer face: built on the axis z,
+ * turned to the rod's axis y, out from the first plate towards -y and from the
+ * second towards +y.
+ */
+function fasteners(g: PackParams, d: PackDims, gap: number): PackPart[] {
+  const parts = [
+    { kind: 'washer', shape: washer(g, d), out: gap },
+    { kind: 'nut', shape: nut(g, d), out: 2 * gap },
+  ];
+  return [0, 1].flatMap((end) =>
+    parts.flatMap(({ kind, shape, out }) =>
+      d.rodCentres.map(([x, z], i): PackPart => ({
+        name: `${kind}-${end}-${i}`,
+        kind: 'fastener',
+        shape:
+          end === 0
+            ? translate(rotate(shape, 90, { axis: [1, 0, 0] }), [x, -out, z])
+            : translate(rotate(shape, -90, { axis: [1, 0, 0] }), [x, d.assemblyLen + 2 * gap + out, z]),
+      })),
+    ),
+  );
 }

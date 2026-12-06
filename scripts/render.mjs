@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Renders each model's preview into media/<name>.png, its parts coloured by kind:
 // plates grey, posts steel blue, panels burlywood, the cells yellow-green between gold
-// separators, the rods dim grey, and the BMS and the SB175 firebrick.
+// separators, the rods dim grey, their washers and nuts steel grey, and the BMS and
+// the SB175 firebrick.
 //
 //   node --import ./scripts/ts-hooks.mjs scripts/render.mjs [model | path/to/x.brep.ts ...]
 //
@@ -43,6 +44,7 @@ const COLOURS = {
   cell: '#9acd32',
   separator: '#ffd700',
   rod: '#696969',
+  fastener: '#a0a5ad',
   device: '#b22222',
   part: '#b8b8b8',
 };

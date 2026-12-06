@@ -102,6 +102,11 @@ describe('the views', () => {
     assert.deepEqual(pack.get('end-plate-0'), [0, 0, 0]);
     assert.deepEqual(pack.get('cell-0'), [0, 1, 0]);
     assert.deepEqual(pack.get('end-plate-1'), [0, 2, 0]);
+    // Each washer a gap off its plate, each nut two.
+    assert.deepEqual(pack.get('washer-0-0'), [0, -1, 0]);
+    assert.deepEqual(pack.get('nut-0-0'), [0, -2, 0]);
+    assert.deepEqual(pack.get('washer-1-0'), [0, 3, 0]);
+    assert.deepEqual(pack.get('nut-1-0'), [0, 4, 0]);
     const box = spread('box');
     assert.deepEqual(box.get('bottom-plate'), [0, 0, 0]);
     assert.deepEqual(box.get('middle-plate'), [0, 0, 2]);

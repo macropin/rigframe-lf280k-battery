@@ -41,6 +41,7 @@ const COLOURS: Readonly<Record<PartKind, string>> = {
   cell: '#9acd32',
   separator: '#ffd700',
   rod: '#696969',
+  fastener: '#a0a5ad',
   device: '#b22222',
 };
 
