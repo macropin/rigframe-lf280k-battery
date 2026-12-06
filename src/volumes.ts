@@ -234,22 +234,23 @@ export function volumes(b: BatteryBox) {
   const topPlate =
     slab + onBottom - nCol * (hole + cbore) - grooves - [...b.sb175Holes, ...b.sb175CableHoles].reduce((sum, h) => sum + circle(h.d) * t, 0);
 
-  // --- the posts: a section run the part's height, less the joiner's hex cut and the grooves ---
+  // --- the posts: a section run the part's height, less the joiner's hex cut, the grooves and the lip recesses ---
   const bore = hex(frame.dims.joinerHexAf);
   const grooveIn = (kind: 'corner' | 'edge') => {
     const pl = frame.placements.find((q) => q.kind === kind)!;
     const square: Rect = [pl.x - s / 2, pl.y - s / 2, pl.x + s / 2, pl.y + s / 2];
-    return frame.wallRects.reduce((sum, r) => sum + overlap(r, square), 0);
+    return [...frame.wallRects, ...frame.wallLipRects].reduce((sum, r) => sum + overlap(r, square), 0);
   };
   const cornerArea = s * s - p.cornerInnerChamfer ** 2 / 2 - (1 - Math.PI / 4) * frame.dims.cornerRound ** 2 - bore - grooveIn('corner');
   const edgeArea = s * s - bore - grooveIn('edge');
   const post = (h: number) => cornerArea * frame.postPartHeight(true, h);
   const midPost = (h: number) => edgeArea * frame.postPartHeight(false, h);
 
-  // --- the panels: a sheet each ---
+  // --- the panels: a sheet each, and its two lips ---
+  const box = ([x, y, z]: readonly [number, number, number]) => x * y * z;
   const panel = (bay: 0 | 1, end: boolean) => {
-    const [x, y, z] = b.bayPanels(bay).find((q) => q.alongX === end)!.size;
-    return x * y * z;
+    const { tongue, lips = [] } = b.bayPanels(bay).find((q) => q.tongue.alongX === end)!;
+    return box(tongue.size) + lips.reduce((sum, lip) => sum + box(lip.size), 0);
   };
 
   return {

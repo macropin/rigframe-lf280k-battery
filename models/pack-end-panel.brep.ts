@@ -1,15 +1,14 @@
 /**
- * A wall panel across an end of the pack bay (the box takes two), as it prints: laid flat, sized from its groove with the fit clearance all round.
+ * A wall panel across an end of the pack bay (the box takes two), as it prints: laid on its outer face, its lips up, sized from its groove with the fit clearance all round.
  * See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';
 
-const [x, y, z] = batteryBox.bayPanels(0).find((b) => b.alongX === true)!.size;
-const [run, thick] = true ? [x, y] : [y, x];
+const [run, height, thick] = batteryBox.printedPanelSize(0, true);
 
 export const expected = {
-  bounds: { xMin: 0, xMax: run, yMin: 0, yMax: z, zMin: 0, zMax: thick },
+  bounds: { xMin: 0, xMax: run, yMin: 0, yMax: height, zMin: 0, zMax: thick },
   volume: volumes(batteryBox).packEndPanel,
   tolerancePct: 0.01,
 };

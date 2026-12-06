@@ -39,12 +39,14 @@ import {
   defaults as rigframeDefaults,
   isoNut,
   isoScrew,
+  lipBoxes,
   Outline,
-  panel,
   panelBoxes,
   prism,
   rigframe,
+  type BayPanel,
   type BomRow,
+  type PanelBox,
   type Placement,
   type Rect,
   type RigframeParams,
@@ -84,6 +86,9 @@ export const frameParams: FrameParams = {
   postFastening: 'joiner',
   // A panel in every wall, seated in grooves in the posts and plates.
   panelSeatsInPosts: true,
+  // Each panel locked into its posts: a lip down each end drops into a recess at its groove's
+  // floor, so it cannot be pulled out along its length.
+  panelLip: true,
   grooveFront: true,
   grooveBack: true,
   grooveLeft: true,
@@ -534,22 +539,47 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       return angle === 0 ? local : rotate(local, -angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] });
     });
 
-  /** A bay's panels, in the box: their size from the groove and the bay's height, as Rigframe sizes its own. */
-  const bayPanels = (bay: 0 | 1) =>
-    panelBoxes(frame.wallRects, {
-      grooveWidth: p.panelGrooveWidth,
-      grooveDepth: p.panelGrooveDepth,
-      clearance: p.panelGrooveClearance,
-      plateThickness: t,
-      bayHeight: bayHeights[bay] + 2 * t,
-    }).map((tongue) => ({ ...tongue, centre: [tongue.centre[0], tongue.centre[1], tongue.centre[2] + bayZ[bay]] as const }));
-  /** A panel as it prints: laid flat on its broad face. `end`: across the box's width, else along its side. */
+  /**
+   * A bay's panels, in the box: each tongue sized from its groove and the bay's height, and its
+   * lips from their recesses, as Rigframe sizes its own.
+   */
+  const bayPanels = (bay: 0 | 1): BayPanel[] => {
+    const spec = { clearance: p.panelGrooveClearance, plateThickness: t, bayHeight: bayHeights[bay] + 2 * t };
+    const lift = (b: PanelBox): PanelBox => ({ ...b, centre: [b.centre[0], b.centre[1], b.centre[2] + bayZ[bay]] });
+    const tongues = panelBoxes(frame.wallRects, { ...spec, grooveWidth: p.panelGrooveWidth, grooveDepth: p.panelGrooveDepth }).map(lift);
+    const lips = lipBoxes(frame.wallLipRects, frame.wallRects, spec).map(lift);
+    // wallRects and wallLipRects run in step, two lips to a panel.
+    return tongues.map((tongue, i) => ({ tongue, lips: lips.length > 0 ? lips.slice(2 * i, 2 * i + 2) : undefined }));
+  };
+  /** A bay's panel, its lips on: `end` across the box's width, else along its side. */
+  const panelOf = (bay: 0 | 1, end: boolean): BayPanel => {
+    const bp = bayPanels(bay).find((q) => q.tongue.alongX === end);
+    if (!bp) throw new Error('the frame has no panel there');
+    return bp;
+  };
+  /** A panel as it prints, [run, height, thickness]: the thickness over its lips. */
+  const printedPanelSize = (bay: 0 | 1, end: boolean): [number, number, number] => {
+    const { tongue, lips } = panelOf(bay, end);
+    const [x, y, z] = tongue.size;
+    const lip = lips?.[0]?.size ?? [0, 0, 0];
+    return end ? [x, z, y + lip[1]] : [y, z, x + lip[0]];
+  };
+  /**
+   * A panel as it prints: laid on its outer face, its run along x and its height along y, so its
+   * lips stand up off the bed.
+   */
   const printedPanel = (bay: 0 | 1, end: boolean): ValidSolid =>
     cached(`panel:${bay}:${end}`, () => {
-      const tongue = bayPanels(bay).find((b) => b.alongX === end);
-      if (!tongue) throw new Error('the frame has no panel there');
-      const [x, y, z] = tongue.size;
-      return boxBetween(0, 0, 0, end ? x : y, z, end ? y : x);
+      const bp = panelOf(bay, end);
+      const { centre } = bp.tongue;
+      // +1 where the inner face, the lips' side, faces +x or +y.
+      const lip = bp.lips?.[0];
+      const inward = lip === undefined ? 1 : Math.sign(end ? lip.centre[1] - centre[1] : lip.centre[0] - centre[0]);
+      // A side turned to run along x, its inner face then toward y as an end's.
+      const run = end ? frame.panelPart(bp) : rotate(frame.panelPart(bp), 90, { at: [0, 0, 0], axis: [0, 0, 1] });
+      const flat = rotate(run, 90 * inward, { at: [0, 0, 0], axis: [1, 0, 0] });
+      const b = getBounds(flat);
+      return translate(flat, [-b.xMin, -b.yMin, -b.zMin]);
     });
 
   /** The pack, in its own frame. */
@@ -570,11 +600,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     frame.placePosts(z, bayHeights[bay], bay).map((pl) => ({ name: pl.name, kind: 'post', shape: pl.shape }));
   /** A bay's panels in their grooves, each slid `out` along its wall's normal for an exploded view. */
   const panels = (bay: 0 | 1, lift = 0, out = 0): BatteryBoxPart[] =>
-    bayPanels(bay).map((b, i) => {
-      const [x, y, z] = b.centre;
-      const dx = b.alongX ? 0 : x < W / 2 ? -out : out;
-      const dy = b.alongX ? (y < D / 2 ? -out : out) : 0;
-      return { name: `panel-${bay}-${i}`, kind: 'panel', shape: at(panel(b.size), [x + dx, y + dy, z + lift]) };
+    bayPanels(bay).map((bp, i) => {
+      const [x, y, z] = bp.tongue.centre;
+      const dx = bp.tongue.alongX ? 0 : x < W / 2 ? -out : out;
+      const dy = bp.tongue.alongX ? (y < D / 2 ? -out : out) : 0;
+      const shape = cached(`panel-part:${bay}:${i}`, () => frame.panelPart(bp));
+      return { name: `panel-${bay}-${i}`, kind: 'panel', shape: at(shape, [x + dx, y + dy, z + lift]) };
     });
 
   /** The frame alone: the three plates and both bays' posts. `gap` spreads the stack apart. */
@@ -618,11 +649,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const plateLeft = t - (p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight);
     const bolt = (bay: number) => plateLeft + bayHeights[bay]! - g.joinerLength / 2;
     const stud = t + g.joinerLength;
-    const panelSize = (bay: 0 | 1, end: boolean) => {
-      const b = bayPanels(bay).find((q) => q.alongX === end)!;
-      const [x, y, z] = b.size;
-      return `${mm(end ? x : y)} × ${mm(z)} × ${mm(end ? y : x)}`;
-    };
+    const panelSize = (bay: 0 | 1, end: boolean) => printedPanelSize(bay, end).map(mm).join(' × ');
     const kg = g.stackCellCount * g.cellWeightKg;
     return [
       {
@@ -718,6 +745,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     theBms,
     theSb175,
     bayPanels,
+    printedPanelSize,
     // views
     frameAssembly,
     assembly,

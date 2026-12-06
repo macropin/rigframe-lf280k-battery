@@ -11,6 +11,9 @@
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
  *   - the BMS and the SB175 bolt down clear of what is round them, and the BMS's cables drop
  *     clear of the pack;
+ *   - the panels lock into their posts: each seats clear of every post and plate, and pulled
+ *     away from either of its posts along its length, a lip meets that post's shoulder, where
+ *     a plain panel slides free;
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
  *     own message;
@@ -263,6 +266,49 @@ describe('what bolts to the plates', () => {
       empty(shared(cable, top), `the SB175 cable at ${h.at} into the top plate`);
       empty(shared(cable, b.theBms()), `the SB175 cable at ${h.at} into the BMS`);
       empty(shared(cable, b.theSb175()), `the SB175 cable at ${h.at} into its housing`);
+    }
+  });
+});
+
+describe('the panels', () => {
+  /** Whether two shapes' bounds overlap: only then can they share any volume. */
+  const meet = (u: Shape3D, w: Shape3D) => {
+    const [a, c] = [getBounds(u), getBounds(w)];
+    return a.xMin < c.xMax && c.xMin < a.xMax && a.yMin < c.yMax && c.yMin < a.yMax && a.zMin < c.zMax && c.zMin < a.zMax;
+  };
+
+  test('each seats in its grooves, a lip down each end, clear of every post and plate', () => {
+    for (const bay of [0, 1] as const) for (const bp of b.bayPanels(bay)) assert.equal(bp.lips?.length, 2);
+    for (const panel of panels) {
+      for (const part of [...posts, ...plates]) {
+        if (meet(panel.shape, part.shape)) empty(shared(panel.shape, part.shape), `${panel.name} into ${part.name}`);
+      }
+    }
+  });
+
+  test('each is held by both its posts: pulled away from either, a lip meets its shoulder; a plain panel slides free', () => {
+    const c = p.panelGrooveClearance;
+    for (const [box, locked] of [
+      [b, true],
+      [design({}, { panelLip: false }), false],
+    ] as const) {
+      const boxPosts = box.frameAssembly().filter((part) => part.kind === 'post');
+      for (const bay of [0, 1] as const) {
+        box.panels(bay).forEach((panel, i) => {
+          const { centre, alongX } = box.bayPanels(bay)[i]!.tongue;
+          const held = boxPosts.filter((post) => meet(post.shape, panel.shape));
+          assert.equal(held.length, 2, `${panel.name} stands between two posts`);
+          for (const post of held) {
+            const pb = getBounds(post.shape);
+            const away = alongX ? Math.sign(centre[0] - (pb.xMin + pb.xMax) / 2) : Math.sign(centre[1] - (pb.yMin + pb.yMax) / 2);
+            const pulled = (d: number) => shared(translate(panel.shape, alongX ? [away * d, 0, 0] : [0, away * d, 0]), post.shape);
+            const what = `${panel.name} pulled away from ${post.name}`;
+            empty(pulled(c / 2), `${what} inside its clearance`);
+            if (locked) assert.ok(pulled(1) > EMPTY, `${what} past its shoulder`);
+            else empty(pulled(1), `${what}, a plain panel`);
+          }
+        });
+      }
     }
   });
 });
