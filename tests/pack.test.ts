@@ -4,6 +4,7 @@
  *   - every rod runs exactly `rodBatteryClearance` off the cells, probed from both sides,
  *     and clean through both end plates;
  *   - the ribs stop short of every nut landing, and every landing is on the plate;
+ *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
  *   - the end plates stand where the pack puts them, the stack between them;
  *   - nothing in the pack runs into anything else;
  *   - the end plate is its closed form;
@@ -89,8 +90,44 @@ describe('the end plate', () => {
     assert.ok(shared(boxBetween(0, top - 1, t + 1e-3, d.epWidth, top, t + g.epRibHeight), plate) > EMPTY, 'the ribs stop short of the band');
   });
 
+  test('chamfers each rib along its top edges, probed from both sides', () => {
+    // Along a vertical rib's side, clear of its ends and the crossings.
+    const x1 = d.epWidth / (g.epRibCountV + 1) + g.epRibThickness / 2;
+    const y = d.ribSpan / (g.epRibCountH + 1) / 2;
+    const top = t + g.epRibHeight;
+    const probe = (inset: number) =>
+      shared(boxBetween(x1 - inset - 0.01, y - 0.5, top - inset - 0.01, x1 - inset + 0.01, y + 0.5, top - inset + 0.01), plate);
+    empty(probe(g.epRibChamfer / 2 - 0.05), 'the plate inside the chamfer');
+    assert.ok(probe(g.epRibChamfer / 2 + 0.05) > EMPTY, 'the chamfer cuts past its size');
+  });
+
+  test('rounds each rib’s end in plan to epRibEndRadius, probed from both sides', () => {
+    // A vertical rib's top end, at half its height: below the chamfer.
+    const r = g.epRibEndRadius;
+    const [cx, cy] = [d.epWidth / (g.epRibCountV + 1) + g.epRibThickness / 2 - r, d.ribSpan - r];
+    const z = t + g.epRibHeight / 2;
+    const probe = (from: number) => {
+      const [x, y] = [cx + from / Math.SQRT2, cy + from / Math.SQRT2];
+      return shared(boxBetween(x - 0.01, y - 0.01, z - 0.5, x + 0.01, y + 0.01, z + 0.5), plate);
+    };
+    assert.ok(probe(r - 0.05) > EMPTY, 'the round cuts past its radius');
+    empty(probe(r + 0.05), 'the plate outside the round');
+  });
+
   test('is its closed form', () => {
     near(vol(plate), volumes(batteryBox).endPlate, 1e-9);
+  });
+
+  test('is its closed form whatever its ribs: square or on a landing at the ends, crossed or not', () => {
+    for (const ribs of [
+      { epRibChamfer: 0 },
+      { epRibCountV: 0, epRibCountH: 1 },
+      { epRibCountV: 1, epRibCountH: 2 },
+      { epRibEndRadius: 1.9, epRibChamfer: 0.4 },
+    ]) {
+      const b = design(ribs);
+      near(vol(b.endPlate()), volumes(b).endPlate, 1e-9);
+    }
   });
 
   test('stands in the pack with its outer face on the stack end, its ribs beyond', () => {
@@ -156,11 +193,20 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a rib of no thickness', { epRibThickness: 0 }, /epRibThickness must be positive/],
   ['vertical ribs run together', { epRibCountV: 60 }, /the vertical ribs would run into each other/],
   ['horizontal ribs run together', { epRibCountH: 60 }, /the horizontal ribs would run into each other/],
+  ['a square rib end', { epRibEndRadius: 0 }, /epRibEndRadius must be positive and less than half epRibThickness/],
+  ['a rib end rounded right across', { epRibEndRadius: 2 }, /epRibEndRadius must be positive and less than half epRibThickness/],
+  ['a negative rib chamfer', { epRibChamfer: -1 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
+  ['a rib chamfer past its rounded end', { epRibChamfer: 1.5 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
+  ['a rib chamfer down to the plate', { epRibHeight: 1 }, /epRibChamfer must be non-negative and less than epRibEndRadius and epRibHeight/],
 ];
 
 describe('the pack checks', () => {
   test('pass as built', () => {
     assert.doesNotThrow(() => design());
+  });
+
+  test('take a plate with no ribs, whatever its rib chamfer', () => {
+    assert.doesNotThrow(() => design({ epRibHeight: 0 }));
   });
 
   for (const [what, overrides, message] of caught) {

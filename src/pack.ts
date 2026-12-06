@@ -22,7 +22,21 @@
  * Every builder here is pure geometry from the parameters; the checks that they fit
  * are in `packChecks`, run by `design()` before anything is built.
  */
-import { cylinder, fuseAll, cutAll, getSolids, rotate, translate, unwrap, type Shape3D, type ValidSolid } from 'brepjs';
+import {
+  chamfer,
+  cutAll,
+  cylinder,
+  fillet,
+  fuseAll,
+  getBounds,
+  getEdges,
+  getSolids,
+  rotate,
+  translate,
+  unwrap,
+  type Shape3D,
+  type ValidSolid,
+} from 'brepjs';
 import { boxBetween, check, fuseSolids, plate, type Vec2 } from 'rigframe';
 
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
@@ -59,6 +73,10 @@ export interface PackParams {
   /** Each rib's thickness, and its height off the outer face. */
   readonly epRibThickness: number;
   readonly epRibHeight: number;
+  /** The chamfer along each rib's top edges, round its ends too. */
+  readonly epRibChamfer: number;
+  /** Each rib's end, rounded in plan: the radius at its two corners. */
+  readonly epRibEndRadius: number;
 
   /** The M6 tie rods: nominal diameter. */
   readonly rodDiameter: number;
@@ -92,6 +110,8 @@ export const packDefaults: PackParams = {
   epRibCountH: 7,
   epRibThickness: 4,
   epRibHeight: 6,
+  epRibChamfer: 1,
+  epRibEndRadius: 1.5,
   rodDiameter: 6,
   rodBatteryClearance: 1.5,
   rodHoleClearance: 0.6,
@@ -195,6 +215,15 @@ export function packChecks(g: PackParams, d: PackDims): void {
   );
   check(g.epRibThickness > 0 && g.epRibHeight >= 0, 'epRibThickness must be positive and epRibHeight non-negative');
   check(
+    g.epRibEndRadius > 0 && g.epRibEndRadius < g.epRibThickness / 2,
+    'epRibEndRadius must be positive and less than half epRibThickness',
+  );
+  // Inside the rounded end, so the chamfer can follow it round; short of the plate.
+  check(
+    g.epRibChamfer >= 0 && (g.epRibHeight === 0 || (g.epRibChamfer < g.epRibEndRadius && g.epRibChamfer < g.epRibHeight)),
+    'epRibChamfer must be non-negative and less than epRibEndRadius and epRibHeight',
+  );
+  check(
     g.epRibCountV === 0 || d.epWidth / (g.epRibCountV + 1) > g.epRibThickness,
     'the vertical ribs would run into each other (reduce epRibCountV or epRibThickness)',
   );
@@ -234,7 +263,8 @@ export function ribRects(g: PackParams, d: PackDims): [number, number, number, n
  * The end plate, as it prints: a rounded, chamfered slab with a plain clearance hole
  * for each rod (no counterbore or nut pocket: the nut seats on a washer on the flat
  * outer face), and the rib grid standing on that face, cut back round every nut
- * landing. Print it as modelled, ribs up: they are plain walls off a flat face.
+ * landing, each rib's end rounded in plan and its top edges chamfered. Print it as
+ * modelled, ribs up: they are plain walls off a flat face.
  */
 export function endPlate(g: PackParams, d: PackDims): ValidSolid {
   const t = g.epThickness;
@@ -249,11 +279,25 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
   });
   const rects = ribRects(g, d);
   if (rects.length === 0 || !(g.epRibHeight > 0)) return slab;
-  const ribs = rects.map((r) => boxBetween(r[0], r[1], t, r[2], r[3], t + g.epRibHeight));
-  const grid = rects.length > 1 ? unwrap(fuseAll(ribs, { unsafe: true })) : ribs[0]!;
+  const top = t + g.epRibHeight;
   const landings = d.rodCentres.map(([x, y]) => cylinder(d.keepoutR, g.epRibHeight + 2, { at: [x, y, t - 1] }));
-  const clipped = getSolids(unwrap(cutAll(grid, landings, { unsafe: true })));
-  return fuseSolids([slab, ...clipped]);
+  // Each rib is finished on its own, then the grid fused: where two cross, their chamfers
+  // meet in the mitre a chamfer of the fused grid would have.
+  const TOL = 1e-4;
+  const edges = (shape: Shape3D, keep: (b: ReturnType<typeof getBounds>) => boolean) =>
+    getEdges(shape).filter((edge) => keep(getBounds(edge)));
+  const finished = rects.flatMap(([x0, y0, x1, y1]) =>
+    getSolids(unwrap(cutAll(boxBetween(x0, y0, t, x1, y1, top), landings, { unsafe: true }))).map((rib) => {
+      // Its ends: every vertical edge of a rib on its own is a corner of one.
+      const corners = edges(rib, (b) => b.xMax - b.xMin < TOL && b.yMax - b.yMin < TOL);
+      const rounded = unwrap(fillet(rib as ValidSolid, corners, g.epRibEndRadius));
+      if (!(g.epRibChamfer > 0)) return rounded;
+      const topEdges = edges(rounded, (b) => Math.abs(b.zMin - top) < TOL && Math.abs(b.zMax - top) < TOL);
+      return unwrap(chamfer(rounded, topEdges, g.epRibChamfer));
+    }),
+  );
+  const grid = finished.length > 1 ? unwrap(fuseAll(finished, { unsafe: true })) : finished[0]!;
+  return fuseSolids([slab, ...getSolids(grid)]);
 }
 
 /**

@@ -5,13 +5,14 @@
  * corner a quarter circle, a nut landing's bite out of a rib a circle's band.
  *
  * Every figure assumes the cuts it subtracts do not meet, which the battery's own
- * placement checks hold; and on the end plate, that no nut landing reaches a rib
- * crossing, which the rod layout holds as built.
+ * placement checks hold; and on the end plate, as the rod layout holds as built, that
+ * no nut landing reaches a vertical rib or a rib crossing, and that each horizontal
+ * rib either clears a landing or ends wholly on it.
  */
-import { chamferedSlabVolume, type Rect } from 'rigframe';
+import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
 import type { BatteryBox } from './battery-box.js';
-import { EPS, ribRects } from './pack.js';
+import { EPS, ribRects, type PackDims, type PackParams } from './pack.js';
 
 const circle = (d: number) => (Math.PI * d * d) / 4;
 const hex = (af: number) => (Math.sqrt(3) / 2) * af * af;
@@ -43,6 +44,86 @@ export function counterboreVolume(cboreD: number, holeD: number, depth: number, 
   return v;
 }
 
+/**
+ * A corner where a rib's side meets the nut landing it ends on, rounded to `r`: the
+ * landing's centre at the origin, its radius `R`, the side the line y = `a` with the
+ * rib at y >= a and x > 0. What the round takes off in plan, where its arc leaves the
+ * side (x), its arc's angle, and the landing's angle where the arc meets it.
+ */
+export function landingCorner(R: number, r: number, a: number) {
+  const px = Math.sqrt(R * R - a * a);
+  const cx = Math.sqrt((R + r) ** 2 - (a + r) ** 2);
+  const [tx, ty] = [(cx * R) / (R + r), ((a + r) * R) / (R + r)];
+  // The round's centre, where it leaves the side, where it meets the landing, and the corner.
+  const quad: Vec2[] = [
+    [px, a],
+    [cx, a],
+    [cx, a + r],
+    [tx, ty],
+  ];
+  const polygon = Math.abs(quad.reduce((sum, [x, y], i) => sum + x * quad[(i + 1) % 4]![1] - quad[(i + 1) % 4]![0] * y, 0)) / 2;
+  const arc = Math.acos((a + r) / (R + r));
+  const sweep = Math.atan2(ty, tx) - Math.atan2(a, px);
+  const segment = ((R * R) / 2) * (sweep - Math.sin(sweep));
+  return { area: polygon - (r * r * arc) / 2 - segment, x: cx, arc, at: Math.atan2(ty, tx) };
+}
+
+/**
+ * The end plate's rib grid, as `endPlate` finishes it: its plan, each rib's ends
+ * rounded to `epRibEndRadius`, run its height; less the chamfer along its top edges.
+ * A chamfer of size c takes c²/2 per unit length of a straight edge, and round an arc
+ * the same triangle swept about the arc's axis (Pappus): its centroid c/3 inside a
+ * rounded end, c/3 outside a landing's arc. Where two ribs cross, each inside corner
+ * takes a further c³/3, the four-sided pyramid the two chamfers' mitre leaves.
+ */
+export function ribGrid(g: PackParams, d: PackDims): number {
+  const rects = ribRects(g, d);
+  const vertical = rects.slice(0, g.epRibCountV);
+  const horizontal = rects.slice(g.epRibCountV);
+  const [w, h, r, c, R] = [g.epRibThickness, g.epRibHeight, g.epRibEndRadius, g.epRibChamfer, d.keepoutR];
+  const round = (1 - Math.PI / 4) * r * r;
+  let plan = 0;
+  /** The top edge: its straight run, the rounded ends' angle, and the landings' angle. */
+  let straight = 0;
+  let rounded = 0;
+  let landing = 0;
+
+  for (const [, y0, , y1] of vertical) {
+    plan += w * (y1 - y0) - 4 * round;
+    straight += 2 * (y1 - y0 - 2 * r) + 2 * (w - 2 * r);
+    rounded += 2 * Math.PI;
+  }
+  for (const [x0, y0, x1, y1] of horizontal) {
+    plan += w * (x1 - x0);
+    let sides = 2 * (x1 - x0);
+    // Each end at a rod column, either square or on the landing there.
+    for (const x of [x0, x1]) {
+      const rod = d.rodCentres.find(([rx, ry]) => Math.abs(rx - x) < 1e-9 && Math.abs(ry - (y0 + y1) / 2) < R + w / 2);
+      if (!rod) {
+        plan -= 2 * round;
+        sides -= 2 * r;
+        straight += w - 2 * r;
+        rounded += Math.PI;
+        continue;
+      }
+      const below = landingCorner(R, r, y0 - rod[1]);
+      const above = landingCorner(R, r, rod[1] - y1);
+      plan -= discBand(R, y0 - rod[1], y1 - rod[1]) / 2 + below.area + above.area;
+      sides -= below.x + above.x;
+      rounded += below.arc + above.arc;
+      landing += -above.at - below.at;
+    }
+    straight += sides;
+  }
+  const crossings = vertical.flatMap((v) => horizontal.map((hz) => overlap(v, hz))).filter((a) => a > 0);
+  plan -= crossings.reduce((sum, a) => sum + a, 0);
+  straight -= crossings.length * 4 * w;
+
+  const chamfer =
+    (c * c) / 2 * (straight + (r - c / 3) * rounded + (R + c / 3) * landing) + crossings.length * 4 * (c ** 3 / 3);
+  return plan * h - chamfer;
+}
+
 export function volumes(b: BatteryBox) {
   const g = b.params;
   const d = b.pack;
@@ -61,22 +142,8 @@ export function volumes(b: BatteryBox) {
       edgeChamfer: g.epEdgeChamfer,
     }) -
     d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
-  const ribs = ribRects(g, d);
-  const vertical = ribs.slice(0, g.epRibCountV);
-  const horizontal = ribs.slice(g.epRibCountV);
-  const crossings = vertical.reduce((sum, v) => sum + horizontal.reduce((acc, h) => acc + overlap(v, h), 0), 0);
-  // Each landing bites a band out of every vertical rib it reaches, and half a band out of each
-  // horizontal rib, which ends at the rod's centre.
-  const bites = d.rodCentres.reduce(
-    (sum, [x, y]) =>
-      sum +
-      vertical.reduce((acc, v) => acc + discBand(d.keepoutR, v[0] - x, v[2] - x), 0) +
-      horizontal.reduce((acc, h) => acc + discBand(d.keepoutR, h[1] - y, h[3] - y) / 2, 0),
-    0,
-  );
-  const ribArea = ribs.reduce((sum, r) => sum + area(r), 0) - crossings - bites;
-  const endPlate = epSlab + (g.epRibHeight > 0 ? ribArea * g.epRibHeight : 0);
-
+  const ribs = ribGrid(g, d);
+  const endPlate = epSlab + (g.epRibHeight > 0 ? ribs : 0);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,
@@ -136,7 +203,7 @@ export function volumes(b: BatteryBox) {
     bmsEndPanel: panel(1, true),
     bmsSidePanel: panel(1, false),
     // the pieces, for the fit tests
-    endPlateRibs: ribArea * g.epRibHeight,
+    endPlateRibs: ribs,
     pocket,
   };
 }
