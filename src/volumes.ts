@@ -69,6 +69,25 @@ export function landingCorner(R: number, r: number, a: number) {
 }
 
 /**
+ * What fills the plate's edge chamfer under a rib running out to the edge: the 45°
+ * chamfer's void, `e` deep at the edge and gone `e` in, under the rib's plan — `w`
+ * wide, its two corners at the edge rounded to `r`. The void under a strip `dy` from
+ * the edge is (e − y) deep; each rounded corner leaves out, `s` along the edge from
+ * its centre, the strip the round stands off the edge, y = r − √(r² − s²), clipped to
+ * the chamfer.
+ */
+export function edgeFill(w: number, e: number, r: number): number {
+  const depth = (y: number) => e * y - (y * y) / 2; // the void from the edge out to y
+  const q = (s: number) => (s * Math.sqrt(r * r - s * s) + r * r * Math.asin(s / r)) / 2; // ∫ √(r² − s²)
+  // Out to S the round stands off the edge by less than e; past it, by more, clipped at e.
+  const S = r <= e ? r : Math.sqrt(r * r - (r - e) ** 2);
+  const off = r * S - q(S); // ∫ y ds
+  const offSquared = 2 * r * r * S - S ** 3 / 3 - 2 * r * q(S); // ∫ y² ds
+  const corner = e * off - offSquared / 2 + (r - S) * depth(e);
+  return w * depth(e) - 2 * corner;
+}
+
+/**
  * The end plate's rib grid, as `endPlate` finishes it: its plan, each rib's ends
  * rounded to `epRibEndRadius`, run its height; less the chamfer along its top edges.
  * A chamfer of size c takes c²/2 per unit length of a straight edge, and round an arc
@@ -143,7 +162,9 @@ export function volumes(b: BatteryBox) {
     }) -
     d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
   const ribs = ribGrid(g, d);
-  const endPlate = epSlab + (g.epRibHeight > 0 ? ribs : 0);
+  // The vertical ribs run out to the plate's bottom edge, its chamfer filled under each.
+  const fills = g.epRibCountV * edgeFill(g.epRibThickness, g.epEdgeChamfer, g.epRibEndRadius);
+  const endPlate = epSlab + (g.epRibHeight > 0 ? ribs + fills : 0);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,

@@ -127,7 +127,7 @@ plates clamp.
 
 | End plate | The pack | Spread along its length |
 | --- | --- | --- |
-| ![The end plate: a slab with rounded corners and a rib grid on its outer face, three vertical ribs and seven horizontal, their tops chamfered and their ends rounded, stopped short of six flat landings round the rod holes down its two sides, the band across its top left flat](media/end-plate.png) | ![The pack: four cells and five separators between the two end plates, six rods through both plates, a nut's thickness proud of each](media/pack.png) | ![The pack spread along its length: an end plate, the cells and separators, the other end plate, the rods between them](media/pack-exploded.png) |
+| ![The end plate: a slab with rounded corners and a rib grid on its outer face, three vertical ribs and seven horizontal, their tops chamfered and their ends rounded, the vertical ribs running straight down into the plate's bottom edge, the horizontal ribs stopped short of six flat landings round the rod holes down its two sides, the band across its top left flat](media/end-plate.png) | ![The pack: four cells and five separators between the two end plates, six rods through both plates, a nut's thickness proud of each](media/pack.png) | ![The pack spread along its length: an end plate, the cells and separators, the other end plate, the rods between them](media/pack-exploded.png) |
 
 EVE's datasheet clamps a cell at 300 ± 20 kgf to measure its thickness: that is the pack's
 target preload. It is carried through the stack in series and shared by six rods, about 490 N
@@ -151,7 +151,9 @@ plain walls off a flat face, so it prints without support. It covers the cells' 
 short of the terminal band, and every rib stops short of each rod's nut landing, whatever the
 counts, so a nut always seats flat. Each rib's top edges carry an `epRibChamfer`, mitred where
 two ribs cross, and its ends are rounded in plan to `epRibEndRadius`, the chamfer running round
-them.
+them. The vertical ribs run out to the plate's bottom edge; under each one the edge's chamfer
+(`epEdgeChamfer`) is filled to the rib's rounded end, so the rib runs straight down into the
+plate's edge with no gap beneath it.
 
 ⚠ **A printed end plate is a prototype**: reacting the preload for the pack's life is marginal
 for FDM plastic, which creeps under a sustained load and is weakest across its layers. A
@@ -299,7 +301,7 @@ breaks one throws a `DesignError` naming the parameter to change.
 
 | File | Checks |
 | --- | --- |
-| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; each rib's chamfer and rounded ends, probed from both sides; the end plate's closed form, whatever its ribs; the stack between the plates, nothing running into anything; every pack check, passing and failing with its own message |
+| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; each rib's chamfer and rounded ends, and the plate's edge filled under the vertical ribs, probed from both sides; the end plate's closed form, whatever its ribs; the stack between the plates, nothing running into anything; every pack check, passing and failing with its own message |
 | [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; the pack floating `packPocketClearance` off each pocket floor and wall, probed both ways; a bolt clean up every column; every post on its plates; the BMS's and the SB175's bolts and holes; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the bill of materials |
 | [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed, and export; each view places what it should, and explodes as the models do |
 | [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |

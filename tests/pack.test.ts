@@ -5,6 +5,8 @@
  *     and clean through both end plates;
  *   - the ribs stop short of every nut landing, and every landing is on the plate;
  *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
+ *   - the plate's edge is left square under each rib that runs out to it, to the rib's
+ *     rounded end, and chamfered beside it;
  *   - the end plates stand where the pack puts them, the stack between them;
  *   - nothing in the pack runs into anything else;
  *   - the end plate is its closed form;
@@ -114,16 +116,44 @@ describe('the end plate', () => {
     empty(probe(r + 0.05), 'the plate outside the round');
   });
 
+  test('leaves its edge square under each rib that runs out to it, chamfered beside it', () => {
+    const e = g.epEdgeChamfer;
+    const r = g.epRibEndRadius;
+    const pitch = d.epWidth / (g.epRibCountV + 1);
+    for (let k = 1; k <= g.epRibCountV; k++) {
+      const [x0, x1] = [k * pitch - g.epRibThickness / 2, k * pitch + g.epRibThickness / 2];
+      // The chamfer's whole wedge under the rib's flat end is plate.
+      const wedge = boxBetween(x0 + r, 1e-3, t - e + 1e-3, x1 - r, e - 1e-3, t - 1e-3);
+      near(shared(wedge, plate), vol(wedge), 1e-9);
+      // Beside the rib, the chamfer is still cut.
+      const beside = (x: number) => shared(boxBetween(x - 0.5, 0, t - 0.1, x + 0.5, 0.1, t), plate);
+      empty(beside(x0 - 5), `the edge chamfer beside rib ${k}`);
+      empty(beside(x1 + 5), `the edge chamfer beside rib ${k}`);
+      // Under its rounded corner the fill follows the round, probed from both sides.
+      const z = t - 0.2;
+      const probe = (from: number) => {
+        const [x, y] = [x1 - r + from / Math.SQRT2, r - from / Math.SQRT2];
+        return shared(boxBetween(x - 0.01, y - 0.01, z - 0.01, x + 0.01, y + 0.01, z + 0.01), plate);
+      };
+      assert.ok(probe(r - 0.05) > EMPTY, `rib ${k}: the fill stops short of its round`);
+      empty(probe(r + 0.05), `rib ${k}: the fill past its round`);
+    }
+  });
+
   test('is its closed form', () => {
     near(vol(plate), volumes(batteryBox).endPlate, 1e-9);
   });
 
-  test('is its closed form whatever its ribs: square or on a landing at the ends, crossed or not', () => {
+  test('is its closed form whatever its ribs and its edge: square or on a landing at the ends, crossed or not', () => {
     for (const ribs of [
       { epRibChamfer: 0 },
       { epRibCountV: 0, epRibCountH: 1 },
       { epRibCountV: 1, epRibCountH: 2 },
       { epRibEndRadius: 1.9, epRibChamfer: 0.4 },
+      // The edge chamfer filled under a rib: shallower than its round, deeper, and none.
+      { epEdgeChamfer: 0.5 },
+      { epEdgeChamfer: 3 },
+      { epEdgeChamfer: 0 },
     ]) {
       const b = design(ribs);
       near(vol(b.endPlate()), volumes(b).endPlate, 1e-9);

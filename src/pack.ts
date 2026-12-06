@@ -263,7 +263,8 @@ export function ribRects(g: PackParams, d: PackDims): [number, number, number, n
  * The end plate, as it prints: a rounded, chamfered slab with a plain clearance hole
  * for each rod (no counterbore or nut pocket: the nut seats on a washer on the flat
  * outer face), and the rib grid standing on that face, cut back round every nut
- * landing, each rib's end rounded in plan and its top edges chamfered. Print it as
+ * landing, each rib's end rounded in plan and its top edges chamfered; where a rib
+ * runs out to the plate's edge, the edge is left square under it. Print it as
  * modelled, ribs up: they are plain walls off a flat face.
  */
 export function endPlate(g: PackParams, d: PackDims): ValidSolid {
@@ -296,8 +297,20 @@ export function endPlate(g: PackParams, d: PackDims): ValidSolid {
       return unwrap(chamfer(rounded, topEdges, g.epRibChamfer));
     }),
   );
+  // The vertical ribs run out to the plate's bottom edge: under each one's end the slab's
+  // edge chamfer is filled, to the rib's rounded end, so the end runs straight down into
+  // the plate's edge with no gap beneath it.
+  const e = g.epEdgeChamfer;
+  const fills =
+    e > 0
+      ? rects.slice(0, g.epRibCountV).map(([x0, , x1]) => {
+          const block = boxBetween(x0, 0, t - e, x1, e + g.epRibEndRadius, t);
+          const corners = edges(block, (b) => b.xMax - b.xMin < TOL && b.yMax < TOL);
+          return unwrap(fillet(block, corners, g.epRibEndRadius));
+        })
+      : [];
   const grid = finished.length > 1 ? unwrap(fuseAll(finished, { unsafe: true })) : finished[0]!;
-  return fuseSolids([slab, ...getSolids(grid)]);
+  return fuseSolids([slab, ...fills, ...getSolids(grid)]);
 }
 
 /**
