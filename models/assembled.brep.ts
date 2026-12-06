@@ -9,7 +9,7 @@ import { asCompound, batteryBox } from '../src/battery-box.js';
 const { boxWidth, boxDepth } = batteryBox.frame.params;
 
 export const expected = {
-  bounds: { xMin: 0, xMax: boxWidth, yMin: 0, yMax: boxDepth, zMin: 0, zMax: batteryBox.boxHeight + batteryBox.params.sb175BodyH },
+  bounds: { xMin: 0, xMax: boxWidth, yMin: Math.min(0, batteryBox.sb175Rect[1]), yMax: boxDepth, zMin: 0, zMax: batteryBox.boxHeight + batteryBox.params.sb175BodyH },
   tolerancePct: 0.01,
 };
 

@@ -87,14 +87,14 @@ const p = {
 });
 
 describe('the link', () => {
-  const changes: Changes = { plateThickness: 18, grooveLeft: false, stackCellCount: 5, stackLenMax: 365, bmsBayHeight: 45.5 };
+  const changes: Changes = { plateThickness: 18, grooveLeft: false, stackCellCount: 5, stackLenMax: 365, bmsBayHeight: 70.5 };
 
   test('round-trips every kind of field', () => {
     assert.deepEqual(decode(`#${encode(changes)}`), changes);
   });
 
   test('keeps the form order', () => {
-    assert.equal(encode(changes), 'plateThickness=18&grooveLeft=false&stackCellCount=5&stackLenMax=365&bmsBayHeight=45.5');
+    assert.equal(encode(changes), 'plateThickness=18&grooveLeft=false&stackCellCount=5&stackLenMax=365&bmsBayHeight=70.5');
   });
 
   test('drops unknown names, values a field does not take, and values as built', () => {
@@ -116,6 +116,6 @@ describe('the link', () => {
     assert.equal(box.frame.params.grooveLeft, false);
     assert.equal(box.params.stackCellCount, 5);
     assert.equal(box.bom().find((row) => row.part === 'cell')?.qty, 5);
-    assert.equal(box.bayHeights[1], 45.5);
+    assert.equal(box.bayHeights[1], 70.5);
   });
 });

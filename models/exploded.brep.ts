@@ -19,7 +19,7 @@ export const expected = {
   bounds: {
     xMin: -out,
     xMax: p.boxWidth + out,
-    yMin: -out,
+    yMin: Math.min(-out, batteryBox.sb175Rect[1]),
     yMax: p.boxDepth + out,
     zMin: 0,
     zMax: batteryBox.boxHeight + 4 * gap + g.sb175BodyH,

@@ -206,7 +206,7 @@ export function volumes(b: BatteryBox) {
     pocket -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + circle(h.d) * overPocket, 0);
   const topPlate =
-    slab - nCol * (hole + cbore) - grooves - [...b.sb175Holes, b.sb175CableHole].reduce((sum, h) => sum + circle(h.d) * t, 0);
+    slab - nCol * (hole + cbore) - grooves - [...b.sb175Holes, ...b.sb175CableHoles].reduce((sum, h) => sum + circle(h.d) * t, 0);
 
   // --- the posts: a section run the part's height, less the joiner's hex cut and the grooves ---
   const bore = hex(frame.dims.joinerHexAf);

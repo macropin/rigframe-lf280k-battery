@@ -4,7 +4,7 @@
 
 The BMS housed in the box's second level (see
 [The BMS bay](../README.md#the-bms-bay)). This unit is the **1A active-balance
-(100BALANCE) Bluetooth variant**;
+(100BALANCE) Bluetooth variant, without a cooling fan**;
 the closest official Daly document is the product specification for the 4S
 250A form factor,
 [DL-R05W-F04S0250ATJ](https://static.ticimax.cloud/37661/uploads/dosyalar/daly.pdf)
@@ -23,7 +23,7 @@ parameters in [battery-box.ts](../src/battery-box.ts):
 | Width (incl. B+ / B- connectors) | 150 mm | `bmsWidth` |
 | Body length | 225 mm | `bmsBodyLength` |
 | Length clearance (allows cable bending) | 270 mm | `bmsClearanceLength` |
-| Thickness (incl. cooling fans) | 32 mm | `bmsThickness` |
+| Thickness | 32 mm | `bmsThickness` |
 | Mounting holes | 4x unthreaded, fit M3 or M3.5 | `bmsBoltHoleD` |
 | Hole spacing, across the width | 112 mm | `bmsHoleSpacingW` |
 | Hole spacing, along the length | 184 mm | `bmsHoleSpacingL` |
@@ -34,9 +34,10 @@ The hole pattern is aligned to the battery-connector end: the near pair sits
 across the width (19mm in from each side). The box's middle plate is drilled
 with this pattern; the unit bolts down with 4x M3/M3.5 bolts and nuts.
 
-The bay is 40mm tall (`bmsBayHeight`): the unit's 32mm plus 8mm of airflow
-over its cooling fans. (30mm — an early guess — would not have fit the 32mm
-unit at all.)
+The bay is `bmsBayHeight` tall: the unit, and room over it for the SB175's two
+cables, which come down through the top plate over its connector end and turn
+onto its top (see [The SB175](../README.md#the-sb175)). With no fan, nothing on
+its top needs the air.
 
 ## Key electrical parameters (from the Daly 4S 250A specification)
 
@@ -104,9 +105,9 @@ damaged by the resulting potential shifts.
 - Take anti-static precautions when handling the board.
 - Do not let the heat-dissipation surface / metal heat sink contact the cell
   bodies or nickel strips — the anodised layer is insulating only until
-  scratched, and fan-side heat conducted into a cell is a safety issue. (In
-  this box the BMS is mounted on the middle plate, fans up, a full bay above
-  the cells — this is satisfied by construction.)
+  scratched, and heat conducted into a cell is a safety issue. (In this box
+  the BMS is mounted on the middle plate, a full bay above the cells — this is
+  satisfied by construction.)
 - Do not connect two Daly BMS units in series. Parallel is permitted if each
   unit alone can carry the full load current.
 - If behaviour is ever abnormal, stop using the unit until verified.
@@ -114,8 +115,15 @@ damaged by the resulting potential shifts.
 ## Cable routing in the box
 
 The middle plate carries three Ø22mm pass-throughs (in addition to the 4
-mounting holes) that route the BMS cables down into the pack bay: **two power
-holes** (B− / P−) past the connector end, symmetric about the centreline and
-aligned with the mounting-bolt columns, and **one balance hole** past the far
-end, offset left. See [The BMS bay](../README.md#the-bms-bay) for the
-parameters that place them.
+mounting holes) that join the BMS bay to the pack bay: **two power holes** past
+the connector end, symmetric about the centreline and aligned with the
+mounting-bolt columns, and **one balance hole** past the far end, offset left.
+See [The BMS bay](../README.md#the-bms-bay) for the parameters that place them.
+
+- **B+**: the power hole on the SB175's + side carries the pack's positive up
+  to the SB175's + cable. It does not pass through the BMS.
+- **B−**: the other power hole carries the BMS's B− cable down to the pack's
+  total negative.
+- **P−**: stays in the BMS bay. The SB175's − cable comes down through the top
+  plate and lands on it.
+- **Balance leads**: down through the balance hole to the cells.

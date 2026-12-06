@@ -124,7 +124,7 @@ function settled(): void {
 }
 
 // ---------------------------------------------------------------------------
-// The link: #bmsBayHeight=45&postSize=30&view=enclosed
+// The link: #bmsBayHeight=70&postSize=30&view=enclosed
 // ---------------------------------------------------------------------------
 
 function writeHash(): void {

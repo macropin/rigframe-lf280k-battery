@@ -37,6 +37,8 @@ import {
   cornerAngle,
   cutTools,
   defaults as rigframeDefaults,
+  isoNut,
+  isoScrew,
   Outline,
   panel,
   panelBoxes,
@@ -50,6 +52,7 @@ import {
 } from 'rigframe';
 
 import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, type PackParams } from './pack.js';
+import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, type Sb175Spec } from './sb175.js';
 
 // ---------------------------------------------------------------------------
 // The frame
@@ -101,12 +104,12 @@ export interface BatteryBoxParams extends PackParams {
   /** Fit clearance round the pack in its pockets, per side, and off each pocket floor. */
   readonly packPocketClearance: number;
 
-  /** ⚠ The Daly BMS (LiFePO4 4S 250 A, 1 A active balance, BT), measured: width over its B+ / B- connectors. */
+  /** ⚠ The Daly BMS (LiFePO4 4S 250 A, 1 A active balance, BT, no fan), measured: width over its B+ / B- connectors. */
   readonly bmsWidth: number;
   readonly bmsBodyLength: number;
   /** Its length with room for the cables to bend at each end. */
   readonly bmsClearanceLength: number;
-  /** Thickness over its cooling fans. */
+  /** ⚠ Its thickness. */
   readonly bmsThickness: number;
   /** ⚠ Its four mounting holes: across its width, along its length, and the near pair in from its connector end. */
   readonly bmsHoleSpacingW: number;
@@ -114,9 +117,9 @@ export interface BatteryBoxParams extends PackParams {
   readonly bmsHoleEndOffset: number;
   /** The middle plate's hole for each: fits an M3 or M3.5 bolt. */
   readonly bmsBoltHoleD: number;
-  /** The BMS bay's clear height: the BMS and air over its fans. */
+  /** The BMS bay's clear height: the BMS, and room over it for the SB175's cables to turn onto it. */
   readonly bmsBayHeight: number;
-  /** The two power cable holes (B- / P-) past the BMS's connector end: diameter, and body edge to hole centre. */
+  /** The two power cable holes past the BMS's connector end, the pack's B+ up to the SB175 and the BMS's B- down to the pack: diameter, and body edge to hole centre. */
   readonly bmsPowerHoleD: number;
   readonly bmsPowerHoleSetback: number;
   /** The balance lead hole past its far end: diameter, body edge to hole centre, and its offset left of the centreline. */
@@ -124,17 +127,23 @@ export interface BatteryBoxParams extends PackParams {
   readonly bmsBalanceHoleSetback: number;
   readonly bmsBalanceHoleXOff: number;
 
-  /** The Anderson SB175 on the top plate, from its datasheet: the housing's length, width and height. */
+  /** The Anderson SB175 on the top plate, from Anderson's DS-SB175 datasheet: the housing's length, width and height. */
   readonly sb175BodyLen: number;
   readonly sb175BodyW: number;
   readonly sb175BodyH: number;
-  /** Its two mounting holes, on the housing's centreline: diameter, spacing, and the first one's distance from the mating face. */
+  /** Its nose, at the mating end, from QuickCable's drawing of the housing: its length, and its height, flush with the housing's top. */
+  readonly sb175NoseLen: number;
+  readonly sb175NoseH: number;
+  /** Its two mounting holes, on the housing's centreline: diameter, spacing, and the nearer one's distance from its rear (wire) end. */
   readonly sb175HoleD: number;
   readonly sb175HoleSpacing: number;
-  readonly sb175FaceOffset: number;
-  /** The mating face, in from the top plate's front edge. */
+  readonly sb175RearOffset: number;
+  /** Its mating face, back from the top of the plate's front edge chamfer, where the flat starts: negative stands its nose out over the edge. */
   readonly sb175EdgeMargin: number;
-  /** Its cable hole behind the housing: diameter, and housing rear to hole centre. */
+  /** Its two cables: their outer diameter (1/0, the datasheet's largest insulation), and the tightest bend each is taken round, at its centreline. */
+  readonly sb175CableD: number;
+  readonly sb175CableBendR: number;
+  /** A hole for each cable behind the housing, in line with its contact: diameter, and housing rear to hole centre. */
   readonly sb175CableHoleD: number;
   readonly sb175CableHoleSetback: number;
 
@@ -157,19 +166,23 @@ export const defaults: BatteryBoxParams = {
   bmsHoleSpacingL: 184,
   bmsHoleEndOffset: 8,
   bmsBoltHoleD: 3.7,
-  bmsBayHeight: 40,
+  bmsBayHeight: 65,
   bmsPowerHoleD: 22,
   bmsPowerHoleSetback: 16,
   bmsBalanceHoleD: 22,
   bmsBalanceHoleSetback: 15,
   bmsBalanceHoleXOff: 40,
-  sb175BodyLen: 79.5,
-  sb175BodyW: 53.1,
-  sb175BodyH: 28.6,
-  sb175HoleD: 6.6,
+  sb175BodyLen: 79.6,
+  sb175BodyW: 55.6,
+  sb175BodyH: 25.4,
+  sb175NoseLen: 25.4,
+  sb175NoseH: 21.4,
+  sb175HoleD: 6.5,
   sb175HoleSpacing: 28.6,
-  sb175FaceOffset: 11.2,
-  sb175EdgeMargin: 10,
+  sb175RearOffset: 11.3,
+  sb175EdgeMargin: 0,
+  sb175CableD: 15.24,
+  sb175CableBendR: 25,
   sb175CableHoleD: 22,
   sb175CableHoleSetback: 25,
   joinerLength: 20,
@@ -209,6 +222,8 @@ const holesApart = (a: Hole, b: Hole) => Math.hypot(a.at[0] - b.at[0], a.at[1] -
 const circleMeetsRect = (c: Vec2, r: number, q: Rect) =>
   Math.hypot(Math.max(q[0] - c[0], 0, c[0] - q[2]), Math.max(q[1] - c[1], 0, c[1] - q[3])) < r;
 const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+/** An ISO 7089 M6 washer's thickness: under the nut on each of the SB175's bolts. */
+const M6_WASHER_T = 1.6;
 
 /**
  * The battery box from its parameters: `overrides` over `defaults`, and
@@ -336,7 +351,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       d: g.bmsBoltHoleD,
     })),
   );
-  // Two power holes past the connector end, on the bolt columns; the balance hole past the far end.
+  // Two power holes past the connector end, on the bolt columns: at -x the pack's B+, on the
+  // SB175's + side so its cables do not cross, and at +x the BMS's B-. The balance hole past the
+  // far end.
   const bmsPowerHoles: Hole[] = [-1, 1].map((side) => ({
     at: [centreX + (side * g.bmsHoleSpacingW) / 2, bmsAt[1] - g.bmsPowerHoleSetback],
     d: g.bmsPowerHoleD,
@@ -371,27 +388,34 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the SB175 on the top plate -------------------------------------------------------------
 
-  // Centred across the plate, its mating face towards y = 0, at the BMS's connector end.
-  const sb175Rect: Rect = [
-    centreX - g.sb175BodyW / 2,
-    g.sb175EdgeMargin,
-    centreX + g.sb175BodyW / 2,
-    g.sb175EdgeMargin + g.sb175BodyLen,
-  ];
-  const sb175Holes: Hole[] = [0, 1].map((i) => ({
-    at: [centreX, g.sb175EdgeMargin + g.sb175FaceOffset + i * g.sb175HoleSpacing],
-    d: g.sb175HoleD,
+  // Centred across the plate, its mating face towards y = 0 at the BMS's connector end, flush with
+  // the top of the edge chamfer. Its holes are near its rear, so the rear one is over the BMS: its
+  // nut hangs in the room over the BMS the SB175's cables turn in.
+  const sb175: Sb175Spec = {
+    len: g.sb175BodyLen,
+    w: g.sb175BodyW,
+    h: g.sb175BodyH,
+    noseLen: g.sb175NoseLen,
+    noseH: g.sb175NoseH,
+    holeD: g.sb175HoleD,
+    holeSpacing: g.sb175HoleSpacing,
+    rearOffset: g.sb175RearOffset,
+  };
+  sb175Checks(sb175);
+  /** Its mating face's place along the plate. */
+  const sb175Y = p.plateEdgeChamfer + g.sb175EdgeMargin;
+  const sb175Rect: Rect = [centreX - g.sb175BodyW / 2, sb175Y, centreX + g.sb175BodyW / 2, sb175Y + g.sb175BodyLen];
+  /** What it bears on the plate with: the housing behind its nose. */
+  const sb175BodyRect: Rect = [sb175Rect[0], sb175Y + g.sb175NoseLen, sb175Rect[2], sb175Rect[3]];
+  const sb175Holes: Hole[] = sb175HoleYs(sb175).map((y) => ({ at: [centreX, sb175Y + y], d: g.sb175HoleD }));
+  const sb175CableHoles: Hole[] = ([-1, 1] as const).map((side) => ({
+    at: [centreX + sb175LobeX(sb175, side), sb175Rect[3] + g.sb175CableHoleSetback],
+    d: g.sb175CableHoleD,
   }));
-  const sb175CableHole: Hole = { at: [centreX, sb175Rect[3] + g.sb175CableHoleSetback], d: g.sb175CableHoleD };
   /** Every column's counterbore in the top plate, and its post below. */
   const columnKeepOut = (h: Hole) =>
     frame.fastenerCenters.some(([x, y]) => Math.hypot(x - h.at[0], y - h.at[1]) < (p.counterboreDiameter + h.d) / 2) ||
     postRects.some((r) => circleMeetsRect(h.at, h.d / 2, r));
-  check(
-    sb175Holes.every((h) => h.at[1] - h.d / 2 > sb175Rect[1] && h.at[1] + h.d / 2 < sb175Rect[3]) &&
-      g.sb175HoleD < g.sb175BodyW,
-    "the SB175's mounting holes run off its housing (sb175FaceOffset, sb175HoleSpacing)",
-  );
   // On the flat of the top face: off its chamfer, its rounded corners and every column's counterbore.
   const ch = p.plateEdgeChamfer;
   const r = p.plateCornerRadius;
@@ -401,21 +425,34 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     [0, D - r, r, D],
     [W - r, D - r, W, D],
   ];
+  // Its nose stands clear of the plate, so it may run out over the edge chamfer, or past the edge.
   check(
-    rectInside(sb175Rect, [ch, ch, W - ch, D - ch]) &&
+    rectInside(sb175BodyRect, [ch, ch, W - ch, D - ch]) &&
       !corners.some((c) => rectsOverlap(c, sb175Rect)) &&
       !frame.fastenerCenters.some(([x, y]) => circleMeetsRect([x, y], p.counterboreDiameter / 2, sb175Rect)),
     'the SB175 runs off the top plate or over a column (sb175EdgeMargin)',
   );
+  /** What each of its bolts takes under the top plate: a washer, the nut, and two threads past it. */
+  const sb175NutDrop = M6_WASHER_T + isoNut(6).thickness + 2 * isoScrew(6).pitch;
+  // Over the BMS, a bolt's nut must clear a cable lying on it.
   check(
-    sb175Holes.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)),
-    "the SB175's mounting bolts land on the BMS below (they must fall in front of its body: sb175EdgeMargin)",
+    sb175Holes.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)) ||
+      g.bmsBayHeight - g.bmsThickness >= sb175NutDrop + g.sb175CableD,
+    "the SB175's mounting bolts land on the BMS below, with no room for a nut over its cables (raise bmsBayHeight, or bring the SB175 forward with sb175EdgeMargin)",
   );
   check(
-    ![...sb175Holes, sb175CableHole].some(columnKeepOut) &&
-      rectInside(holeRect(sb175CableHole), [0, 0, W, D]) &&
-      sb175Holes.every((h) => holesApart(h, sb175CableHole)),
-    "the SB175's cable hole runs off the top plate, or reaches a column, a post or a mounting hole (sb175CableHoleSetback)",
+    ![...sb175Holes, ...sb175CableHoles].some(columnKeepOut) &&
+      sb175CableHoles.every((h) => rectInside(holeRect(h), [0, 0, W, D]) && !circleMeetsRect(h.at, h.d / 2, sb175Rect)) &&
+      holesApart(sb175CableHoles[0]!, sb175CableHoles[1]!),
+    "the SB175's cable holes run off the top plate, under its housing, or into a column, a post or each other (sb175CableHoleSetback, sb175CableHoleD)",
+  );
+  check(g.sb175CableHoleD > g.sb175CableD, "the SB175's cable holes are narrower than its cables (sb175CableHoleD)");
+  // Each cable drops through its hole and turns onto the BMS's top (it has no fan to keep clear):
+  // over the BMS, the bay must leave room under the top plate for the bend.
+  check(
+    sb175CableHoles.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)) ||
+      g.bmsBayHeight - g.bmsThickness >= g.sb175CableBendR + g.sb175CableD / 2,
+    "the SB175's cables have no room to turn onto the BMS under the top plate (raise bmsBayHeight, or check sb175CableD and sb175CableBendR)",
   );
 
   // --- the column hardware --------------------------------------------------------------------
@@ -472,9 +509,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       cutTools(frame.plate('middle'), [pocket(-EPS), ...bmsBoltHoles.map(drill), ...bmsCableHoles.map(drill)]),
     );
 
-  /** The top plate: the stock plate (round counterbores on top), the SB175's mounting holes and its cable hole. */
+  /** The top plate: the stock plate (round counterbores on top), the SB175's mounting holes and a cable hole for each of its cables. */
   const topPlate = (): ValidSolid =>
-    cached('top-plate', () => cutTools(frame.plate('top'), [...sb175Holes, sb175CableHole].map(drill)));
+    cached('top-plate', () => cutTools(frame.plate('top'), [...sb175Holes, ...sb175CableHoles].map(drill)));
 
   /** A placement of each kind: a corner post, a mid-span post. */
   const placementOf = (kind: Placement['kind']) => {
@@ -520,9 +557,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   /** The BMS, a block lying on the middle plate. `shrink` insets it, to test what it rests on without counting the contact. */
   const theBms = (shrink = 0) =>
     boxBetween(bmsRect[0] + shrink, bmsRect[1] + shrink, bmsFloorZ + shrink, bmsRect[2] - shrink, bmsRect[3] - shrink, bmsFloorZ + g.bmsThickness - shrink);
-  /** The SB175's housing, a block standing on the top plate. */
-  const theSb175 = (shrink = 0) =>
-    boxBetween(sb175Rect[0] + shrink, sb175Rect[1] + shrink, boxHeight + shrink, sb175Rect[2] - shrink, sb175Rect[3] - shrink, boxHeight + g.sb175BodyH - shrink);
+  /** The SB175's housing standing on the top plate, its mating face at the front edge. */
+  const theSb175 = () => cached('sb175', () => at(sb175Housing(sb175), [centreX, sb175Y, boxHeight]));
 
   // --- views ----------------------------------------------------------------------------------
 
@@ -628,9 +664,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         note: `${M} hex joiner / coupling nut, ${mm(p.joinerAcrossFlats)} across the flats, ${mm(g.joinerLength)} long, 2 per column: one either side of the middle plate`,
       },
       { part: 'stud', qty: nCol, note: `${M} threaded stud, ${mm(stud)}, 1 per column: through the middle plate, half into each joiner`, length: stud },
-      { part: 'bms', qty: 1, note: 'Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth — see docs/bms.md before wiring it' },
+      { part: 'bms', qty: 1, note: 'Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth, no fan — see docs/bms.md before wiring it' },
       { part: 'bms-bolt', qty: bmsBoltHoles.length, note: `M3 or M3.5 bolt and nut, through the BMS and the middle plate, the nut in the pack bay` },
-      { part: 'sb175', qty: 1, note: 'Anderson SB175, on the top plate' },
+      { part: 'sb175', qty: 1, note: 'Anderson SB175 two-pole housing and its contacts, on the top plate, its mating face at the front edge' },
       { part: 'sb175-bolt', qty: sb175Holes.length, note: `${M6} bolt and nut, through the SB175's housing and the top plate` },
     ];
   }
@@ -654,9 +690,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     bmsRect,
     bmsBoltHoles,
     bmsCableHoles,
+    sb175Spec: sb175,
+    sb175NutDrop,
     sb175Rect,
+    sb175BodyRect,
     sb175Holes,
-    sb175CableHole,
+    sb175CableHoles,
     // the parts
     endPlate: theEndPlate,
     bottomPlate,

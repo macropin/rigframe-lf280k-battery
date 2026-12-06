@@ -60,6 +60,7 @@ denies fsevents', which ships built.
 | Path | Contents |
 | --- | --- |
 | `src/battery-box.ts` | `design(overrides, frameOverrides)`: the frame sized to the pack, the pocket, the BMS's and the SB175's holes and their checks, every part, the views and the bill of materials; `batteryBox`, the battery as built |
+| `src/sb175.ts` | The SB175's housing, from its datasheet and photographs, and its checks |
 | `src/pack.ts` | The cells, the separators, the end plate and its rib grid, the rods and their layout, and their checks |
 | `src/volumes.ts` | Each part's volume in closed form, for the `expected` blocks and the tests |
 | `src/parts.ts` | The printed parts, each once with its count, and the views the viewer shows |
@@ -85,7 +86,8 @@ is first asked for. The checks and the bill of materials need no kernel.
 | File | Checks |
 | --- | --- |
 | `tests/pack.test.ts` | The rods against the cells and the end plates; the rib grid, the nut landings, the pads and the steps; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
-| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive, each end plate in its slot; the columns; the BMS's and SB175's holes, the BMS's cables clear of the end plates; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the pack captive, each end plate in its slot; the columns; the BMS's holes, its cables clear of the end plates; the SB175 on the plate behind its nose, its bolts through it, its cables through their holes with room to turn onto the BMS; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
+| `tests/sb175.test.ts` | The SB175's housing: its size, its nose, its holes and their nut pockets, its cavities and cable entries, its ribs, its polarity |
 | `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
 | `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
 
@@ -136,7 +138,7 @@ the box's plates up a gap a level with what rides on them, the panels out of the
 part moved by `viewSpread` (`src/parts.ts`), without a rebuild.
 
 The changes ride in the link, in the form's order, with the view:
-`#stackLenMax=293&bmsBayHeight=45&view=enclosed`. A link edited by hand is tidied: names and values
+`#stackLenMax=293&bmsBayHeight=70&view=enclosed`. A link edited by hand is tidied: names and values
 the form doesn't take are dropped.
 
 `batteryBox` is marked pure, so the page's bundle takes only the parameters from
@@ -164,7 +166,8 @@ The battery takes Rigframe's: see its
   its inner face is *stepped* back. The pack sits in the *pack bay*, in the *pack pocket* cut into
   the bottom and middle plates: a *slot* for each end plate and a *channel* for the cells between
   them. The BMS is in the *BMS bay* above it. A *column* is one post position, a post in each bay; a
-  *joiner* is a coupling nut. Parameters are named by what they belong to: `cell…`, `stack…`,
+  *joiner* is a coupling nut. The SB175 has a *nose* at its mating end, and behind it a *lobe* round
+  each contact either side of the *web* that carries its mounting holes. Parameters are named by what they belong to: `cell…`, `stack…`,
   `ep…` (the end plate), `rod…`, `packPocket…`, `bms…`, `sb175…`.
 - **Name the parameter, don't restate its value**, in comments and docs.
 - **⚠ marks a measured value**: what was in hand, not a specification.

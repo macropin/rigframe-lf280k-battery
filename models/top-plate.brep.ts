@@ -1,6 +1,6 @@
 /**
  * The top plate, as it prints: the stock plate, its column heads counterbored in its top
- * face, the SB175's two mounting holes and its cable hole. Print it as modelled. See ../src/battery-box.ts.
+ * face, the SB175's two mounting holes and a hole for each of its cables. Print it as modelled. See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';
