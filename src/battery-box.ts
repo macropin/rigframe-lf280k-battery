@@ -102,8 +102,15 @@ export const frameParams: FrameParams = {
 // ---------------------------------------------------------------------------
 
 export interface BatteryBoxParams extends PackParams {
-  /** Air between the pack's end plates and the posts either side: sets boxWidth. */
+  /**
+   * Air between the pack's end plates and the posts either side: sets boxWidth. At
+   * packPocketClearance, the least the pocket allows, the pocket's edge meets the posts' faces.
+   */
   readonly postPackGap: number;
+  /** The least air between a rod's nut or washer and the posts, the pack pushed against its pocket wall toward them. */
+  readonly postNutGap: number;
+  /** The least air between a rod and the posts, the same way: room for the PVC hose each rod runs in. */
+  readonly postRodGap: number;
   /** Box end to the pack's rod tips at each end, its stack at `stackLenMax`: sets boxDepth, and the pocket's end walls. */
   readonly packMarginLow: number;
   readonly packMarginHigh: number;
@@ -161,7 +168,9 @@ export interface BatteryBoxParams extends PackParams {
 
 export const defaults: BatteryBoxParams = {
   ...packDefaults,
-  postPackGap: 2,
+  postPackGap: 0.5,
+  postNutGap: 1,
+  postRodGap: 2,
   packMarginLow: 7.9,
   packMarginHigh: 7.9,
   packPocketDepth: 8,
@@ -325,6 +334,14 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     !frame.wallRects.some((r) => rectsOverlap(r, pocketRect)),
     'the pack pocket reaches a panel groove (raise packMarginLow or packMarginHigh)',
   );
+  // Each rod and its nut and washer beside the posts, a corner of the nut turned to them, the
+  // pack pushed against its pocket wall toward them.
+  const rodToPost = g.postPackGap + pd.rodInset - g.packPocketClearance;
+  check(
+    rodToPost - Math.max(pd.rodNutR, g.rodWasherD / 2) >= g.postNutGap,
+    "a rod's nut or washer comes within postNutGap of the posts (raise postPackGap or rodNutWall)",
+  );
+  check(rodToPost - g.rodDiameter / 2 >= g.postRodGap, 'a rod comes within postRodGap of the posts (raise postPackGap or rodNutWall)');
   // Rigframe checks this only for a stack of its own; the middle plate here is one too.
   check(
     2 * p.panelGrooveDepth < t,

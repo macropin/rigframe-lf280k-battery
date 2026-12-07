@@ -2,7 +2,8 @@
  * The battery box's own cases:
  *
  *   - the frame clears what it holds: both bays' posts and panels clear the pack and the
- *     BMS, and the plates' pockets and holes clear them too;
+ *     BMS, and the plates' pockets and holes clear them too; each rod clears the posts by
+ *     `postRodGap` and its nuts and washers by `postNutGap`, the pack pushed either way;
  *   - the pack is captive: it floats `packPocketClearance` off each pocket floor and wall,
  *     each end plate off the step to the channel and the cells off the channel's sides,
  *     probed from both sides;
@@ -67,6 +68,34 @@ describe('the frame clears what it holds', () => {
     for (const plate of plates) {
       empty(shared(plate.shape, packShape), `${plate.name} into the pack`);
       empty(shared(plate.shape, bms), `${plate.name} into the BMS`);
+    }
+  });
+
+  test('each rod clears the posts by postRodGap, its nuts and washers by postNutGap, the pack pushed against either pocket wall, probed from both sides', () => {
+    const c = g.packPocketClearance;
+    // Nearest, a nut's corner turned to the posts; the rod in from it by the nut's corner radius.
+    const nutGap = g.postPackGap + g.rodNutWall - c;
+    const rodGap = nutGap + b.pack.rodNutR - g.rodDiameter / 2;
+    assert.ok(nutGap >= g.postNutGap, `the nuts ${nutGap} mm off the posts`);
+    assert.ok(rodGap >= g.postRodGap, `the rods ${rodGap} mm off the posts`);
+    const of = (kind: string) => all(seated.filter((part) => part.kind === kind).map((part) => part.shape));
+    const [rods, fasteners] = [of('rod'), of('fastener')];
+    for (const side of [-1, 1]) {
+      const beside = all(
+        b.frame.placements
+          .map((pl, i) => ({ pl, post: posts.find((q) => q.name === `post-0-${i}`)! }))
+          .filter(({ pl }) => Math.sign(pl.x - W / 2) === side)
+          .map(({ post }) => post.shape),
+      );
+      // The pack pushed against its pocket wall, then on by the gap less or more a probe.
+      const toward = (shape: Shape3D, gap: number) => shared(translate(shape, [side * (c + gap), 0, 0]), beside);
+      for (const [what, shape, gap] of [
+        ['nuts and washers', fasteners, nutGap],
+        ['rods', rods, rodGap],
+      ] as const) {
+        empty(toward(shape, gap - 0.05), `the ${what} short of the posts`);
+        assert.ok(toward(shape, gap + 0.05) > EMPTY, `the ${what} past the gap into the posts`);
+      }
     }
   });
 
@@ -333,8 +362,11 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a negative margin', { packMarginLow: -1 }, /packMarginLow and packMarginHigh must be non-negative/],
   ['a BMS bay of no height', { bmsBayHeight: 0 }, /bmsBayHeight must be positive/],
   ['pockets deeper than the pack', { packPocketDepth: 200 }, /the pack pockets are deeper than the pack is tall/, { plateThickness: 300 }],
-  ['a pocket into the corner posts', { postPackGap: 0 }, /the pack pocket reaches a post or the plate edge/],
-  ['a pocket out through the plate end', { packMarginLow: 0, packPocketClearance: 1 }, /the pack pocket reaches a post or the plate edge/],
+  ['a pocket into the corner posts', { postPackGap: 0.4 }, /the pack pocket reaches a post or the plate edge/],
+  ['a pocket out through the plate end', { packMarginLow: 0, packPocketClearance: 1, postPackGap: 1 }, /the pack pocket reaches a post or the plate edge/],
+  ['nuts nearer the posts than postNutGap', { postNutGap: 3 }, /a rod's nut or washer comes within postNutGap of the posts/],
+  ['washers nearer the posts than postNutGap', { rodWasherD: 16, rodNutWall: 4, postNutGap: 3 }, /a rod's nut or washer comes within postNutGap of the posts/],
+  ['rods nearer the posts than postRodGap', { postRodGap: 6 }, /a rod comes within postRodGap of the posts/],
   ['a pocket into the end grooves', { packMarginLow: 3 }, /the pack pocket reaches a panel groove/],
   ['grooves meeting through the middle plate', {}, /panel grooves on both faces of the middle plate/, { panelGrooveDepth: 8 }],
   ['a BMS taller than its bay', { bmsThickness: 66 }, /the BMS is thicker than its bay is tall/],
@@ -342,7 +374,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['BMS cable bends into the corner posts', { bmsClearanceLength: 300 }, /cable bends do not fit between the corner posts/],
   ['BMS cable bends shorter than its body', { bmsClearanceLength: 200 }, /cable bends do not fit between the corner posts/],
   ['a BMS mounting pattern off its body', { bmsHoleSpacingW: 148 }, /mounting pattern runs off its body/],
-  ['BMS mounting holes outside the pocket', { bmsWidth: 203, bmsHoleSpacingW: 198 }, /mounting holes fall outside the pack pocket/],
+  ['BMS mounting holes outside the pocket', { bmsWidth: 180, bmsHoleSpacingW: 175 }, /mounting holes fall outside the pack pocket/],
   ['a BMS cable hole outside the pocket', { bmsPowerHoleSetback: 50 }, /a BMS cable hole falls outside the pack pocket/],
   ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 25 }, /a hole in the middle plate opens onto an end plate/],
   ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS body/],

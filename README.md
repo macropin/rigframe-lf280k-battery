@@ -183,7 +183,10 @@ The box is two bays of one Rigframe frame: the pack bay, the middle plate, and t
 it. Its size is the pack's, worked out in [`design()`](src/battery-box.ts) rather than set:
 
 - **`boxWidth`** is the end plate's width and, either side, a post and `postPackGap`. The pack
-  clears every post across the box, the corner posts included.
+  clears every post across the box, the corner posts included. `postPackGap` is the least the
+  pocket allows, its edge at the posts' faces. Pushed against its pocket wall, the pack keeps each
+  rod `postRodGap` off the posts, room for the PVC hose it runs in, and its nuts and washers
+  `postNutGap`.
 - **`boxDepth`** is the pack from rod tip to rod tip, with its longest stack, and `packMarginLow` /
   `packMarginHigh` at its ends. Since the pack clears every post across the box, a post's place along it does not matter:
   the end plates stand right beside the corner posts, and the depth takes no post at all.
@@ -191,7 +194,7 @@ it. Its size is the pack's, worked out in [`design()`](src/battery-box.ts) rathe
   (`bmsBayHeight`) and the top plate. The pack bay is the end plate's height less the two pocket
   depths, plus the pocket clearance top and bottom.
 
-As built, the box is 253.4 × 340.5 × 330.5 mm, with a 217.5 mm pack bay.
+As built, the box is 250.4 × 340.5 × 330.5 mm, with a 217.5 mm pack bay.
 
 The plates are the stock 8 mm and the pocket's depth again (`plateThickness`), so a full 8 mm
 stays under each pocket's floor. There is a mid-span post on each long side (`postsAlongDepth`):
@@ -345,7 +348,7 @@ breaks one throws a `DesignError` naming the parameter to change.
 | File | Checks |
 | --- | --- |
 | [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; the slab's corner chamfers and each rib's chamfer and rounded ends, probed from both sides; the pads `padHeight` off the face and `padSpan` deep, the edge chamfer filled under them, and the inner face stepped back `takeUp` beside the cells, probed from both sides; the end plate's closed form, whatever its ribs, pads, corners and edges; a washer and a nut on each rod's end, on its landing, the rod flush with the nut; the stack between the plates, nothing running into anything; a shorter stack raising the pads by half what it leaves, the pack as long pad to pad; every pack check, passing and failing with its own message |
-| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off its sides, probed both ways; a bolt clean up every column; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts and holes, its cables dropping clear of the pack; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; the SB175 on the plate behind its nose, flush with the edge chamfer, its bolts through it and the plate, each nut clear of a cable lying on the BMS, each of its cables through a hole of its own with room to turn onto the BMS; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it and its pocket as they are, its end plates held in the same slots; the bill of materials |
+| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts and washers `postNutGap`, the pack pushed against either pocket wall; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off its sides, probed both ways; a bolt clean up every column; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts and holes, its cables dropping clear of the pack; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; the SB175 on the plate behind its nose, flush with the edge chamfer, its bolts through it and the plate, each nut clear of a cable lying on the BMS, each of its cables through a hole of its own with room to turn onto the BMS; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it and its pocket as they are, its end plates held in the same slots; the bill of materials |
 | [`sb175.test.ts`](tests/sb175.test.ts) | The SB175's housing ([`sb175.ts`](src/sb175.ts)): the datasheet's size; its nose clear of its base, flush with its top; its mounting holes right through it, `sb175RearOffset` from its rear, an M6 nut dropping into the pocket over each; a contact cavity and a cable entry in each lobe; the ribs; + on the lobe at -x |
 | [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed, and export; each view places what it should, and explodes as the models do |
 | [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |
