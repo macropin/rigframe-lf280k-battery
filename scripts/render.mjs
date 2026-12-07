@@ -46,6 +46,7 @@ const COLOURS = {
   rod: '#696969',
   fastener: '#a0a5ad',
   device: '#b22222',
+  cable: '#3a3a3a',
   part: '#b8b8b8',
 };
 /** The default view: from the front right, above. */

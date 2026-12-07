@@ -12,6 +12,11 @@
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
  *   - the BMS and the SB175 bolt down clear of what is round them, and the BMS's cables drop
  *     clear of the pack, each through a hole in line with where it leaves the BMS or the SB175;
+ *   - the heavy cables: the pack's two ends on the BMS's P- side, each cell's terminals taken
+ *     once; each lead as long as it is, the B- a little shorter; each bent no tighter than it
+ *     may, its lug on what it is bolted to; and each, as a solid, clear of the plates, the
+ *     posts and panels, the pack, its busbars, the BMS, its bolts' nuts, the SB175 and the
+ *     others, but where two lugs are bolted together;
  *   - the panels lock into their posts: each seats clear of every post and plate, and pulled
  *     away from either of its posts along its length, a lip meets that post's shoulder, where
  *     a plain panel slides free;
@@ -26,10 +31,12 @@ import './kernel.js';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { compound, cylinder, getBounds, translate, type Shape3D } from 'brepjs';
-import { boxBetween, DesignError } from 'rigframe';
+import { compound, cylinder, getBounds, intersect, translate, unwrap, type Shape3D } from 'brepjs';
+import { boxBetween, DesignError, fuseSolids } from 'rigframe';
 
-import { batteryBox, design, type BatteryBoxParams, type BatteryBoxPart, type FrameParams } from '../src/battery-box.js';
+import { batteryBox, design, type BatteryBoxParams, type BatteryBoxPart, type FrameParams, type Hole } from '../src/battery-box.js';
+import { bmsBootEnds, bmsCableLength, bmsCableZ } from '../src/bms.js';
+import { cableLength, legSpare } from '../src/cables.js';
 import { printables } from '../src/parts.js';
 import { sb175LobeX } from '../src/sb175.js';
 import { volumes } from '../src/volumes.js';
@@ -39,6 +46,19 @@ const EMPTY = 1e-6;
 const near = (a: number, b: number, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
 const empty = (v: number, what: string) => assert.ok(v < EMPTY, `${what}: ${v} mm³, expected none`);
 const all = (shapes: readonly Shape3D[]) => compound([...shapes]);
+/** A plug in a hole, `h` tall from `z`, `less` in from its edge: a slot's is its two round ends and the run between. */
+const plug = (hole: Hole, z: number, h: number, less = 0): Shape3D => {
+  const r = hole.d / 2 - less;
+  const run = ((hole.len ?? hole.d) - hole.d) / 2;
+  const end = (dy: number) => cylinder(r, h, { at: [hole.at[0], hole.at[1] + dy, z] });
+  if (run === 0) return end(0);
+  return fuseSolids([end(-run), end(run), boxBetween(hole.at[0] - r, hole.at[1] - run, z, hole.at[0] + r, hole.at[1] + run, z + h)]);
+};
+/** Whether two shapes' bounds overlap: only then can they share any volume. */
+const meet = (u: Shape3D, w: Shape3D) => {
+  const [a, c] = [getBounds(u), getBounds(w)];
+  return a.xMin < c.xMax && c.xMin < a.xMax && a.yMin < c.yMax && c.yMin < a.yMax && a.zMin < c.zMax && c.zMin < a.zMax;
+};
 
 const b = batteryBox;
 const g = b.params;
@@ -244,23 +264,22 @@ describe('what bolts to the plates', () => {
   test("the BMS's cables drop through the middle plate clear of the end plates, over the cells", () => {
     // A cable as fat as its hole, 10 mm down from the pocket's ceiling.
     const ceiling = b.midZ + g.packPocketDepth;
-    for (const h of b.bmsCableHoles) {
-      const cable = cylinder(h.d / 2, 10, { at: [h.at[0], h.at[1], ceiling - 10] });
-      empty(shared(cable, packShape), `the cable through the hole at ${h.at} onto the pack`);
-    }
+    for (const h of b.bmsCableHoles) empty(shared(plug(h, ceiling - 10, 10), packShape), `the cable through the hole at ${h.at} onto the pack`);
   });
 
-  test("the B+ comes up in line with the SB175's +, the B- goes down in line with the BMS's B- cable, both at -x, so no cable crosses", () => {
+  test("the B+ hole is past the BMS's connector end in line with the SB175's +, and the B-'s slot beside the case in line with its B-, both at -x; none on the P- side", () => {
     // The SB175's + is at -x (tests/sb175.test.ts), and so is the BMS's B- (tests/bms.test.ts).
     const [bPlus, bMinus] = b.bmsCableHoles;
     near(bPlus!.at[0], b.sb175CableHoles[0]!.at[0]);
+    near(bPlus!.at[1], b.bmsRect[1] - g.bmsPowerHoleSetback);
+    near(bPlus!.d, g.bmsPowerHoleD);
     near(bMinus!.at[0], W / 2 - g.bmsCableXOff);
-    assert.ok(bPlus!.at[0] < W / 2 && bMinus!.at[0] < W / 2, 'a power hole is not on the SB175\'s + side');
-    for (const h of [bPlus!, bMinus!]) assert.ok(h.at[1] < b.bmsRect[1], `the power hole at ${h.at} is not past the BMS's connector end`);
-    // The B- cable comes out over its hole, and the P- clear of both.
-    const over = (x: number) => cylinder(g.bmsPowerHoleD / 2, g.bmsThickness, { at: [x, bMinus!.at[1], b.bmsFloorZ] });
-    assert.ok(shared(over(bMinus!.at[0]), b.theBms()) > EMPTY, 'the B- cable does not come out over its hole');
-    empty(shared(over(W / 2 + g.bmsCableXOff), compound(b.bmsCableHoles.map((h) => cylinder(h.d / 2, 1, { at: [h.at[0], h.at[1], 0] })))), 'a hole under the P- cable');
+    near(bMinus!.d, g.bmsPowerHoleD);
+    assert.ok(bMinus!.len! > g.bmsPowerHoleD, "the B-'s hole is not a slot along the box");
+    assert.ok(bPlus!.at[1] < b.bmsRect[1], "the B+ hole is not past the BMS's connector end");
+    const [, bootFar] = bmsBootEnds();
+    assert.ok(bMinus!.at[1] - bMinus!.len! / 2 > b.bmsRect[1] + bootFar, "the B-'s slot is not past its boot");
+    for (const h of b.bmsCableHoles) assert.ok(h.at[0] < W / 2, `the hole at ${h.at} is on the P- side`);
   });
 
   test("the balance hole is past the BMS's far end, in line with its balance socket", () => {
@@ -271,10 +290,14 @@ describe('what bolts to the plates', () => {
 
   test('every hole in the middle plate goes right through it', () => {
     const middle = plates.find((part) => part.name === 'middle-plate')!.shape;
-    for (const h of [...b.bmsBoltHoles, ...b.bmsCableHoles]) {
-      const plug = cylinder(h.d / 2 - 0.01, t + 2, { at: [h.at[0], h.at[1], b.midZ - 1] });
-      empty(shared(plug, middle), `the hole at ${h.at}`);
-    }
+    for (const h of [...b.bmsBoltHoles, ...b.bmsCableHoles]) empty(shared(plug(h, b.midZ - 1, t + 2, 0.01), middle), `the hole at ${h.at}`);
+  });
+
+  test('no two holes in the middle plate run into each other', () => {
+    const holes = [...b.bmsBoltHoles, ...b.bmsCableHoles];
+    holes.forEach((h, i) =>
+      holes.slice(i + 1).forEach((o) => empty(shared(plug(h, 0, 1), plug(o, 0, 1)), `the holes at ${h.at} and ${o.at}`)),
+    );
   });
 
   test('the SB175 stands on the top plate behind its nose, its mating face flush with the top of the edge chamfer', () => {
@@ -323,13 +346,129 @@ describe('what bolts to the plates', () => {
   });
 });
 
-describe('the panels', () => {
-  /** Whether two shapes' bounds overlap: only then can they share any volume. */
-  const meet = (u: Shape3D, w: Shape3D) => {
-    const [a, c] = [getBounds(u), getBounds(w)];
-    return a.xMin < c.xMax && c.xMin < a.xMax && a.yMin < c.yMax && c.yMin < a.yMax && a.zMin < c.zMax && c.zMin < a.zMax;
-  };
+describe('the heavy cables', () => {
+  const w = b.wiring;
+  const routes = w.routes;
+  const cables = b.cables();
+  const cable = (name: string) => cables.find((part) => part.name === name)!.shape;
+  const terminalTop = b.packAt[2] + g.cellHeightTotal;
 
+  test("the pack's negative is on its last cell and its positive on its first, both on the BMS's P- side, and every cell's two terminals are taken once", () => {
+    const n = g.stackCellCount;
+    assert.equal(w.negative.cell, n - 1);
+    assert.equal(w.positive.cell, 0);
+    for (const q of [w.negative, w.positive]) assert.ok(q.at[0] > W / 2, `the pack's end at ${q.at} is not on the P- side`);
+    assert.deepEqual(w.busbars.map((q) => q.cell), [...Array(n - 1).keys()]);
+    for (let cell = 0; cell < n; cell++) {
+      const taken = [
+        ...w.busbars.filter((q) => q.cell === cell || q.cell === cell - 1),
+        ...[w.negative, w.positive].filter((q) => q.cell === cell),
+      ].map((q) => Math.sign(q.at[0] - W / 2));
+      assert.deepEqual(taken.sort(), [-1, 1], `cell ${cell}'s terminals`);
+    }
+  });
+
+  test('each lead leaves its boot turned round and is as long as it is, the B- at most bmsCableSlack shorter', () => {
+    const [, bootFar] = bmsBootEnds();
+    const lead = bmsCableLength(b.bmsSpec).back;
+    near(lead, g.bmsBodyLength + g.bmsCableReachBack - bootFar);
+    for (const [c, side] of [[routes.bMinus, -1], [routes.pMinus, 1]] as const) {
+      const [x, y, z] = c.points[0]!;
+      near(x, W / 2 + side * g.bmsCableXOff);
+      near(y, b.bmsRect[1] + bootFar);
+      near(z, b.bmsFloorZ + bmsCableZ(b.bmsSpec));
+    }
+    near(cableLength(routes.pMinus), lead);
+    near(cableLength(routes.bMinus), lead - w.bMinusSlack);
+    assert.ok(w.bMinusSlack >= 0 && w.bMinusSlack <= g.bmsCableSlack, `the B- is ${w.bMinusSlack} mm shorter than its lead`);
+  });
+
+  test('each bends no tighter than it may, its lug straight', () => {
+    for (const [name, c] of Object.entries(routes)) {
+      for (const spare of legSpare(c)) assert.ok(spare >= -1e-6, `${name} bends too tight: ${spare} mm`);
+      const [p, q] = c.points.slice(-2);
+      near(p![2], q![2]);
+    }
+  });
+
+  test("each lug lies on what it is bolted to: the B- on the pack's negative, the SB175's + on its positive, its - on the P-'s on the BMS's top", () => {
+    const end = (c: { points: readonly (readonly number[])[] }) => c.points[c.points.length - 1]!;
+    const bmsTop = b.bmsFloorZ + g.bmsThickness;
+    for (const [c, q, d] of [
+      [routes.bMinus, w.negative, g.bmsCableD],
+      [routes.bPlus, w.positive, g.sb175CableD],
+    ] as const) {
+      near(end(c)[0]!, q.at[0]);
+      near(end(c)[1]!, q.at[1]);
+      near(end(c)[2]!, terminalTop + d / 2);
+    }
+    for (const k of [0, 1]) near(end(routes.sbMinus)[k]!, end(routes.pMinus)[k]!);
+    near(end(routes.pMinus)[2]!, bmsTop + g.bmsCableD / 2);
+    near(end(routes.sbMinus)[2]!, bmsTop + g.sb175CableD / 2);
+  });
+
+  test("the SB175's two come down through their holes in the top plate, its + on down through the B+ hole, and the B- down through its slot", () => {
+    const [plus, minus] = b.sb175CableHoles;
+    for (const [c, h] of [[routes.bPlus, plus!], [routes.sbMinus, minus!]] as const) {
+      near(c.points[0]![0], h.at[0]);
+      near(c.points[0]![1], h.at[1]);
+      near(c.points[0]![2], b.boxHeight);
+    }
+    // Where each crosses the middle plate, it is inside its hole.
+    const middle = boxBetween(0, 0, b.midZ + g.packPocketDepth, W, D, b.bmsFloorZ);
+    for (const [name, h] of [['sb175-plus', b.bmsCableHoles[0]!], ['bms-b-minus', b.bmsCableHoles[1]!]] as const) {
+      const through = unwrap(intersect(cable(name), middle, { unsafe: true }));
+      near(vol(through), shared(through, plug(h, b.midZ, t)), 1e-6);
+    }
+  });
+
+  test('each clears the plates, the posts and panels, the pack, its busbars, the BMS, its bolts’ nuts and the SB175', () => {
+    const ceiling = b.midZ + g.packPocketDepth;
+    const nuts = b.bmsBoltHoles.map((h) => ({ name: `the nut at ${h.at}`, shape: cylinder(3.2, 10, { at: [h.at[0], h.at[1], ceiling - 10] }) }));
+    const busbars = w.busbarRects.map((q) => ({ name: 'a busbar', shape: boxBetween(q[0], q[1], terminalTop, q[2], q[3], terminalTop + g.stackBusbarHeight) }));
+    const round = [
+      ...plates,
+      ...posts,
+      ...panels,
+      ...seated,
+      ...busbars,
+      ...nuts,
+      { name: 'bms', shape: b.theBms() },
+      { name: 'sb175', shape: b.theSb175() },
+    ];
+    for (const c of cables) {
+      for (const part of round) if (meet(c.shape, part.shape)) empty(shared(c.shape, part.shape), `${c.name} into ${part.name}`);
+    }
+  });
+
+  test("none runs into another, but where the SB175's - is bolted to the P-, lug on lug", () => {
+    cables.forEach((c, i) =>
+      cables.slice(i + 1).forEach((o) => {
+        const both = unwrap(intersect(c.shape, o.shape, { unsafe: true }));
+        if (vol(both) < EMPTY) return;
+        assert.deepEqual([c.name, o.name].sort(), ['bms-p-minus', 'sb175-minus'], `${c.name} into ${o.name}`);
+        // Only over their lugs, round the junction.
+        const q = getBounds(both);
+        const reach = Math.max(g.bmsLugLen, g.sb175LugLen);
+        for (const [lo, hi, k] of [[q.xMin, q.xMax, 0], [q.yMin, q.yMax, 1]] as const) {
+          assert.ok(lo >= w.junction[k] - reach && hi <= w.junction[k] + reach, `${c.name} and ${o.name} meet off their lugs`);
+        }
+      }),
+    );
+  });
+
+  test('ride in the box with the BMS, kind cable', () => {
+    const fitted = b.assembly().filter((part) => part.kind === 'cable');
+    assert.deepEqual(fitted.map((part) => part.name).sort(), ['bms-b-minus', 'bms-p-minus', 'sb175-minus', 'sb175-plus']);
+    const [still, spread] = [b.assembly(0), b.assembly(10)];
+    for (const part of fitted) {
+      const [u, v] = [still, spread].map((parts) => getBounds(parts.find((q) => q.name === part.name)!.shape));
+      near(v!.zMin - u!.zMin, 20);
+    }
+  });
+});
+
+describe('the panels', () => {
   test('each seats in its grooves, a lip down each end, clear of every post and plate', () => {
     for (const bay of [0, 1] as const) for (const bp of b.bayPanels(bay)) assert.equal(bp.lips?.length, 2);
     for (const panel of panels) {
@@ -395,8 +534,6 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['grooves meeting through the middle plate', {}, /panel grooves on both faces of the middle plate/, { panelGrooveDepth: 8 }],
   ['a BMS taller than its bay', { bmsThickness: 66 }, /the BMS is thicker than its bay is tall/],
   ['a BMS into the mid-span posts', { bmsWidth: 210 }, /the BMS runs into the posts/],
-  ['BMS cable bends into the corner posts', { bmsClearanceLength: 300 }, /cable bends do not fit between the corner posts/],
-  ['BMS cable bends shorter than its body', { bmsClearanceLength: 200 }, /cable bends do not fit between the corner posts/],
   ['a BMS case wider than its boots', { bmsBodyWidth: 160 }, /the BMS's case does not fit its terminal boots and brackets/],
   ['a BMS case shorter than its boots', { bmsBodyLength: 90 }, /the BMS's case does not fit its terminal boots and brackets/],
   ['BMS brackets out past its boots', { bmsHoleSpacingW: 148 }, /mounting pattern runs under its case or off its brackets/],
@@ -405,12 +542,12 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['BMS cables into its case', { bmsCableXOff: 55 }, /B- and P- cables run into its case or out past its terminal boots/],
   ['BMS cables out past its boots', { bmsCableD: 18 }, /B- and P- cables run into its case or out past its terminal boots/],
   ['a BMS balance socket off its far end', { bmsBalanceSocketXOff: 46 }, /balance socket runs off its far end/],
-  ['BMS power holes narrower than its cables', { bmsPowerHoleD: 14 }, /the BMS's power holes are narrower than its cables/],
+  ['BMS studs outside their boots', { bmsCableReach: 400 }, /the BMS's B- and P- cables' reaches put their studs outside their terminal boots/],
+  ['BMS power holes narrower than its cables', { bmsPowerHoleD: 14 }, /the BMS's power holes are narrower than its B- or the SB175's \+/],
   ['BMS mounting holes outside the pocket', { bmsWidth: 190, bmsHoleSpacingW: 175 }, /mounting holes fall outside the pack pocket/],
   ['a BMS cable hole outside the pocket', { bmsPowerHoleSetback: 50 }, /a BMS cable hole falls outside the pack pocket/],
   ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 30 }, /a hole in the middle plate opens onto an end plate/],
-  ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS body/],
-  ['two BMS cable holes running together', { bmsBodyWidth: 60, bmsCableXOff: 38, bmsBalanceSocketXOff: 20 }, /two holes in the middle plate run into each other/],
+  ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS/],
   ['an SB175 nose longer than its housing', { sb175NoseLen: 80 }, /the SB175's nose does not fit its housing/],
   ['an SB175 nose taller than its housing', { sb175NoseH: 26 }, /the SB175's nose does not fit its housing/],
   ['an SB175 too narrow for its lobes', { sb175BodyW: 25 }, /the SB175's housing is too small for its web and its two lobes/],
@@ -427,6 +564,18 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['SB175 cables with no room to turn onto the BMS', { bmsBayHeight: 60 }, /the SB175's cables have no room to turn onto the BMS/],
   ['SB175 cables bent too gently for the bay', { sb175CableBendR: 30 }, /the SB175's cables have no room to turn onto the BMS/],
   ['a joiner longer than the BMS bay', { joinerLength: 70 }, /joinerLength must be positive and fit in the shorter bay/],
+  // The heavy cables (src/wiring.ts).
+  ['an odd number of cells, for a 4S BMS', { stackCellCount: 5, stackLenMax: 364 }, /the pack's positive comes out on the BMS's B- side/],
+  ['a B- too short for the pack', { bmsCableReachBack: 90 }, /the BMS's B- does not reach the pack's negative/],
+  ['a B- longer than any route', { bmsCableReachBack: 140 }, /the BMS's B- is longer than any route to the pack's negative/],
+  ['a B- that could only cross a BMS nut', { bmsCableReachBack: 115 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
+  ['a B- with no slack to clear a nut', { bmsCableSlack: 1 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
+  ['busbars too tall for the B- to cross', { stackBusbarHeight: 15 }, /the BMS's B- finds no way to the pack's negative .* clears a busbar/],
+  ['leads too stiff for the B- to drop and turn', { bmsCableBendR: 60 }, /the BMS's B- (has no room to drop|does not reach)/],
+  ['an SB175 + dropping onto the middle plate', { bmsPowerHoleSetback: 19 }, /the SB175's \+ runs into the middle plate/],
+  ['an SB175 + wider than the B+ hole', { bmsPowerHoleD: 16 }, /the SB175's \+ runs into the middle plate/],
+  ['an SB175 - lug too long to turn onto the P-', { sb175LugLen: 80 }, /the SB175's - bends tighter than it may/],
+  ['an SB175 - too far forward to reach the P-', { sb175CableHoleSetback: 100 }, /the SB175's - cannot reach the BMS's P- on its top/],
   // The library's own checks still run, on the frame the box sizes.
   ['a post too small for its rounded corner', {}, /the rounded corner radius exceeds the post size/, { postSize: 15 }],
 ];
@@ -453,9 +602,8 @@ describe('the box is sized from the pack', () => {
   });
 
   test('a longer stack makes a longer box', () => {
-    const more = g.cellThickness + g.stackSeparatorT;
-    const longer = design({ stackCellCount: g.stackCellCount + 1, stackLenMax: g.stackLenMax + more });
-    near(longer.frame.params.boxDepth, D + more);
+    const longer = design({ cellThickness: g.cellThickness + 1, stackLenMax: g.stackLenMax + g.stackCellCount });
+    near(longer.frame.params.boxDepth, D + g.stackCellCount);
   });
 
   test('a shorter stack leaves it as it is, centred in its pocket, the end plates taking up the rest', () => {
@@ -523,5 +671,18 @@ describe('the bill of materials', () => {
     const seat = p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight;
     near(length('column-bolt') + length('stud') + length('bms-column-bolt'), b.boxHeight - 2 * seat);
     near(length('stud'), t + g.joinerLength);
+  });
+
+  test("measures the SB175's cables along their routes, top plate to lug", () => {
+    const length = (part: string) => rows.find((row) => row.part === part)!.length!;
+    assert.equal(qty('sb175-plus-cable'), 1);
+    assert.equal(qty('sb175-minus-cable'), 1);
+    near(length('sb175-plus-cable'), cableLength(b.wiring.routes.bPlus));
+    near(length('sb175-minus-cable'), cableLength(b.wiring.routes.sbMinus));
+    // Each no shorter than straight down from the top plate's top face to its lug.
+    for (const [part, c] of [['sb175-plus-cable', b.wiring.routes.bPlus], ['sb175-minus-cable', b.wiring.routes.sbMinus]] as const) {
+      const [a, z] = [c.points[0]!, c.points[c.points.length - 1]!];
+      assert.ok(length(part) >= Math.hypot(a[0] - z[0], a[1] - z[1], a[2] - z[2]), part);
+    }
   });
 });

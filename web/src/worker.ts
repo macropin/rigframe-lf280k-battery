@@ -43,6 +43,7 @@ const COLOURS: Readonly<Record<PartKind, string>> = {
   rod: '#696969',
   fastener: '#a0a5ad',
   device: '#b22222',
+  cable: '#3a3a3a',
 };
 
 function send(message: WorkerMessage, transfer: Transferable[] = []): void {

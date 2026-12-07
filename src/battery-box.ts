@@ -7,7 +7,8 @@
  * plate's underside, so once the box is bolted up it is captive on every axis with
  * no cradle of its own. The middle plate is drilled for the BMS's mounting pattern
  * and for its cables to drop into the pack bay; the top plate for the SB175 and its
- * cable.
+ * cables. The heavy cables between the pack, the BMS and the SB175 are routed through
+ * the box and checked clear of it (./wiring.ts).
  *
  * The box is sized from the pack: `boxWidth` clears every post either side of it,
  * `boxDepth` is its rod-tip-to-rod-tip length with the longest stack it is sized for
@@ -53,9 +54,11 @@ import {
   type Vec2,
 } from 'rigframe';
 
-import { bmsChecks, bmsHoleYs, bmsUnit, type BmsSpec } from './bms.js';
-import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, type PackParams } from './pack.js';
+import { bmsChecks, bmsFootprint, bmsHoleYs, bmsUnit, type BmsSpec } from './bms.js';
+import { cableLength, cableSolid, type Cable, type Obstacle } from './cables.js';
+import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, stackLayout, type PackParams } from './pack.js';
 import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, type Sb175Spec } from './sb175.js';
+import { wiring } from './wiring.js';
 
 // ---------------------------------------------------------------------------
 // The frame
@@ -128,8 +131,6 @@ export interface BatteryBoxParams extends PackParams {
   /** ⚠ Its case: across, and end to end, fins and all. */
   readonly bmsBodyWidth: number;
   readonly bmsBodyLength: number;
-  /** Its length with room for the cables to bend at each end. */
-  readonly bmsClearanceLength: number;
   /** ⚠ Its thickness, the undersides of its brackets to the tops of its fins. */
   readonly bmsThickness: number;
   /** ⚠ Its four mounting holes, two in each bracket across its underside, beside its case: across its width, along its length, and the near pair in from its connector end. */
@@ -138,14 +139,32 @@ export interface BatteryBoxParams extends PackParams {
   readonly bmsHoleEndOffset: number;
   /** The middle plate's hole for each: fits an M3 or M3.5 bolt. */
   readonly bmsBoltHoleD: number;
-  /** ⚠ Its B- (at -x) and P- (at +x) cables, out of the boots along its sides towards its connector end: each one's centre off its centreline, and its diameter over the heat-shrink at its root. */
+  /** ⚠ Its B- (at -x) and P- (at +x) cables, out of the boots along its sides: each one's centre off its centreline, and its diameter. */
   readonly bmsCableXOff: number;
   readonly bmsCableD: number;
+  /**
+   * ⚠ Each one's reach, laid straight on along the case from its connector end to the middle of
+   * its lug's hole; and turned round on its stud in its boot, laid straight back along the case,
+   * from its far end. In the box both are turned round.
+   */
+  readonly bmsCableReach: number;
+  readonly bmsCableReachBack: number;
+  /** ⚠ The tightest bend each is taken round, at its centreline. */
+  readonly bmsCableBendR: number;
+  /** ⚠ Each one's lug: its hole's centre to the end of its barrel, where the cable can start to bend. */
+  readonly bmsLugLen: number;
+  /** The most each may be longer than its route: what it takes up lying a little looser than its tightest bends. */
+  readonly bmsCableSlack: number;
   /** ⚠ Its balance socket, in its far end: its centre's offset from the centreline to the B- side, -x. */
   readonly bmsBalanceSocketXOff: number;
-  /** The BMS bay's clear height: the BMS, and room over it for the SB175's cables to turn onto it. */
+  /** The BMS bay's clear height: the BMS, and room over it for its P- and the SB175's cables to turn onto it. */
   readonly bmsBayHeight: number;
-  /** The two power cable holes past the BMS's connector end, both at -x: the BMS's B- down to the pack, in line with its B- cable, and the pack's B+ up to the SB175, in line with its + contact. Diameter, and body end to hole centre. */
+  /**
+   * The power holes in the middle plate: the B+ hole past the BMS's connector end, in line with
+   * the SB175's + contact, its cable dropping through it over that end; and the B-'s slot beside
+   * the case, as long as the B-'s slant through the plate needs. Their width, and the connector end
+   * to the B+ hole's centre.
+   */
   readonly bmsPowerHoleD: number;
   readonly bmsPowerHoleSetback: number;
   /** The balance lead hole past its far end, in line with its balance socket, the temperature sensor's lead down it too: diameter, and body end to hole centre. */
@@ -171,6 +190,11 @@ export interface BatteryBoxParams extends PackParams {
   /** A hole for each cable behind the housing, in line with its contact: diameter, and housing rear to hole centre. */
   readonly sb175CableHoleD: number;
   readonly sb175CableHoleSetback: number;
+  /** The lug crimped on the other end of each of its cables: its hole's centre to the end of its barrel. */
+  readonly sb175LugLen: number;
+
+  /** ⚠ The stack's busbars and the bolt heads on them: their height over the cells' terminals, for a cable crossing them to clear. */
+  readonly stackBusbarHeight: number;
 
   /** ⚠ The hex joiners' length: each stands against the middle plate, its bolt and the stud threading half into it. */
   readonly joinerLength: number;
@@ -188,18 +212,22 @@ export const defaults: BatteryBoxParams = {
   bmsWidth: 150,
   bmsBodyWidth: 100,
   bmsBodyLength: 219,
-  bmsClearanceLength: 270,
   bmsThickness: 32,
   bmsHoleSpacingW: 112,
   bmsHoleSpacingL: 183.5,
   bmsHoleEndOffset: 6,
   bmsBoltHoleD: 3.7,
   bmsCableXOff: 67.5,
-  bmsCableD: 15,
+  bmsCableD: 12,
+  bmsCableReach: 205,
+  bmsCableReachBack: 103,
+  bmsCableBendR: 34,
+  bmsLugLen: 35,
+  bmsCableSlack: 10,
   bmsBalanceSocketXOff: 32,
   bmsBayHeight: 65,
   bmsPowerHoleD: 22,
-  bmsPowerHoleSetback: 16,
+  bmsPowerHoleSetback: 23,
   bmsBalanceHoleD: 22,
   bmsBalanceHoleSetback: 15,
   sb175BodyLen: 79.6,
@@ -215,17 +243,19 @@ export const defaults: BatteryBoxParams = {
   sb175CableBendR: 25,
   sb175CableHoleD: 22,
   sb175CableHoleSetback: 25,
+  sb175LugLen: 40,
+  stackBusbarHeight: 10,
   joinerLength: 20,
 };
 
 /**
  * A part in place, coloured by kind in the previews: a printed `plate`, `post` or
  * `panel`; the pack's `cell`s, `separator`s and `rod`s; a bought-in `device` (the BMS,
- * the SB175).
+ * the SB175); a heavy `cable` on its route.
  */
 export interface BatteryBoxPart {
   readonly name: string;
-  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'fastener' | 'device';
+  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'fastener' | 'device' | 'cable';
   readonly shape: Shape3D;
 }
 
@@ -234,26 +264,36 @@ export interface BatteryBoxBomRow extends BomRow {
   readonly length?: number;
 }
 
-/** A hole drilled in a plate: its centre and diameter, in the plate's frame. */
+/** A hole through a plate, in the plate's frame: its centre and diameter, and, for a slot along the box, its length end to end. */
 export interface Hole {
   readonly at: Vec2;
   readonly d: number;
+  readonly len?: number;
 }
 
 const rectsOverlap = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const rectInside = (a: Rect, b: Rect) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
-/** A hole's bounding square, grown by `margin`. */
+/** How far a slot's ends' centres are from its centre: none for a round hole. */
+const holeRun = (h: Hole) => Math.max(0, ((h.len ?? h.d) - h.d) / 2);
+/** A hole's bounds, grown by `margin`. */
 const holeRect = (h: Hole, margin = 0): Rect => {
   const r = h.d / 2 + margin;
-  return [h.at[0] - r, h.at[1] - r, h.at[0] + r, h.at[1] + r];
+  return [h.at[0] - r, h.at[1] - r - holeRun(h), h.at[0] + r, h.at[1] + r + holeRun(h)];
 };
-const holesApart = (a: Hole, b: Hole) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) > (a.d + b.d) / 2;
+const holesApart = (a: Hole, b: Hole) =>
+  Math.hypot(a.at[0] - b.at[0], Math.max(0, Math.abs(a.at[1] - b.at[1]) - holeRun(a) - holeRun(b))) > (a.d + b.d) / 2;
 /** Whether a circle of radius `r` at `c` reaches into rect `q`. */
 const circleMeetsRect = (c: Vec2, r: number, q: Rect) =>
   Math.hypot(Math.max(q[0] - c[0], 0, c[0] - q[2]), Math.max(q[1] - c[1], 0, c[1] - q[3])) < r;
+/** Whether a hole, round or a slot, opens into rect `q`. */
+const holeMeetsRect = (h: Hole, q: Rect) => circleMeetsRect(h.at, h.d / 2, [q[0], q[1] - holeRun(h), q[2], q[3] + holeRun(h)]);
 const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
 /** An ISO 7089 M6 washer's thickness: under the nut on each of the SB175's bolts. */
 const M6_WASHER_T = 1.6;
+/** The BMS's bolts as a cable must clear them: an M3 nut round its corners, on the bolt's tail down to this far under the pocket's ceiling; and the head over its bracket. */
+const BMS_NUT_R = 3.2;
+const BMS_NUT_DROP = 10;
+const BMS_HEAD_R = 2.75;
 
 /**
  * The battery box from its parameters: `overrides` over `defaults`, and
@@ -374,6 +414,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     holeD: g.bmsBoltHoleD,
     cableXOff: g.bmsCableXOff,
     cableD: g.bmsCableD,
+    reach: g.bmsCableReach,
+    reachBack: g.bmsCableReachBack,
     balanceSocketXOff: g.bmsBalanceSocketXOff,
   };
   bmsChecks(bms);
@@ -389,10 +431,11 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     'the BMS runs into the posts across the box (it does not fit; check bmsWidth)',
   );
   check(
-    g.bmsClearanceLength >= g.bmsBodyLength && g.bmsClearanceLength <= D - 2 * s,
-    'the BMS and its cable bends do not fit between the corner posts (bmsClearanceLength)',
+    g.bmsPowerHoleD > Math.max(g.bmsCableD, g.sb175CableD),
+    "the BMS's power holes are narrower than its B- or the SB175's + (bmsPowerHoleD)",
   );
-  check(g.bmsPowerHoleD > g.bmsCableD, "the BMS's power holes are narrower than its cables (bmsPowerHoleD)");
+  /** What the BMS stands on or over the plate with, in plan: no hole may open under it. */
+  const bmsFoot: Rect[] = bmsFootprint(bms).map((q) => [centreX + q[0], bmsAt[1] + q[1], centreX + q[2], bmsAt[1] + q[3]]);
   const bmsBoltHoles: Hole[] = [-1, 1].flatMap((side) =>
     bmsHoleYs(bms).map((y): Hole => ({ at: [centreX + (side * g.bmsHoleSpacingW) / 2, bmsAt[1] + y], d: g.bmsBoltHoleD })),
   );
@@ -472,36 +515,90 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     "the SB175's cables have no room to turn onto the BMS under the top plate (raise bmsBayHeight, or check sb175CableD and sb175CableBendR)",
   );
 
-  // --- the BMS's cable holes ------------------------------------------------------------------
+  // --- the heavy cables, and the BMS's cable holes ---------------------------------------------
 
-  // Two power holes past the connector end, both on the BMS's B- side, at -x: the pack's B+ up to
-  // the SB175 in line with its + contact, then the BMS's B- down to the pack's negative in line
-  // with its B- cable. Its P- stays in the bay and meets the SB175's - at +x, so no cable crosses
-  // another. The balance hole past the far end, in line with the balance socket.
-  const powerY = bmsAt[1] - g.bmsPowerHoleSetback;
-  const bmsPowerHoles: Hole[] = [centreX + sb175LobeX(sb175, -1), centreX - g.bmsCableXOff].map((x) => ({
-    at: [x, powerY],
-    d: g.bmsPowerHoleD,
-  }));
+  // The B+ hole past the BMS's connector end, in line with the SB175's + contact, its cable over
+  // that end and down it to the pack's positive; the balance hole past the far end, in line with
+  // the balance socket. The B-'s slot beside the case is where its route takes it through the
+  // plate (./wiring.ts).
+  const bPlusHole: Hole = { at: [centreX + sb175LobeX(sb175, -1), bmsAt[1] - g.bmsPowerHoleSetback], d: g.bmsPowerHoleD };
   const bmsBalanceHole: Hole = {
     at: [centreX - g.bmsBalanceSocketXOff, bmsRect[3] + g.bmsBalanceHoleSetback],
     d: g.bmsBalanceHoleD,
   };
-  const bmsCableHoles = [...bmsPowerHoles, bmsBalanceHole];
-  // Each opens into the pocket's channel too, so its cable drops onto the terminal band; and no hole
-  // in the middle plate opens onto an end plate, under the BMS's body or into another.
+  // Each opens into the pocket's channel, so its cable drops onto the terminal band; and no hole
+  // in the middle plate opens onto an end plate, under the BMS or into another.
   check(
-    bmsCableHoles.every((h) => inPocket(holeRect(h))),
+    [bPlusHole, bmsBalanceHole].every((h) => inPocket(holeRect(h))),
     'a BMS cable hole falls outside the pack pocket (bmsPowerHoleSetback, bmsBalanceHoleSetback)',
   );
   check(
-    [...bmsBoltHoles, ...bmsCableHoles].every((h) => !slotRects.some((r) => circleMeetsRect(h.at, h.d / 2, r))),
+    [...bmsBoltHoles, bPlusHole, bmsBalanceHole].every((h) => !slotRects.some((q) => holeMeetsRect(h, q))),
     "a hole in the middle plate opens onto an end plate (reduce bmsPowerHoleSetback or bmsBalanceHoleSetback, or check the BMS's mounting pattern)",
   );
   check(
-    bmsCableHoles.every((h) => !circleMeetsRect(h.at, h.d / 2, bmsRect)),
-    'a BMS cable hole opens under the BMS body (raise bmsPowerHoleSetback or bmsBalanceHoleSetback)',
+    [bPlusHole, bmsBalanceHole].every((h) => !bmsFoot.some((q) => holeMeetsRect(h, q))),
+    'a BMS cable hole opens under the BMS (raise bmsPowerHoleSetback or bmsBalanceHoleSetback)',
   );
+
+  // The cells' centres along the box, and their terminals across it, the B- side first.
+  const cellY = stackLayout(g).cells.map((y) => packAt[1] + y + g.cellThickness / 2);
+  const cellX = packAt[0] + pd.epMargin;
+  const terminalX = (side: -1 | 1) => cellX + g.cellWidth / 2 + (side * g.cellTabDistance) / 2;
+  const last = stackLayout(g).cells[g.stackCellCount - 1]!;
+  /** What the cables must clear in the box besides the BMS and the pack: the end plates, the posts and the panels. */
+  const upTo = (q: Rect, z0: number, z1: number, name: string): Obstacle => ({ name, block: [[q[0], q[1], z0], [q[2], q[3], z1]] });
+  const endPlateRect = (y: number): Rect => [packAt[0], y, packAt[0] + pd.epWidth, y + g.epThickness];
+  const wired = wiring({
+    bms,
+    bmsAt: [centreX, bmsAt[1], bmsFloorZ],
+    leadBendR: g.bmsCableBendR,
+    leadLug: g.bmsLugLen,
+    leadSlack: g.bmsCableSlack,
+    sbD: g.sb175CableD,
+    sbBendR: g.sb175CableBendR,
+    sbLug: g.sb175LugLen,
+    sbHoles: [sb175CableHoles[0]!, sb175CableHoles[1]!],
+    topFace: boxHeight,
+    topZ,
+    midTop: bmsFloorZ,
+    midZ,
+    ceiling: midZ + g.packPocketDepth,
+    pocket: (x, y) => [...slotRects, channelRect].some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]),
+    bPlusHole,
+    midHoles: [bmsBalanceHole],
+    cellYs: cellY,
+    terminalXs: [terminalX(-1), terminalX(1)],
+    terminalR: g.cellTerminalD / 2,
+    terminalTop: packAt[2] + g.cellHeightTotal,
+    cells: [
+      [cellX, packAt[1] + stackLayout(g).cells[0]!, packAt[2]],
+      [cellX + g.cellWidth, packAt[1] + last + g.cellThickness, packAt[2] + g.cellHeightBody],
+    ],
+    stackBusbarHeight: g.stackBusbarHeight,
+    blocks: [
+      // Each end plate, its ribs and pads standing off its outer face.
+      ...[
+        [packAt[1] - pd.padHeight, packAt[1] + g.epThickness],
+        [packAt[1] + pd.assemblyLen - g.epThickness, packAt[1] + pd.assemblyLen + pd.padHeight],
+      ].map(([y0, y1]) => upTo([packAt[0], y0!, packAt[0] + pd.epWidth, y1!], packAt[2], packAt[2] + pd.epHeight, 'an end plate')),
+      ...postRects.map((q) => upTo(q, 0, boxHeight, 'a post')),
+      ...frame.wallRects.map((q) => upTo(q, 0, boxHeight, 'a wall panel')),
+    ],
+    bolts: bmsBoltHoles.map((h) => h.at),
+    nutR: BMS_NUT_R,
+    nutDrop: BMS_NUT_DROP,
+    headR: BMS_HEAD_R,
+  });
+  /** The B-'s slot, beside the case where its route crosses the plate. */
+  const bMinusSlot: Hole = wired.bMinusSlot;
+  check(
+    inPocket(holeRect(bMinusSlot)) &&
+      !slotRects.some((q) => holeMeetsRect(bMinusSlot, q)) &&
+      !bmsFoot.some((q) => holeMeetsRect(bMinusSlot, q)),
+    "the BMS's B- crosses the middle plate outside the pack pocket, over an end plate or under the BMS (bmsCableReachBack, bmsCableBendR)",
+  );
+  const bmsCableHoles: Hole[] = [bPlusHole, bMinusSlot, bmsBalanceHole];
   check(
     bmsCableHoles.every((h, i) => [...bmsBoltHoles, ...bmsCableHoles.slice(i + 1)].every((o) => holesApart(h, o))),
     'two holes in the middle plate run into each other (move the BMS cable holes)',
@@ -522,8 +619,13 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     return cache.get(key) as T;
   }
   const at = (shape: Shape3D, [x, y, z]: readonly [number, number, number]) => translate(shape, [x, y, z]);
-  /** A hole through a plate, z = 0..t. */
-  const drill = (h: Hole) => cylinder(h.d / 2, t + 2 * EPS, { at: [h.at[0], h.at[1], -EPS] });
+  /** A hole through a plate, z = 0..t: a slot is its two round ends and the run between them. */
+  const drill = (h: Hole): Shape3D[] => {
+    const run = holeRun(h);
+    const end = (dy: number) => cylinder(h.d / 2, t + 2 * EPS, { at: [h.at[0], h.at[1] + dy, -EPS] });
+    if (run === 0) return [end(0)];
+    return [end(-run), end(run), boxBetween(h.at[0] - h.d / 2, h.at[1] - run, -EPS, h.at[0] + h.d / 2, h.at[1] + run, t + EPS)];
+  };
   /** The pack pocket's negative, `z0` up by its depth: its outline round both slots and the channel. */
   const [s0, s1] = slotRects;
   const pocketOutline = Outline.polygon([
@@ -558,12 +660,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
    */
   const middlePlate = (): ValidSolid =>
     cached('middle-plate', () =>
-      cutTools(frame.plate('middle'), [pocket(-EPS), ...bmsBoltHoles.map(drill), ...bmsCableHoles.map(drill)]),
+      cutTools(frame.plate('middle'), [pocket(-EPS), ...bmsBoltHoles.flatMap(drill), ...bmsCableHoles.flatMap(drill)]),
     );
 
   /** The top plate: the stock plate (round counterbores on top), the SB175's mounting holes and a cable hole for each of its cables. */
   const topPlate = (): ValidSolid =>
-    cached('top-plate', () => cutTools(frame.plate('top'), [...sb175Holes, ...sb175CableHoles].map(drill)));
+    cached('top-plate', () => cutTools(frame.plate('top'), [...sb175Holes, ...sb175CableHoles].flatMap(drill)));
 
   /** A placement of each kind: a corner post, a mid-span post. */
   const placementOf = (kind: Placement['kind']) => {
@@ -631,8 +733,16 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   /** The pack seated in the bottom pocket. */
   const seatedPack = (): BatteryBoxPart[] => cached('seated-pack', () => pack().map((part) => ({ ...part, shape: at(part.shape, packAt) })));
 
-  /** The BMS on its brackets on the middle plate (see ./bms.ts). `lift` raises it, to test what it rests on without counting the contact. */
-  const theBms = (lift = 0) => cached(`bms:${lift}`, () => at(bmsUnit(bms), [centreX, bmsAt[1], bmsFloorZ + lift]));
+  /** The BMS on its brackets on the middle plate (see ./bms.ts), its B- and P- routed as cables. `lift` raises it, to test what it rests on without counting the contact. */
+  const theBms = (lift = 0) => cached(`bms:${lift}`, () => at(bmsUnit(bms, false), [centreX, bmsAt[1], bmsFloorZ + lift]));
+  /** Each heavy cable on its route: the BMS's B- and P-, the SB175's - and +. */
+  const cableNames = { bMinus: 'bms-b-minus', pMinus: 'bms-p-minus', sbMinus: 'sb175-minus', bPlus: 'sb175-plus' } as const;
+  const cables = (): BatteryBoxPart[] =>
+    (Object.entries(wired.routes) as [keyof typeof cableNames, Cable][]).map(([key, c]) => ({
+      name: cableNames[key],
+      kind: 'cable',
+      shape: cached(`cable:${key}`, () => cableSolid(c)),
+    }));
   /** The SB175's housing standing on the top plate, its mating face at the front edge. */
   const theSb175 = () => cached('sb175', () => at(sb175Housing(sb175), [centreX, sb175Y, boxHeight]));
 
@@ -661,13 +771,15 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   ];
   /**
    * The box with everything in it: the pack seated in its pocket (it stays seated when the
-   * stack is spread), the BMS on the middle plate and the SB175 on the top plate, each riding
-   * with its plate. `panelOut`, when given, adds the panels, each slid that far out.
+   * stack is spread), the BMS on the middle plate with the heavy cables, and the SB175 on the top
+   * plate, each riding with its plate. `panelOut`, when given, adds the panels, each slid that far
+   * out.
    */
   const assembly = (gap = 0, panelOut?: number): BatteryBoxPart[] => [
     ...frameAssembly(gap),
     ...seatedPack(),
     { name: 'bms', kind: 'device', shape: at(theBms(), [0, 0, 2 * gap]) },
+    ...cables().map((part) => ({ ...part, shape: at(part.shape, [0, 0, 2 * gap]) })),
     { name: 'sb175', kind: 'device', shape: at(theSb175(), [0, 0, 4 * gap]) },
     ...(panelOut === undefined ? [] : [...panels(0, gap, panelOut), ...panels(1, 3 * gap, panelOut)]),
   ];
@@ -694,6 +806,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const stud = t + g.joinerLength;
     const panelSize = (bay: 0 | 1, end: boolean) => printedPanelSize(bay, end).map(mm).join(' × ');
     const kg = g.stackCellCount * g.cellWeightKg;
+    const [sbPlus, sbMinus] = [wired.routes.bPlus, wired.routes.sbMinus].map(cableLength) as [number, number];
     return [
       {
         part: 'end-plate',
@@ -737,10 +850,26 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         note: `${M} hex joiner / coupling nut, ${mm(p.joinerAcrossFlats)} across the flats, ${mm(g.joinerLength)} long, 2 per column: one either side of the middle plate`,
       },
       { part: 'stud', qty: nCol, note: `${M} threaded stud, ${mm(stud)}, 1 per column: through the middle plate, half into each joiner`, length: stud },
-      { part: 'bms', qty: 1, note: 'Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth, no fan — see docs/bms.md before wiring it' },
+      {
+        part: 'bms',
+        qty: 1,
+        note: `Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth, no fan — see docs/bms.md before wiring it: its B- and P- turned round on their studs, the B-'s lug on the pack's negative turned ${Number(wired.bMinusLugAngle.toFixed(1))}° off square across the box, towards its far end`,
+      },
       { part: 'bms-bolt', qty: bmsBoltHoles.length, note: `M3 or M3.5 bolt and nut, through the BMS's bracket beside its case and the middle plate, the nut in the pack bay` },
       { part: 'sb175', qty: 1, note: 'Anderson SB175 two-pole housing and its contacts, on the top plate, its mating face at the front edge' },
       { part: 'sb175-bolt', qty: sb175Holes.length, note: `${M6} bolt and nut, through the SB175's housing and the top plate` },
+      {
+        part: 'sb175-plus-cable',
+        qty: 1,
+        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and a lug on the other: ${mm(sbPlus)} from the top plate's top face to the middle of its lug's hole, and what runs on up into the housing — the lug on the pack's positive`,
+        length: sbPlus,
+      },
+      {
+        part: 'sb175-minus-cable',
+        qty: 1,
+        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and a lug on the other: ${mm(sbMinus)} from the top plate's top face to the middle of its lug's hole, and what runs on up into the housing — the lug bolted to the BMS's P- lug, on its top`,
+        length: sbMinus,
+      },
     ];
   }
 
@@ -764,6 +893,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     bmsSpec: bms,
     bmsBoltHoles,
     bmsCableHoles,
+    /** The pack's negative, positive and busbars, and the heavy cables' routes (./wiring.ts). */
+    wiring: wired,
     sb175Spec: sb175,
     sb175NutDrop,
     sb175Rect,
@@ -788,6 +919,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     seatedPack,
     theBms,
     theSb175,
+    cables,
     bayPanels,
     printedPanelSize,
     // views

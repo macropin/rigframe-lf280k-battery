@@ -1,7 +1,8 @@
 /**
  * The middle plate, as it sits: the frame's middle plate (a plain hole at every column,
  * grooved on both faces), the pack pocket in its underside, the BMS's four mounting holes
- * and its three cable holes through into the pack bay. Print it turned over, pocket up.
+ * and its cable holes through into the pack bay: the B+ hole, the B-'s slot and the balance
+ * hole. Print it turned over, pocket up.
  * Shown from below. See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';

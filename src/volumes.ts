@@ -230,7 +230,7 @@ export function volumes(b: BatteryBox) {
     nCol * hole -
     2 * grooves -
     pocket -
-    [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + circle(h.d) * overPocket, 0);
+    [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
   const topPlate =
     slab + onBottom - nCol * (hole + cbore) - grooves - [...b.sb175Holes, ...b.sb175CableHoles].reduce((sum, h) => sum + circle(h.d) * t, 0);
 

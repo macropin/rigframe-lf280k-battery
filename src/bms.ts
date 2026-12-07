@@ -8,9 +8,15 @@
  * to read as the unit rather than to be measured: the finned aluminium case standing on two
  * flat brackets across its underside, a mounting hole near each bracket's tip, beside the
  * case; a rubber boot over each terminal, standing out from either side at the connector end,
- * its outer far corner cut off; the B- and P- cables out of the boots' ends, along the case
- * towards the connector end; the balance socket in the far end; and the temperature sensor's
- * and the Bluetooth adapter's thin leads out of the B- side near the far end.
+ * its outer far corner cut off; the B- and P- cables out of the boots; the balance socket in the
+ * far end; and the temperature sensor's and the Bluetooth adapter's thin leads out of the B- side
+ * near the far end.
+ *
+ * Each of the B- and P- cables is a lead with a lug on its end, bolted to a stud under its boot.
+ * As bought, it leaves the boot's near end, along the case towards the connector end; turned
+ * round on its stud, as the box has it, it leaves through the boot's cut-off far corner instead,
+ * along the case towards its far end. Its two reaches, laid straight each way, place the stud and
+ * give its length.
  *
  * Built in its own frame: its connector end at y = 0, the case running back to its far end at
  * y = `len`, centred on x = 0, the brackets' undersides at z = 0. Seen from above, its connector
@@ -18,7 +24,7 @@
  * the thin leads are on the B- side.
  */
 import { cylinder, rotate, type Shape3D, type ValidSolid } from 'brepjs';
-import { boxBetween, check, cutTools, fuseSolids, Outline, prism } from 'rigframe';
+import { boxBetween, check, cutTools, fuseSolids, Outline, prism, type Rect } from 'rigframe';
 
 /** The case, its mounting pattern, its cables and its balance socket: the battery's `bms…` parameters. */
 export interface BmsSpec {
@@ -36,6 +42,12 @@ export interface BmsSpec {
   /** The B- and P- cables: each one's centre off the centreline, and its diameter. */
   readonly cableXOff: number;
   readonly cableD: number;
+  /**
+   * Each one's reach, laid straight along the case to the middle of its lug's hole: on past the
+   * connector end, from it; and turned round on its stud, on past the far end, from that.
+   */
+  readonly reach: number;
+  readonly reachBack: number;
   /** The balance socket's centre, off the centreline to the B- side. */
   readonly balanceSocketXOff: number;
 }
@@ -54,7 +66,7 @@ const BOOT_LEN = 77;
 const BOOT_CHAMFER = 12;
 const BOOT_BOTTOM = 3;
 const BOOT_TOP_IN = 4;
-/** Each power cable's heat-shrunk root, drawn from its boot towards the connector end. */
+/** Each power cable's heat-shrunk root, drawn turned round, from its boot towards the far end. */
 const CABLE_ROOT = 25;
 /** The balance socket: its width, its height and its depth into the far end. */
 const SOCKET_W = 11.5;
@@ -75,11 +87,51 @@ export const bmsHoleYs = (s: BmsSpec): [number, number] => [s.holeEndOffset, s.h
 /** The height of the B- and P- cables' axes, midway up the boots: the balance socket and the thin leads are drawn at it too. */
 export const bmsCableZ = (s: BmsSpec) => (BOOT_BOTTOM + s.h - BOOT_TOP_IN) / 2;
 
-/** Where the cables' heat-shrunk roots end, past the connector end: the unit's nearest point to the SB175. */
-export const bmsCableEndY = () => BOOT_FROM_END - CABLE_ROOT;
+/** Where the cables' heat-shrunk roots end, turned round, along the case from its connector end. */
+export const bmsCableEndY = () => BOOT_FROM_END + BOOT_LEN + CABLE_ROOT;
 
 /** Where the thin leads leave the B- side, along the case from its connector end. */
 export const bmsLeadYs = (s: BmsSpec) => ({ temperature: s.len - TEMP_LEAD_FROM_END, bluetooth: s.len - BT_LEAD_FROM_END });
+
+/** Where the B- and P- cables leave their boots, along the case from its connector end: as bought, and turned round. */
+export const bmsBootEnds = (): [number, number] => [BOOT_FROM_END, BOOT_FROM_END + BOOT_LEN];
+
+/** The stud each of the B- and P- cables is bolted to, along the case from its connector end: midway between its two reaches. */
+export const bmsStudY = (s: BmsSpec) => (s.len + s.reachBack - s.reach) / 2;
+
+/** Each of the B- and P- cables' length out of its boot to the middle of its lug's hole: as bought, and turned round. */
+export const bmsCableLength = (s: BmsSpec) => ({
+  forward: s.reach + BOOT_FROM_END,
+  back: s.len + s.reachBack - (BOOT_FROM_END + BOOT_LEN),
+});
+
+/** A block of the unit, in its frame: its two corners. */
+export interface BmsBlock {
+  readonly name: 'case' | 'bracket' | 'boot';
+  readonly from: readonly [number, number, number];
+  readonly to: readonly [number, number, number];
+}
+
+/** The unit as blocks a cable must clear: its case, its brackets and its boots. */
+export function bmsBlocks(s: BmsSpec): BmsBlock[] {
+  const half = s.bodyW / 2;
+  const reach = s.holeSpacingW / 2 + BRACKET_TIP;
+  const [y0, y1] = bmsBootEnds();
+  return [
+    { name: 'case', from: [-half, 0, BRACKET_T], to: [half, s.len, s.h] },
+    ...bmsHoleYs(s).map((y): BmsBlock => ({ name: 'bracket', from: [-reach, y - BRACKET_W / 2, 0], to: [reach, y + BRACKET_W / 2, BRACKET_T] })),
+    ...([-1, 1] as const).map(
+      (side): BmsBlock => ({
+        name: 'boot',
+        from: [side < 0 ? -s.w / 2 : half, y0, BOOT_BOTTOM],
+        to: [side < 0 ? -half : s.w / 2, y1, s.h - BOOT_TOP_IN],
+      }),
+    ),
+  ];
+}
+
+/** What the unit stands on or over the plate with, in plan: no hole may open under it. */
+export const bmsFootprint = (s: BmsSpec): Rect[] => bmsBlocks(s).map((b) => [b.from[0], b.from[1], b.to[0], b.to[1]]);
 
 /** Throws a `DesignError` if the case, its brackets, its cables or its balance socket do not fit together. */
 export function bmsChecks(s: BmsSpec): void {
@@ -103,6 +155,11 @@ export function bmsChecks(s: BmsSpec): void {
     s.balanceSocketXOff >= 0 && s.balanceSocketXOff + SOCKET_W / 2 < s.bodyW / 2,
     "the BMS's balance socket runs off its far end (bmsBalanceSocketXOff)",
   );
+  const stud = bmsStudY(s);
+  check(
+    s.reach > 0 && s.reachBack > 0 && stud > BOOT_FROM_END && stud < BOOT_FROM_END + BOOT_LEN,
+    "the BMS's B- and P- cables' reaches put their studs outside their terminal boots (bmsCableReach, bmsCableReachBack)",
+  );
 }
 
 /** A cylinder of diameter `d` along y from `y0` to `y1`, its axis at [x, z]. */
@@ -113,8 +170,13 @@ const rodAlongY = (d: number, x: number, z: number, y0: number, y1: number): Sha
 const rodAlongX = (d: number, y: number, z: number, x0: number, x1: number): Shape3D =>
   rotate(cylinder(d / 2, x1 - x0, { at: [-z, y, x0] }), 90, { axis: [0, 1, 0] });
 
-/** The unit, in its own frame (see above). Check it with `bmsChecks` first. */
-export function bmsUnit(s: BmsSpec): ValidSolid {
+/**
+ * The unit, in its own frame (see above). Check it with `bmsChecks` first. The B- and P- cables
+ * are turned round, through their boots' cut-off far corners; `cables` draws their roots on past
+ * them, towards the far end; without, they stop at the boots' far ends, where cables routed on
+ * their own start.
+ */
+export function bmsUnit(s: BmsSpec, cables = true): ValidSolid {
   const half = s.bodyW / 2;
   const caseBody = boxBetween(-half, 0, BRACKET_T, half, s.len, s.h);
   const reach = s.holeSpacingW / 2 + BRACKET_TIP;
@@ -135,16 +197,16 @@ export function bmsUnit(s: BmsSpec): ValidSolid {
     return prism(Outline.polygon(side > 0 ? corners : [...corners].reverse()).drawing(), BOOT_BOTTOM, bootTop - BOOT_BOTTOM);
   });
 
-  // The cables out of the boots' ends, towards and past the connector end.
+  // The cables, turned round: out through each boot's cut-off far corner and on towards the far end.
   const z = bmsCableZ(s);
-  const cables = ([-1, 1] as const).map((side) => rodAlongY(s.cableD, side * s.cableXOff, z, bmsCableEndY(), y0 + EPS));
+  const roots = ([-1, 1] as const).map((side) => rodAlongY(s.cableD, side * s.cableXOff, z, y1 - BOOT_CHAMFER, cables ? bmsCableEndY() : y1));
   // The thin leads out of the B- side.
   const ys = bmsLeadYs(s);
   const leads = [
     rodAlongX(TEMP_LEAD_D, ys.temperature, z, -half - LEAD_LEN, -half + EPS),
     rodAlongX(BT_LEAD_D, ys.bluetooth, z, -half - LEAD_LEN, -half + EPS),
   ];
-  const unit = fuseSolids([caseBody, ...brackets, ...boots, ...cables, ...leads]);
+  const unit = fuseSolids([caseBody, ...brackets, ...boots, ...roots, ...leads]);
 
   const holes = bmsHoleYs(s).flatMap((y) => [-1, 1].map((side) => cylinder(s.holeD / 2, BRACKET_T + 2 * EPS, { at: [(side * s.holeSpacingW) / 2, y, -EPS] })));
   // The fins: grooves along the whole case, centred across it.

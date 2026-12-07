@@ -59,8 +59,10 @@ denies fsevents', which ships built.
 
 | Path | Contents |
 | --- | --- |
-| `src/battery-box.ts` | `design(overrides, frameOverrides)`: the frame sized to the pack, the pocket, the BMS's and the SB175's holes and their checks, every part, the views and the bill of materials; `batteryBox`, the battery as built |
-| `src/bms.ts` | The BMS, from photographs of the unit: its case, brackets, terminal boots, cables, socket and leads, and its checks |
+| `src/battery-box.ts` | `design(overrides, frameOverrides)`: the frame sized to the pack, the pocket, the BMS's and the SB175's holes and their checks, the wiring, every part, the views and the bill of materials; `batteryBox`, the battery as built |
+| `src/bms.ts` | The BMS, from photographs of the unit: its case, brackets, terminal boots, cables, socket and leads, the studs its leads are bolted to and their lengths, the blocks a cable must clear, and its checks |
+| `src/wiring.ts` | The pack's negative, positive and busbars, and the four heavy cables' routes through the box and their checks: the BMS's B- and P-, the SB175's - and + |
+| `src/cables.ts` | A cable's route, a centreline through its corners turned on its tightest bend: its length, whether its bends fit, what it runs into, where it crosses a plate, and its solid |
 | `src/sb175.ts` | The SB175's housing, from its datasheet and photographs, and its checks |
 | `src/pack.ts` | The cells, the separators, the end plate and its rib grid, the rods and their layout, and their checks |
 | `src/volumes.ts` | Each part's volume in closed form, for the `expected` blocks and the tests |
@@ -87,8 +89,8 @@ is first asked for. The checks and the bill of materials need no kernel.
 | File | Checks |
 | --- | --- |
 | `tests/pack.test.ts` | The rods against the cells and the end plates; the corner chamfers, the rib grid, the nut landings, the pads and the steps; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
-| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts off the posts; the pack captive, each end plate in its slot; the columns, each post on its plates' full face out to the edge; the BMS's bolts through its brackets, its cable holes in line with its cables and the SB175's +, its cables clear of the end plates; the SB175 on the plate behind its nose, its bolts through it, its cables through their holes with room to turn onto the BMS; each panel locked into its posts; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
-| `tests/bms.test.ts` | The BMS: its size, its brackets and their holes, its cables, its socket, its leads, its fins |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts off the posts; the pack captive, each end plate in its slot; the columns, each post on its plates' full face out to the edge; the BMS's bolts through its brackets, its cable holes in line with its cables and the SB175's +, its cables clear of the end plates; the heavy cables, as long as their leads or cut to their routes, bent no tighter than they may, their lugs on their terminals, and as solids clear of everything round them; the SB175 on the plate behind its nose, its bolts through it, its cables through their holes with room to turn onto the BMS; each panel locked into its posts; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
+| `tests/bms.test.ts` | The BMS: its size, its brackets and their holes, its cables, its socket, its leads, its studs and its leads' lengths, its blocks, its fins |
 | `tests/sb175.test.ts` | The SB175's housing: its size, its nose, its holes and their nut pockets, its cavities and cable entries, its ribs, its polarity |
 | `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
 | `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
@@ -106,7 +108,7 @@ model that exports `parts` is drawn by kind, and shows a bolt-on part where it g
 `make render` draws each model with [`scripts/render.mjs`](../scripts/render.mjs): brepjs
 tessellates each part and three.js renders it in headless Chrome — plates grey, posts steel blue,
 panels tan, the cells yellow-green, the separators gold, the rods dim grey, their washers and nuts
-steel grey, and the BMS and SB175 dark red — through one camera fitted to the model. A new model
+steel grey, the BMS and SB175 dark red, and the heavy cables charcoal — through one camera fitted to the model. A new model
 ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
 it is a view or bought in, as the BMS is: `tests/parts.test.ts` fails until it is.
 
