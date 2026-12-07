@@ -1,5 +1,5 @@
 /**
- * The Anderson SB175, two-pole: the housing the top plate carries, as a part to place.
+ * The Anderson SB175, two-pole: the housing hung under the top plate, as a part to place.
  *
  * Its size, its nose and its mounting holes are the battery's `sb175…` parameters, from
  * Anderson's DS-SB175 datasheet and QuickCable's drawing of the housing (122104). The rest
@@ -54,6 +54,9 @@ const MARK_W = 1.2;
 const MARK_DEPTH = 0.6;
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
 const EPS = 0.01;
+
+/** How far down from the housing's top each nut seats, on its hex pocket's floor. */
+export const sb175NutSeat = WEB_INSET + HEX_DEPTH;
 
 /** Each lobe's width: what the web leaves either side of it. */
 export const sb175LobeW = (s: Sb175Spec) => (s.w - WEB_W) / 2;

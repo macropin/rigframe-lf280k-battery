@@ -1,5 +1,6 @@
 /**
- * A wall panel across an end of the BMS bay (the box takes two), as it prints: laid on its outer face, its lips up, sized from its groove with the fit clearance all round.
+ * The wall panel across the BMS bay's far end, as it prints: laid on its outer face, its lips up, sized from its groove with the fit clearance all round.
+ * The other end's is notched for the SB175 (./bms-sb175-panel.brep.ts).
  * See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';

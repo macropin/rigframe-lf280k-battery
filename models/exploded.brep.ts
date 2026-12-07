@@ -1,13 +1,13 @@
 /**
  * The battery blown apart up its stack: the bottom plate with the pack seated in it, the
  * pack bay's posts, the middle plate with the BMS and the heavy cables, the BMS bay's posts,
- * the top plate and the SB175, each a gap above the last. Each bay's panels ride with its posts, slid out
+ * the top plate with the SB175 hung under it, each a gap above the last. Each bay's panels ride with its posts, slid out
  * along their walls' normals so they float clear of the frame. Not a printed part. See
  * ../src/battery-box.ts.
  */
 import { asCompound, batteryBox } from '../src/battery-box.js';
 
-const { frame, params: g } = batteryBox;
+const { frame } = batteryBox;
 const p = frame.params;
 const gap = p.explodeGap;
 /** How far each panel is slid out from its groove. */
@@ -22,7 +22,7 @@ export const expected = {
     yMin: Math.min(-out, batteryBox.sb175Rect[1]),
     yMax: p.boxDepth + out,
     zMin: 0,
-    zMax: batteryBox.boxHeight + 4 * gap + g.sb175BodyH,
+    zMax: batteryBox.boxHeight + 4 * gap,
   },
   tolerancePct: 0.01,
 };

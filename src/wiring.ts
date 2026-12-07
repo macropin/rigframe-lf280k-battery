@@ -7,10 +7,11 @@
  *     negative;
  *   - its P-, turned round too, up beside the case and over onto its top, back towards its
  *     connector end;
- *   - the SB175's -, down through the top plate and along the BMS's top to meet the P-, lug on
- *     lug;
- *   - the SB175's +, down through the top plate, along the BMS's top, over its connector end and
- *     down through a hole in the middle plate, across the first cell to the pack's positive.
+ *   - the SB175's -, out of its housing's rear under the top plate and along the BMS's top to meet
+ *     the P-, lug on lug;
+ *   - the SB175's +, out of its housing's rear onto the BMS's top, turned back across it to the
+ *     B- side and over its connector end, down through a hole in the middle plate, and across the
+ *     first cell to the pack's positive.
  *
  * The pack's negative is on its last cell, at the BMS's far end, on its P- side; its positive on
  * its first cell, at the connector end. The cells' terminals alternate, so in series the busbars
@@ -50,11 +51,13 @@ export interface WiringSpec {
   readonly leadBendR: number;
   readonly leadLug: number;
   readonly leadSlack: number;
-  /** The SB175's cables: their diameter, tightest bend and lug, and the holes they drop through, + then -. */
+  /** The SB175's cables: their diameter, tightest bend and lug, and where each comes out of its housing's rear, + then -. */
   readonly sbD: number;
   readonly sbBendR: number;
   readonly sbLug: number;
-  readonly sbHoles: readonly [PlateHole, PlateHole];
+  readonly sbEntries: readonly [Point, Point];
+  /** The SB175's housing, hung under the top plate: its block's two corners. */
+  readonly sbHousing: readonly [Point, Point];
   /** The top plate's top face and underside; the middle plate's top face, its underside, and the pocket's ceiling in it. */
   readonly topFace: number;
   readonly topZ: number;
@@ -151,8 +154,8 @@ export function wiring(w: WiringSpec) {
     { name: 'the middle plate', slab: { z: [w.midZ, w.ceiling], solid: (x, y) => !w.pocket(x, y) && !holes.some((h) => inHole(h, x, y)) } },
     { name: 'the middle plate', slab: { z: [w.ceiling, w.midTop], solid: (x, y) => !holes.some((h) => inHole(h, x, y)) } },
   ];
-  const top: Obstacle = { name: 'the top plate', slab: { z: [w.topZ, w.topFace], solid: (x, y) => !w.sbHoles.some((h) => inHole(h, x, y)) } };
-  const around = [...bmsParts, ...hardware, ...pack, ...w.blocks, top];
+  const top: Obstacle = { name: 'the top plate', slab: { z: [w.topZ, w.topFace], solid: () => true } };
+  const around = [...bmsParts, ...hardware, ...pack, ...w.blocks, top, { name: "the SB175's housing", block: w.sbHousing }];
 
   // --- the BMS's B-: back along the case, down beside it, under the plate to the pack's negative ---
 
@@ -226,31 +229,48 @@ export function wiring(w: WiringSpec) {
   check(cableFits(pMinus), "the BMS's P- is too short to turn onto its top (bmsCableReachBack, bmsCableBendR)");
   const junction = pMinus.points[pMinus.points.length - 1]!;
 
-  // --- the SB175's two -------------------------------------------------------------------------
+  // --- the SB175's two, out of its housing's rear ----------------------------------------------
 
   const zSb = bz + s.h + w.sbD / 2;
-  const sbOf = (points: Point[]): Cable => ({ d: w.sbD, bendR: w.sbBendR, lug: w.sbLug, points });
-  /** Down through its hole and onto the BMS's top. */
-  const drop = (h: PlateHole): Point[] => [
-    [h.at[0], h.at[1], w.topFace],
-    [h.at[0], h.at[1], zSb],
-  ];
+  const R = w.sbBendR;
+  const sbOf = (points: Point[]): Cable => ({ d: w.sbD, bendR: R, lug: w.sbLug, points });
+  /** Out of its entry along the box, down onto the BMS's top: the S-bend's two corners, none if it comes out lying on it. */
+  const settle = (at: Point): Point[] => (Math.abs(zSb - at[2]) < 1e-6 ? [] : sBend(at, [0, 1], zSb - at[2], R));
+  /** How far along the box the S-bend's last corner takes to straighten out. */
+  const settleTan = (at: Point) =>
+    Math.abs(zSb - at[2]) < 1e-6 ? 0 : R * Math.tan(Math.acos(1 - Math.min(1, Math.abs(zSb - at[2]) / (2 * R))) / 2);
+  const [plusAt, minusAt] = w.sbEntries;
+
   // Its -: along the BMS's top towards the P-, turned in to meet it lug on lug.
-  const [, minusHole] = w.sbHoles;
-  const across = junction[0] - minusHole.at[0];
+  const mSet = settle(minusAt);
+  const mFrom = mSet.length > 0 ? mSet[1]! : minusAt;
+  const across = junction[0] - minusAt[0];
   const meet: Point = [junction[0], junction[1], zSb];
   /** Where it turns in, the turn `eps` from along the box. */
-  const turnAt = (eps: number) => minusHole.at[1] + w.sbBendR + w.sbBendR * Math.tan(eps / 2);
-  const eps =
-    Math.abs(across) < 1e-6 ? 0 : solve((e) => (junction[1] - turnAt(e)) * Math.tan(e) - Math.abs(across), 0, 1e-6, rad(80));
-  check(eps !== undefined, "the SB175's - cannot reach the BMS's P- on its top (sb175CableHoleSetback, bmsCableReachBack)");
-  const sbMinus = sbOf(eps === 0 ? [...drop(minusHole), meet] : [...drop(minusHole), [minusHole.at[0], turnAt(eps!), zSb], meet]);
+  const turnAt = (eps: number) => mFrom[1] + settleTan(minusAt) + R * Math.tan(eps / 2) + 1;
+  const eps = Math.abs(across) < 1e-6 ? 0 : solve((e) => (junction[1] - turnAt(e)) * Math.tan(e) - Math.abs(across), 0, 1e-6, rad(80));
+  check(eps !== undefined, "the SB175's - cannot reach the BMS's P- on its top (sb175BodyLen, sb175EdgeMargin, bmsCableReachBack)");
+  const sbMinus = sbOf([minusAt, ...mSet, ...(eps === 0 ? [] : [[minusAt[0], turnAt(eps!), zSb] as Point]), meet]);
 
-  // Its +: along the BMS's top, over its connector end, down through the B+ hole to the pack's positive.
-  const [plusHole] = w.sbHoles;
-  const over = by - w.sbBendR;
+  // Its +: along the BMS's top, turned back across it to the B+ hole's side, a bend each way,
+  // then over its connector end and down through the B+ hole; under the plate, a bend's room
+  // along the end, then across to the pack's positive.
+  const pSet = settle(plusAt);
+  const pFrom = pSet.length > 0 ? pSet[1]! : plusAt;
+  const [xBack, yBack] = w.bPlusHole.at;
+  /** Where it turns back across the BMS: past its S-bend, and far enough along for the two bends back. */
+  const yAcross = Math.max(pFrom[1] + settleTan(plusAt) + R + 1, yBack + 2 * R + 1);
   const zOnPlus = w.terminalTop + w.sbD / 2;
-  const bPlus = sbOf([...drop(plusHole), [plusHole.at[0], over, zSb], [plusHole.at[0], over, zOnPlus], [positive.at[0], positive.at[1], zOnPlus]]);
+  const bPlus = sbOf([
+    plusAt,
+    ...pSet,
+    [plusAt[0], yAcross, zSb],
+    [xBack, yAcross, zSb],
+    [xBack, yBack, zSb],
+    [xBack, yBack, zOnPlus],
+    [xBack + 2 * R, yBack, zOnPlus],
+    [positive.at[0], positive.at[1], zOnPlus],
+  ]);
 
   // --- every route bends no tighter than it may, and clears the box, the BMS, the pack and the others ---
 
@@ -260,8 +280,8 @@ export function wiring(w: WiringSpec) {
   const fixes = {
     bMinus: 'bmsCableReachBack, bmsCableBendR, stackBusbarHeight',
     pMinus: 'bmsCableReachBack, bmsCableBendR, bmsBayHeight',
-    sbMinus: 'sb175CableBendR, sb175CableHoleSetback',
-    bPlus: 'bmsPowerHoleSetback, sb175CableBendR',
+    sbMinus: 'sb175CableBendR, sb175EdgeMargin',
+    bPlus: 'bmsPowerHoleSetback, sb175CableBendR, sb175EdgeMargin',
   };
   for (const [key, c] of Object.entries(routes) as [keyof typeof routes, Cable][]) {
     check(cableFits(c), `${names[key]} bends tighter than it may on its route (${fixes[key]})`);

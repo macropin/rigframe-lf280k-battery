@@ -63,10 +63,10 @@ not fit the middle plate's holes: measure it and set the `bms…` parameters
 before printing.
 Daly publishes no CAD model or hole drawing for either.
 
-The bay is `bmsBayHeight` tall: the unit, and room over it for its P− and the
-SB175's two cables, which come down through the top plate over its connector
-end and turn onto its top (see [The wiring](../README.md#the-wiring)). With no fan, nothing on
-its top needs the air.
+The bay is `bmsBayHeight` tall: the unit, and room over it for its P−, the
+SB175's two cables, which come out of its housing's rear onto its top, and the
+SB175's housing, hung under the top plate over its connector end (see
+[The wiring](../README.md#the-wiring)). With no fan, nothing on its top needs the air.
 
 ## Key electrical parameters (from the Daly 4S 250A specification)
 
@@ -157,11 +157,12 @@ routes and the parameters that place them.
   the terminal to clear the nut on the far mounting bolt; the lead lies a few
   millimetres looser than its tightest bends.
 - **P−**: turned round too, up beside the case onto its top, and back across
-  it towards the connector end. The SB175's − comes down through the top
-  plate and is bolted to it there, lug on lug: insulate the joint, since it
+  it towards the connector end. The SB175's − comes out of its housing's
+  rear and is bolted to it there, lug on lug: insulate the joint, since it
   lies on the case.
-- **B+**: the SB175's + cable comes down through the top plate, over the
-  BMS's connector end and down the B+ hole to the pack's positive on cell 1.
+- **B+**: the SB175's + cable comes out of its housing's rear onto the BMS's
+  top, turns back across it, and runs over its connector end and down the B+
+  hole to the pack's positive on cell 1.
   It does not pass through the BMS.
 - **Balance leads and the temperature sensor**: down through the balance hole,
   past the far end, to the cells.

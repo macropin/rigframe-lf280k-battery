@@ -26,7 +26,7 @@ const DEFAULT_VIEW: View = 'fitted';
 const VIEWS: readonly { view: View; label: string; title: string }[] = [
   { view: 'pack', label: 'Pack', title: 'The pack: the cells and separators clamped between the end plates by the rods' },
   { view: 'box', label: 'Box', title: 'The frame: the three plates and both bays’ posts' },
-  { view: 'fitted', label: 'Fitted', title: 'The box with the pack seated in its pocket, the BMS on the middle plate and the SB175 on top' },
+  { view: 'fitted', label: 'Fitted', title: 'The box with the pack seated in its pocket, the BMS on the middle plate and the SB175 under the top plate' },
   { view: 'enclosed', label: 'Enclosed', title: 'The fitted box with every wall panel in its groove' },
 ];
 

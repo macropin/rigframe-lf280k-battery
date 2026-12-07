@@ -10,8 +10,9 @@
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
  *     seats on its plates without fouling them, on the plate's full face out to its edge,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
- *   - the BMS and the SB175 bolt down clear of what is round them, and the BMS's cables drop
- *     clear of the pack, each through a hole in line with where it leaves the BMS or the SB175;
+ *   - the BMS bolts down and the SB175 hangs under the top plate clear of what is round them,
+ *     the SB175's nose out through its notch in the BMS bay's end panel; and the BMS's cables
+ *     drop clear of the pack, each through a hole where its route takes it;
  *   - the heavy cables: the pack's two ends on the BMS's P- side, each cell's terminals taken
  *     once; each lead as long as it is, the B- a little shorter; each bent no tighter than it
  *     may, its lug on what it is bolted to; and each, as a solid, clear of the plates, the
@@ -267,10 +268,10 @@ describe('what bolts to the plates', () => {
     for (const h of b.bmsCableHoles) empty(shared(plug(h, ceiling - 10, 10), packShape), `the cable through the hole at ${h.at} onto the pack`);
   });
 
-  test("the B+ hole is past the BMS's connector end in line with the SB175's +, and the B-'s slot beside the case in line with its B-, both at -x; none on the P- side", () => {
+  test("the B+ hole is past the BMS's connector end, two bends to -x of the SB175's +, and the B-'s slot beside the case in line with its B-, both at -x; none on the P- side", () => {
     // The SB175's + is at -x (tests/sb175.test.ts), and so is the BMS's B- (tests/bms.test.ts).
     const [bPlus, bMinus] = b.bmsCableHoles;
-    near(bPlus!.at[0], b.sb175CableHoles[0]!.at[0]);
+    near(bPlus!.at[0], W / 2 + sb175LobeX(b.sb175Spec, -1) - 2 * g.sb175CableBendR);
     near(bPlus!.at[1], b.bmsRect[1] - g.bmsPowerHoleSetback);
     near(bPlus!.d, g.bmsPowerHoleD);
     near(bMinus!.at[0], W / 2 - g.bmsCableXOff);
@@ -300,48 +301,65 @@ describe('what bolts to the plates', () => {
     );
   });
 
-  test('the SB175 stands on the top plate behind its nose, its mating face flush with the top of the edge chamfer', () => {
+  test("the SB175 hangs under the top plate, centred, its mating face sb175EdgeMargin back from the box's end", () => {
     const top = plates.find((part) => part.name === 'top-plate')!.shape;
     const sb175 = b.theSb175();
     empty(shared(sb175, top), 'the SB175 into the top plate');
     const box = getBounds(sb175);
-    near(box.zMin, b.boxHeight);
-    near(box.yMin, p.plateEdgeChamfer);
-    near(box.yMax, p.plateEdgeChamfer + g.sb175BodyLen);
+    near(box.zMax, b.topZ);
+    near(box.yMin, g.sb175EdgeMargin);
+    near(box.yMax, g.sb175EdgeMargin + g.sb175BodyLen);
     near((box.xMin + box.xMax) / 2, W / 2);
-    // It bears on the plate behind its nose.
-    const [x0, y0, x1, y1] = b.sb175BodyRect;
-    assert.ok(shared(sb175, boxBetween(x0, y0, b.boxHeight, x1, y1, b.boxHeight + 0.5)) > EMPTY, 'the SB175 off the plate');
+    // Against the plate, nose and all.
+    const [x0, y0, x1, y1] = b.sb175Rect;
+    assert.ok(shared(sb175, boxBetween(x0, y0, b.topZ - 0.5, x1, y0 + g.sb175NoseLen, b.topZ)) > EMPTY, 'its nose off the plate');
+    assert.ok(shared(sb175, boxBetween(x0, b.sb175BodyRect[1], b.topZ - 0.5, x1, y1, b.topZ)) > EMPTY, 'its housing off the plate');
   });
 
-  test("the SB175's bolts go through it and the top plate, each nut clear of a cable lying on the BMS", () => {
+  test('the SB175 clears the posts, the panels and the BMS, its housing over the BMS by bmsBayHeight less both', () => {
+    const sb175 = b.theSb175();
+    for (const part of [...posts, ...panels]) empty(shared(sb175, part.shape), `the SB175 into ${part.name}`);
+    empty(shared(sb175, b.theBms()), 'the SB175 into the BMS');
+    assert.ok(b.sb175BodyRect[3] > b.bmsRect[1], "the SB175's housing is not over the BMS");
+    near(b.topZ - g.sb175BodyH - (b.bmsFloorZ + g.bmsThickness), g.bmsBayHeight - g.sb175BodyH - g.bmsThickness);
+  });
+
+  test("its nose passes out through a notch in the BMS bay's end panel at its end, sb175PanelClearance round it; the far end's panel is plain", () => {
+    const sb175 = b.theSb175();
+    const ends = b.bayPanels(1).filter((bp) => bp.tongue.alongX);
+    assert.equal(ends.length, 2);
+    for (const bp of ends) {
+      const plain = translate(b.frame.panelPart(bp), [...bp.tongue.centre]);
+      const notched = bp.tongue.centre[1] < D / 2;
+      if (notched) assert.ok(shared(sb175, plain) > EMPTY, "the SB175's nose does not pass through the panel's place");
+      else empty(shared(sb175, plain), 'the SB175 into the far end panel');
+    }
+    // The notched panel in place: the nose and its clearance clear of it, a little more not.
+    const panel = panels.find((part) => part.name.startsWith('panel-1-') && getBounds(part.shape).yMax < D / 2)!.shape;
+    const c = g.sb175PanelClearance;
+    const [x0, , x1] = b.sb175Rect;
+    const nose = (more: number) => boxBetween(x0 - c - more, -10, b.topZ - g.sb175NoseH - c - more, x1 + c + more, 10, b.topZ);
+    empty(shared(nose(-0.01), panel), 'the nose and its clearance into the panel');
+    assert.ok(shared(nose(0.1), panel) > EMPTY, 'the notch is wider than the nose and its clearance');
+    // It leaves the panel whole under it.
+    const under = boxBetween(x0, -10, b.bmsFloorZ + 1, x1, 10, b.topZ - g.sb175NoseH - c - 1);
+    assert.ok(shared(under, panel) > EMPTY, "the notch runs the panel's height");
+  });
+
+  test("the SB175's bolts come down through the top plate into it, short of its underside", () => {
     const top = plates.find((part) => part.name === 'top-plate')!.shape;
     near(b.sb175Holes[0]!.at[1], b.sb175Rect[3] - g.sb175RearOffset);
     assert.ok(b.sb175Holes[0]!.at[1] > b.bmsRect[1], 'the rear SB175 bolt is not over the BMS');
-    // A cable's thickness over the whole of the BMS's top.
-    const bmsTop = b.bmsFloorZ + g.bmsThickness;
-    const cables = boxBetween(b.bmsRect[0], b.bmsRect[1], bmsTop, b.bmsRect[2], b.bmsRect[3], bmsTop + g.sb175CableD);
+    const [shortest, longest] = b.sb175BoltLen;
+    assert.ok(shortest < longest, 'no bolt both passes its nut and stops short of the housing');
     for (const h of b.sb175Holes) {
-      const plug = cylinder(h.d / 2 - 0.01, t + g.sb175BodyH + 2, { at: [h.at[0], h.at[1], b.topZ - 1] });
+      const plug = cylinder(h.d / 2 - 0.01, t + g.sb175BodyH + 2, { at: [h.at[0], h.at[1], b.topZ - g.sb175BodyH - 1] });
       empty(shared(plug, top), `the SB175 hole at ${h.at} in the top plate`);
       empty(shared(plug, b.theSb175()), `the SB175 hole at ${h.at} in its housing`);
-      // An M6 nut, round its corners, on its washer under the top plate, two threads past it.
-      const nut = cylinder(5.6, b.sb175NutDrop, { at: [h.at[0], h.at[1], b.topZ - b.sb175NutDrop] });
-      empty(shared(nut, cables), `the SB175 nut at ${h.at} onto a cable over the BMS`);
-    }
-  });
-
-  test("each SB175 cable drops through a hole of its own, in line with its contact, with room to turn onto the BMS", () => {
-    const top = plates.find((part) => part.name === 'top-plate')!.shape;
-    b.sb175CableHoles.forEach((h, i) => near(h.at[0] - W / 2, sb175LobeX(b.sb175Spec, i === 0 ? -1 : 1)));
-    // The cable, from its contact down through the plate to where its bend lies on the BMS.
-    const drop = g.sb175CableBendR + g.sb175CableD / 2;
-    for (const h of b.sb175CableHoles) {
-      near(h.at[1], b.sb175Rect[3] + g.sb175CableHoleSetback);
-      const cable = cylinder(g.sb175CableD / 2, b.boxHeight + g.sb175BodyH / 2 - (b.topZ - drop), { at: [h.at[0], h.at[1], b.topZ - drop] });
-      empty(shared(cable, top), `the SB175 cable at ${h.at} into the top plate`);
-      empty(shared(cable, b.theBms()), `the SB175 cable at ${h.at} into the BMS`);
-      empty(shared(cable, b.theSb175()), `the SB175 cable at ${h.at} into its housing`);
+      // The longest bolt, on its washer on the top plate, ends at the housing's underside.
+      const bolt = cylinder(h.d / 2 - 0.01, longest, { at: [h.at[0], h.at[1], b.boxHeight + 1.6 - longest] });
+      near(getBounds(bolt).zMin, b.topZ - g.sb175BodyH);
+      empty(shared(bolt, b.theBms()), `the SB175 bolt at ${h.at} into the BMS`);
     }
   });
 });
@@ -407,12 +425,13 @@ describe('the heavy cables', () => {
     near(end(routes.sbMinus)[2]!, bmsTop + g.sb175CableD / 2);
   });
 
-  test("the SB175's two come down through their holes in the top plate, its + on down through the B+ hole, and the B- down through its slot", () => {
-    const [plus, minus] = b.sb175CableHoles;
-    for (const [c, h] of [[routes.bPlus, plus!], [routes.sbMinus, minus!]] as const) {
-      near(c.points[0]![0], h.at[0]);
-      near(c.points[0]![1], h.at[1]);
-      near(c.points[0]![2], b.boxHeight);
+  test("the SB175's two come out of its housing's rear in line with their contacts and onto the BMS's top, its + on down through the B+ hole, and the B- down through its slot", () => {
+    const bmsTop = b.bmsFloorZ + g.bmsThickness;
+    for (const [c, side] of [[routes.bPlus, -1], [routes.sbMinus, 1]] as const) {
+      near(c.points[0]![0], W / 2 + sb175LobeX(b.sb175Spec, side));
+      near(c.points[0]![1], b.sb175Rect[3]);
+      near(c.points[0]![2], b.topZ - g.sb175BodyH / 2);
+      near(c.points[3]![2], bmsTop + g.sb175CableD / 2);
     }
     // Where each crosses the middle plate, it is inside its hole.
     const middle = boxBetween(0, 0, b.midZ + g.packPocketDepth, W, D, b.bmsFloorZ);
@@ -554,15 +573,12 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['SB175 holes into its nose', { sb175RearOffset: 50 }, /the SB175's mounting holes run off its web or into its nose/],
   ['SB175 holes off its rear', { sb175RearOffset: 2 }, /the SB175's mounting holes run off its web or into its nose/],
   ['an SB175 hole wider than its nut', { sb175HoleD: 11 }, /the SB175's mounting holes run off its web or into its nose/],
-  ['an SB175 off the top plate', { sb175EdgeMargin: -26 }, /the SB175 runs off the top plate or over a column/],
-  ['an SB175 over a column', { sb175BodyW: 220 }, /the SB175 runs off the top plate or over a column/],
-  ['SB175 nuts onto the cables over the BMS', { bmsBayHeight: 55 }, /the SB175's mounting bolts land on the BMS below, with no room for a nut/],
-  ['SB175 cable holes under its housing', { sb175CableHoleSetback: 5 }, /the SB175's cable holes run off the top plate, under its housing/],
-  ['SB175 cable holes off the plate', { sb175CableHoleSetback: 280 }, /the SB175's cable holes run off the top plate/],
-  ['SB175 cable holes running together', { sb175CableHoleD: 36 }, /the SB175's cable holes run off the top plate/],
-  ['SB175 cable holes narrower than its cables', { sb175CableHoleD: 15 }, /the SB175's cable holes are narrower than its cables/],
-  ['SB175 cables with no room to turn onto the BMS', { bmsBayHeight: 60 }, /the SB175's cables have no room to turn onto the BMS/],
-  ['SB175 cables bent too gently for the bay', { sb175CableBendR: 30 }, /the SB175's cables have no room to turn onto the BMS/],
+  ['an SB175 into the corner posts', { sb175BodyW: 220 }, /the SB175 runs into a post, a side panel or a column/],
+  ['an SB175 nose short of the end panel', { sb175EdgeMargin: 10 }, /the SB175's nose does not pass out through the BMS bay's end panel/],
+  ['an SB175 housing into the end panel', { sb175EdgeMargin: -22 }, /the SB175's nose .* or its housing runs into the panel/],
+  ['an SB175 notch through the end panel', { sb175PanelClearance: 40 }, /the notch for the SB175's nose cuts the BMS bay's end panel through/],
+  ['a negative SB175 notch clearance', { sb175PanelClearance: -1 }, /the notch for the SB175's nose cuts the BMS bay's end panel through/],
+  ['an SB175 housing onto the BMS', { bmsBayHeight: 57 }, /the SB175's housing comes down onto the BMS/],
   ['a joiner longer than the BMS bay', { joinerLength: 70 }, /joinerLength must be positive and fit in the shorter bay/],
   // The heavy cables (src/wiring.ts).
   ['an odd number of cells, for a 4S BMS', { stackCellCount: 5, stackLenMax: 364 }, /the pack's positive comes out on the BMS's B- side/],
@@ -572,10 +588,10 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a B- with no slack to clear a nut', { bmsCableSlack: 1 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
   ['busbars too tall for the B- to cross', { stackBusbarHeight: 15 }, /the BMS's B- finds no way to the pack's negative .* clears a busbar/],
   ['leads too stiff for the B- to drop and turn', { bmsCableBendR: 60 }, /the BMS's B- (has no room to drop|does not reach)/],
-  ['an SB175 + dropping onto the middle plate', { bmsPowerHoleSetback: 19 }, /the SB175's \+ runs into the middle plate/],
+  ['an SB175 + run under the plate into the busbars', { bmsPowerHoleSetback: 19 }, /the SB175's \+ runs into a busbar/],
   ['an SB175 + wider than the B+ hole', { bmsPowerHoleD: 16 }, /the SB175's \+ runs into the middle plate/],
-  ['an SB175 - lug too long to turn onto the P-', { sb175LugLen: 80 }, /the SB175's - bends tighter than it may/],
-  ['an SB175 - too far forward to reach the P-', { sb175CableHoleSetback: 100 }, /the SB175's - cannot reach the BMS's P- on its top/],
+  ['an SB175 - lug too long to turn onto the P-', { sb175LugLen: 100 }, /the SB175's - bends tighter than it may/],
+  ['an SB175 - coming out too far back to reach the P-', { sb175BodyLen: 180 }, /the SB175's - cannot reach the BMS's P- on its top/],
   // The library's own checks still run, on the frame the box sizes.
   ['a post too small for its rounded corner', {}, /the rounded corner radius exceeds the post size/, { postSize: 15 }],
 ];
@@ -657,6 +673,9 @@ describe('the bill of materials', () => {
     assert.equal(qty('bms-post'), 4);
     assert.equal(qty('bms-mid-post'), 2);
     assert.equal((qty('pack-end-panel') ?? 0) + (qty('pack-side-panel') ?? 0), b.frame.wallRects.length);
+    // The BMS bay's: one end panel notched for the SB175's nose.
+    assert.equal(qty('bms-sb175-panel'), 1);
+    assert.equal((qty('bms-end-panel') ?? 0) + (qty('bms-sb175-panel') ?? 0) + (qty('bms-side-panel') ?? 0), b.frame.wallRects.length);
     assert.equal(qty('column-bolt'), nCol);
     assert.equal(qty('bms-column-bolt'), nCol);
     assert.equal(qty('joiner'), 2 * nCol);
@@ -673,13 +692,21 @@ describe('the bill of materials', () => {
     near(length('stud'), t + g.joinerLength);
   });
 
-  test("measures the SB175's cables along their routes, top plate to lug", () => {
+  test("measures the SB175's bolts from the top plate, through the nut and short of the housing's underside", () => {
+    const row = rows.find((q) => q.part === 'sb175-bolt')!;
+    assert.equal(row.qty, b.sb175Holes.length);
+    near(row.length!, b.sb175BoltLen[0]);
+    // On its washer on the top plate, the longest ends at the housing's underside.
+    near(b.boxHeight + 1.6 - b.sb175BoltLen[1], b.topZ - g.sb175BodyH);
+  });
+
+  test("measures the SB175's cables along their routes, housing to lug", () => {
     const length = (part: string) => rows.find((row) => row.part === part)!.length!;
     assert.equal(qty('sb175-plus-cable'), 1);
     assert.equal(qty('sb175-minus-cable'), 1);
     near(length('sb175-plus-cable'), cableLength(b.wiring.routes.bPlus));
     near(length('sb175-minus-cable'), cableLength(b.wiring.routes.sbMinus));
-    // Each no shorter than straight down from the top plate's top face to its lug.
+    // Each no shorter than straight from its housing's rear to its lug.
     for (const [part, c] of [['sb175-plus-cable', b.wiring.routes.bPlus], ['sb175-minus-cable', b.wiring.routes.sbMinus]] as const) {
       const [a, z] = [c.points[0]!, c.points[c.points.length - 1]!];
       assert.ok(length(part) >= Math.hypot(a[0] - z[0], a[1] - z[1], a[2] - z[2]), part);

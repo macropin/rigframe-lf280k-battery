@@ -232,7 +232,7 @@ export function volumes(b: BatteryBox) {
     pocket -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
   const topPlate =
-    slab + onBottom - nCol * (hole + cbore) - grooves - [...b.sb175Holes, ...b.sb175CableHoles].reduce((sum, h) => sum + circle(h.d) * t, 0);
+    slab + onBottom - nCol * (hole + cbore) - grooves - b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0);
 
   // --- the posts: a section run the part's height, less the joiner's hex cut, the grooves and the lip recesses ---
   const bore = hex(frame.dims.joinerHexAf);
@@ -252,6 +252,11 @@ export function volumes(b: BatteryBox) {
     const { tongue, lips = [] } = b.bayPanels(bay).find((q) => q.tongue.alongX === end)!;
     return box(tongue.size) + lips.reduce((sum, lip) => sum + box(lip.size), 0);
   };
+  // The BMS bay's end panel the SB175 faces, less the notch through its tongue from its top edge
+  // down past the nose.
+  const sb175Tongue = b.bayPanels(1).find((q) => q.tongue.alongX && q.tongue.centre[1] < b.frame.params.boxDepth / 2)!.tongue;
+  const notchDepth = sb175Tongue.centre[2] + sb175Tongue.size[2] / 2 - (b.topZ - g.sb175NoseH - g.sb175PanelClearance);
+  const bmsSb175Panel = panel(1, true) - (g.sb175BodyW + 2 * g.sb175PanelClearance) * sb175Tongue.size[1] * notchDepth;
 
   return {
     endPlate,
@@ -265,6 +270,7 @@ export function volumes(b: BatteryBox) {
     packEndPanel: panel(0, true),
     packSidePanel: panel(0, false),
     bmsEndPanel: panel(1, true),
+    bmsSb175Panel,
     bmsSidePanel: panel(1, false),
     // the pieces, for the fit tests
     endPlateRibs: ribs,
