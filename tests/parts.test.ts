@@ -18,6 +18,8 @@ import { shared, vol } from './metrics.js';
 const EMPTY = 1e-6;
 const parts = printables(batteryBox);
 const VIEWS = ['pack', 'pack-exploded', 'assembled', 'exploded'];
+/** Bought in, modelled to place: the BMS. */
+const BOUGHT_IN = ['bms'];
 const models = readdirSync(new URL('../models/', import.meta.url))
   .filter((f) => f.endsWith('.brep.ts'))
   .map((f) => f.slice(0, -'.brep.ts'.length));
@@ -26,8 +28,8 @@ const model = async (name: string): Promise<{ default: () => Shape3D }> => impor
 const names = (view: View) => viewParts(batteryBox, view).map((p) => p.name);
 
 describe('the printed parts', () => {
-  test('are the models, less the views', () => {
-    assert.deepEqual(parts.map((p) => p.name).sort(), models.filter((m) => !VIEWS.includes(m)).sort());
+  test('are the models, less the views and what is bought in', () => {
+    assert.deepEqual(parts.map((p) => p.name).sort(), models.filter((m) => !VIEWS.includes(m) && !BOUGHT_IN.includes(m)).sort());
   });
 
   test('each is its model, as it prints', async () => {

@@ -60,11 +60,12 @@ denies fsevents', which ships built.
 | Path | Contents |
 | --- | --- |
 | `src/battery-box.ts` | `design(overrides, frameOverrides)`: the frame sized to the pack, the pocket, the BMS's and the SB175's holes and their checks, every part, the views and the bill of materials; `batteryBox`, the battery as built |
+| `src/bms.ts` | The BMS, from photographs of the unit: its case, brackets, terminal boots, cables, socket and leads, and its checks |
 | `src/sb175.ts` | The SB175's housing, from its datasheet and photographs, and its checks |
 | `src/pack.ts` | The cells, the separators, the end plate and its rib grid, the rods and their layout, and their checks |
 | `src/volumes.ts` | Each part's volume in closed form, for the `expected` blocks and the tests |
 | `src/parts.ts` | The printed parts, each once with its count, and the views the viewer shows |
-| `models/` | Each printed part and view, as a `.brep.ts` module with an `expected` block |
+| `models/` | Each printed part and view, and the BMS, as a `.brep.ts` module with an `expected` block |
 | `tests/` | The fit cases and the viewer's checks; `kernel.ts` and `metrics.ts` are their helpers |
 | `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs`, `bom.ts` |
 | `web/` | The [viewer](#the-viewer): a static site that builds the battery in the browser |
@@ -86,7 +87,8 @@ is first asked for. The checks and the bill of materials need no kernel.
 | File | Checks |
 | --- | --- |
 | `tests/pack.test.ts` | The rods against the cells and the end plates; the corner chamfers, the rib grid, the nut landings, the pads and the steps; the stack, and the pads taking up a shorter one; every pack check, passing and failing |
-| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts off the posts; the pack captive, each end plate in its slot; the columns, each post on its plates' full face out to the edge; the BMS's holes, its cables clear of the end plates; the SB175 on the plate behind its nose, its bolts through it, its cables through their holes with room to turn onto the BMS; each panel locked into its posts; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts off the posts; the pack captive, each end plate in its slot; the columns, each post on its plates' full face out to the edge; the BMS's bolts through its brackets, its cable holes in line with its cables and the SB175's +, its cables clear of the end plates; the SB175 on the plate behind its nose, its bolts through it, its cables through their holes with room to turn onto the BMS; each panel locked into its posts; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
+| `tests/bms.test.ts` | The BMS: its size, its brackets and their holes, its cables, its socket, its leads, its fins |
 | `tests/sb175.test.ts` | The SB175's housing: its size, its nose, its holes and their nut pockets, its cavities and cable entries, its ribs, its polarity |
 | `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
 | `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
@@ -106,7 +108,7 @@ tessellates each part and three.js renders it in headless Chrome — plates grey
 panels tan, the cells yellow-green, the separators gold, the rods dim grey, their washers and nuts
 steel grey, and the BMS and SB175 dark red — through one camera fitted to the model. A new model
 ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
-it is a view: `tests/parts.test.ts` fails until it is.
+it is a view or bought in, as the BMS is: `tests/parts.test.ts` fails until it is.
 
 ## The viewer
 

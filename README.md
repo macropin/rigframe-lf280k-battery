@@ -52,6 +52,7 @@ Each printed part is a `.brep.ts` with an `expected` block, verified against it.
 | [`bms-post`](models/bms-post.brep.ts), [`bms-mid-post`](models/bms-mid-post.brep.ts) | 4, 2 | The same two posts at the BMS bay's height |
 | [`pack-end-panel`](models/pack-end-panel.brep.ts), [`pack-side-panel`](models/pack-side-panel.brep.ts) | 2, 4 | The pack bay's wall panels |
 | [`bms-end-panel`](models/bms-end-panel.brep.ts), [`bms-side-panel`](models/bms-side-panel.brep.ts) | 2, 4 | The BMS bay's wall panels |
+| [`bms`](models/bms.brep.ts) | — | Bought in: the BMS, modelled to place it and its cables |
 | [`pack`](models/pack.brep.ts), [`pack-exploded`](models/pack-exploded.brep.ts) | — | Views: the pack, and the pack spread along its length |
 | [`assembled`](models/assembled.brep.ts), [`exploded`](models/exploded.brep.ts) | — | Views: the battery, panels left out so the frame shows; and spread apart, panels and all |
 
@@ -239,35 +240,44 @@ floor.
 
 ## The BMS bay
 
+![The BMS: a finned case on a bracket along each side, two mounting holes in each bracket beside the case, and a terminal boot either side at its connector end, its B− and P− cables running on past that end](media/bms.png)
+
 A **Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth**, the version without a fan,
 lies flat on the middle plate. **Read [docs/bms.md](docs/bms.md) before wiring it**: landing its balance leads in the
-wrong order destroys it. Its dimensions are measured off the unit, which is a little larger than
-Daly's drawing:
+wrong order destroys it. Its dimensions are measured off photographs of the unit, to about a
+millimetre; check those marked ⚠ with callipers before printing the middle plate.
+[`bms.ts`](src/bms.ts) models it from them: its case and fins, a bracket along each side, a
+terminal boot either side at its connector end, its B− and P− cables, its balance socket, and the
+temperature sensor's and the Bluetooth adapter's leads.
 
 | Dimension | Value | Parameter |
 | --- | ---: | --- |
-| ⚠ Width, with its B+ / B− connectors | 150 mm | `bmsWidth` |
-| ⚠ Body length | 225 mm | `bmsBodyLength` |
-| ⚠ Length with room to bend its cables | 270 mm | `bmsClearanceLength` |
-| ⚠ Thickness | 32 mm | `bmsThickness` |
-| ⚠ Mounting holes, unthreaded, for M3 or M3.5 | 4 | `bmsBoltHoleD` |
-| ⚠ Hole spacing, across its width and along its length | 112 × 184 mm | `bmsHoleSpacingW`, `bmsHoleSpacingL` |
-| ⚠ The near pair, in from its connector end | 8 mm | `bmsHoleEndOffset` |
+| ⚠ Width over its B− and P− terminal boots | 150 mm | `bmsWidth` |
+| ⚠ Its case, across and end to end, fins and all | 100 × 219 mm | `bmsBodyWidth`, `bmsBodyLength` |
+| Length with room to bend its cables | 270 mm | `bmsClearanceLength` |
+| ⚠ Thickness, bracket undersides to fin tops | 32 mm | `bmsThickness` |
+| Mounting holes, unthreaded, for M3 or M3.5 | 4 | `bmsBoltHoleD` |
+| ⚠ Hole spacing, across its width and along its length | 112 × 183.5 mm | `bmsHoleSpacingW`, `bmsHoleSpacingL` |
+| ⚠ The near pair, in from its connector end | 6 mm | `bmsHoleEndOffset` |
+| ⚠ Its B− and P− cables, each off its centreline, and across | 67.5, 15 mm | `bmsCableXOff`, `bmsCableD` |
+| ⚠ Its balance socket, off its centreline to the B− side | 32 mm | `bmsBalanceSocketXOff` |
 
-It lies along the box, centred, its connector end towards the low end. It does not fit across:
-the mid-span posts leave too little between them. Its cable-bend length fits between the corner
-posts. The bay is `bmsBayHeight` tall: the unit, and room over it for the SB175's cables to turn
-onto it ([The SB175](#the-sb175)).
+It lies along the box, centred, its connector end towards the low end, its B− on the SB175's +
+side. It does not fit across: the mid-span posts leave too little between them. Its cable-bend
+length fits between the corner posts. The bay is `bmsBayHeight` tall: the unit, and room over it
+for the SB175's cables to turn onto it ([The SB175](#the-sb175)).
 
-**The middle plate is drilled for it.** Its four mounting holes drop through into the pack bay,
-their nuts in the band above the cells' terminals. Three cable holes join the two bays,
-each beyond an end of its body, where there is room for them: two power holes beyond its connector
-end, `bmsPowerHoleSetback` from it and in line with the mounting holes, so each cable drops beside
-a bolt — on the SB175's + side the pack's B+ comes up to the SB175, and on the other the BMS's B−
-goes down to the pack's negative; and a balance hole beyond its far end,
-`bmsBalanceHoleSetback` from it and `bmsBalanceHoleXOff` off the centreline. Every one opens into
-the pocket's channel, clear of the end plates' slots and the pocket's walls, so no cable drops onto
-an end plate.
+**The middle plate is drilled for it.** Its four mounting holes, in the brackets beside its case,
+drop through into the pack bay, their nuts in the band above the cells' terminals. Three cable
+holes join the two bays, each beyond an end of its body, where there is room for them. Two power
+holes are beyond its connector end, `bmsPowerHoleSetback` from it, both on its B− side: its B−
+goes down to the pack's negative through one in line with its B− cable, and the pack's B+ comes up
+to the SB175 through the other, in line with the SB175's +, so no cable crosses another. Its P−
+stays in the bay, for the SB175's −. A balance hole is beyond its far end,
+`bmsBalanceHoleSetback` from it and in line with its balance socket: the balance leads go down it
+to the cells, and the temperature sensor's lead with them. Every one opens into the pocket's
+channel, clear of the end plates' slots and the pocket's walls, so no cable drops onto an end
+plate.
 
 ## The SB175
 
@@ -336,9 +346,10 @@ outer face, its lips up.
 
 `design(overrides, frameOverrides)` builds the battery from its parameters and checks every
 placement first: the cells and their stack, the rods and their landings, the rib grid; the
-pocket clear of the posts, the grooves and the plate's edge; the BMS clear of the posts and in
-its bay; every hole in the middle plate inside the pocket and clear of the end plates, clear of
-the BMS's body and of each other; the SB175's nose, lobes and holes on its housing, the SB175 on
+pocket clear of the posts, the grooves and the plate's edge; the BMS's case, brackets, holes,
+cables and socket on the unit, the BMS clear of the posts and in its bay; every hole in the middle
+plate inside the pocket and clear of the end plates, clear of the BMS's body and of each other,
+each power hole wider than a cable; the SB175's nose, lobes and holes on its housing, the SB175 on
 the plate behind its nose, clear of the columns, its nuts clear of a cable over the BMS, its cable holes
 behind it and the BMS bay tall enough for its cables to turn onto the BMS. A change that
 breaks one throws a `DesignError` naming the parameter to change.
@@ -348,7 +359,8 @@ breaks one throws a `DesignError` naming the parameter to change.
 | File | Checks |
 | --- | --- |
 | [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; the slab's corner chamfers and each rib's chamfer and rounded ends, probed from both sides; the pads `padHeight` off the face and `padSpan` deep, the edge chamfer filled under them, and the inner face stepped back `takeUp` beside the cells, probed from both sides; the end plate's closed form, whatever its ribs, pads, corners and edges; a washer and a nut on each rod's end, on its landing, the rod flush with the nut; the stack between the plates, nothing running into anything; a shorter stack raising the pads by half what it leaves, the pack as long pad to pad; every pack check, passing and failing with its own message |
-| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts and washers `postNutGap`, the pack pushed against either pocket wall; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off its sides, probed both ways; a bolt clean up every column; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts and holes, its cables dropping clear of the pack; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; the SB175 on the plate behind its nose, flush with the edge chamfer, its bolts through it and the plate, each nut clear of a cable lying on the BMS, each of its cables through a hole of its own with room to turn onto the BMS; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it and its pocket as they are, its end plates held in the same slots; the bill of materials |
+| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts and washers `postNutGap`, the pack pushed against either pocket wall; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off its sides, probed both ways; a bolt clean up every column; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts down through its brackets and the middle plate, their nuts clear of the pack; its B− hole in line with its B− cable and the B+ hole with the SB175's +, both at -x, none under its P−; its balance hole in line with its socket; its cables dropping clear of the end plates; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; the SB175 on the plate behind its nose, flush with the edge chamfer, its bolts through it and the plate, each nut clear of a cable lying on the BMS, each of its cables through a hole of its own with room to turn onto the BMS; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it and its pocket as they are, its end plates held in the same slots; the bill of materials |
+| [`bms.test.ts`](tests/bms.test.ts) | The BMS ([`bms.ts`](src/bms.ts)): its size; on its brackets, off the plate between them; its mounting holes through its brackets beside its case, `bmsHoleSpacingW` by `bmsHoleSpacingL`, `bmsHoleEndOffset` in from its connector end; its B− and P− cables past its connector end, `bmsCableXOff` either side; its balance socket at -x; its leads on its B− side; its fins |
 | [`sb175.test.ts`](tests/sb175.test.ts) | The SB175's housing ([`sb175.ts`](src/sb175.ts)): the datasheet's size; its nose clear of its base, flush with its top; its mounting holes right through it, `sb175RearOffset` from its rear, an M6 nut dropping into the pocket over each; a contact cavity and a cable entry in each lobe; the ribs; + on the lobe at -x |
 | [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed, and export; each view places what it should, and explodes as the models do |
 | [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |
@@ -375,8 +387,8 @@ shows:
 
 | Path | Contents |
 | --- | --- |
-| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views) |
-| `models/` | Each printed part and view, for the `brep` CLI |
+| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`bms.ts`](src/bms.ts) (the BMS), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views) |
+| `models/` | Each printed part and view, and the BMS, for the `brep` CLI |
 | `media/` | The previews, rendered from the models |
 | `tests/` | The fit cases and the viewer's checks |
 | `web/` | The [viewer](#the-viewer) |

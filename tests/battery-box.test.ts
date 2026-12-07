@@ -11,7 +11,7 @@
  *     seats on its plates without fouling them, on the plate's full face out to its edge,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
  *   - the BMS and the SB175 bolt down clear of what is round them, and the BMS's cables drop
- *     clear of the pack;
+ *     clear of the pack, each through a hole in line with where it leaves the BMS or the SB175;
  *   - the panels lock into their posts: each seats clear of every post and plate, and pulled
  *     away from either of its posts along its length, a lip meets that post's shoulder, where
  *     a plain panel slides free;
@@ -49,7 +49,7 @@ const D = p.boxDepth;
 
 const seated = b.seatedPack();
 const packShape = all(seated.map((part) => part.shape));
-/** The BMS a hair small: it rests on the middle plate, and contact is not overlap. */
+/** The BMS a hair above the middle plate: it rests on it, and contact is not overlap. */
 const bms = b.theBms(0.01);
 const frameParts = b.frameAssembly();
 const plates = frameParts.filter((part) => part.kind === 'plate');
@@ -220,6 +220,18 @@ describe('what bolts to the plates', () => {
     assert.ok(z.zMax <= b.topZ, 'the BMS stands into the top plate');
   });
 
+  test("the BMS's bolts go down through its brackets, beside its case, and the middle plate", () => {
+    const middle = plates.find((part) => part.name === 'middle-plate')!.shape;
+    for (const h of b.bmsBoltHoles) {
+      // An M3 bolt down through the bracket and the plate, and room over the bracket for its head.
+      const bolt = cylinder(1.5, t + 10, { at: [h.at[0], h.at[1], b.midZ - 1] });
+      const head = cylinder(2.75, g.bmsThickness - 3, { at: [h.at[0], h.at[1], b.bmsFloorZ + 3] });
+      empty(shared(bolt, middle), `the BMS bolt at ${h.at} into the middle plate`);
+      empty(shared(bolt, bms), `the BMS bolt at ${h.at} into the BMS`);
+      empty(shared(head, bms), `the BMS bolt's head at ${h.at} into the BMS`);
+    }
+  });
+
   test("the BMS's bolts drop through the middle plate into the pack bay, their nuts clear of the pack", () => {
     // An M3 nut (6.4 mm across its corners) on 10 mm of bolt below the pocket's ceiling.
     const ceiling = b.midZ + g.packPocketDepth;
@@ -238,11 +250,23 @@ describe('what bolts to the plates', () => {
     }
   });
 
-  test("the pack's B+ comes up on the SB175's + side, so its cables do not cross", () => {
-    // The SB175's + is at -x (tests/sb175.test.ts), and so is its cable hole; the first power hole is the B+.
+  test("the B+ comes up in line with the SB175's +, the B- goes down in line with the BMS's B- cable, both at -x, so no cable crosses", () => {
+    // The SB175's + is at -x (tests/sb175.test.ts), and so is the BMS's B- (tests/bms.test.ts).
     const [bPlus, bMinus] = b.bmsCableHoles;
-    assert.ok(bPlus!.at[0] < W / 2 && b.sb175CableHoles[0]!.at[0] < W / 2, "the B+ hole is not on the SB175's + side");
-    assert.ok(bMinus!.at[0] > W / 2, 'the B- hole is not on the far side');
+    near(bPlus!.at[0], b.sb175CableHoles[0]!.at[0]);
+    near(bMinus!.at[0], W / 2 - g.bmsCableXOff);
+    assert.ok(bPlus!.at[0] < W / 2 && bMinus!.at[0] < W / 2, 'a power hole is not on the SB175\'s + side');
+    for (const h of [bPlus!, bMinus!]) assert.ok(h.at[1] < b.bmsRect[1], `the power hole at ${h.at} is not past the BMS's connector end`);
+    // The B- cable comes out over its hole, and the P- clear of both.
+    const over = (x: number) => cylinder(g.bmsPowerHoleD / 2, g.bmsThickness, { at: [x, bMinus!.at[1], b.bmsFloorZ] });
+    assert.ok(shared(over(bMinus!.at[0]), b.theBms()) > EMPTY, 'the B- cable does not come out over its hole');
+    empty(shared(over(W / 2 + g.bmsCableXOff), compound(b.bmsCableHoles.map((h) => cylinder(h.d / 2, 1, { at: [h.at[0], h.at[1], 0] })))), 'a hole under the P- cable');
+  });
+
+  test("the balance hole is past the BMS's far end, in line with its balance socket", () => {
+    const balance = b.bmsCableHoles[2]!;
+    near(balance.at[0], W / 2 - g.bmsBalanceSocketXOff);
+    near(balance.at[1], b.bmsRect[3] + g.bmsBalanceHoleSetback);
   });
 
   test('every hole in the middle plate goes right through it', () => {
@@ -373,12 +397,20 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a BMS into the mid-span posts', { bmsWidth: 210 }, /the BMS runs into the posts/],
   ['BMS cable bends into the corner posts', { bmsClearanceLength: 300 }, /cable bends do not fit between the corner posts/],
   ['BMS cable bends shorter than its body', { bmsClearanceLength: 200 }, /cable bends do not fit between the corner posts/],
-  ['a BMS mounting pattern off its body', { bmsHoleSpacingW: 148 }, /mounting pattern runs off its body/],
-  ['BMS mounting holes outside the pocket', { bmsWidth: 180, bmsHoleSpacingW: 175 }, /mounting holes fall outside the pack pocket/],
+  ['a BMS case wider than its boots', { bmsBodyWidth: 160 }, /the BMS's case does not fit its terminal boots and brackets/],
+  ['a BMS case shorter than its boots', { bmsBodyLength: 90 }, /the BMS's case does not fit its terminal boots and brackets/],
+  ['BMS brackets out past its boots', { bmsHoleSpacingW: 148 }, /mounting pattern runs under its case or off its brackets/],
+  ['BMS mounting holes under its case', { bmsHoleSpacingW: 98 }, /mounting pattern runs under its case or off its brackets/],
+  ['a BMS mounting pattern off its far end', { bmsHoleSpacingL: 215 }, /mounting pattern runs under its case or off its brackets/],
+  ['BMS cables into its case', { bmsCableXOff: 55 }, /B- and P- cables run into its case or out past its terminal boots/],
+  ['BMS cables out past its boots', { bmsCableD: 18 }, /B- and P- cables run into its case or out past its terminal boots/],
+  ['a BMS balance socket off its far end', { bmsBalanceSocketXOff: 46 }, /balance socket runs off its far end/],
+  ['BMS power holes narrower than its cables', { bmsPowerHoleD: 14 }, /the BMS's power holes are narrower than its cables/],
+  ['BMS mounting holes outside the pocket', { bmsWidth: 190, bmsHoleSpacingW: 175 }, /mounting holes fall outside the pack pocket/],
   ['a BMS cable hole outside the pocket', { bmsPowerHoleSetback: 50 }, /a BMS cable hole falls outside the pack pocket/],
-  ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 25 }, /a hole in the middle plate opens onto an end plate/],
+  ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 30 }, /a hole in the middle plate opens onto an end plate/],
   ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS body/],
-  ['two BMS cable holes running together', { bmsHoleSpacingW: 10 }, /two holes in the middle plate run into each other/],
+  ['two BMS cable holes running together', { bmsBodyWidth: 60, bmsCableXOff: 38, bmsBalanceSocketXOff: 20 }, /two holes in the middle plate run into each other/],
   ['an SB175 nose longer than its housing', { sb175NoseLen: 80 }, /the SB175's nose does not fit its housing/],
   ['an SB175 nose taller than its housing', { sb175NoseH: 26 }, /the SB175's nose does not fit its housing/],
   ['an SB175 too narrow for its lobes', { sb175BodyW: 25 }, /the SB175's housing is too small for its web and its two lobes/],

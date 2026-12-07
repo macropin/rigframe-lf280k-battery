@@ -14,25 +14,36 @@ spec that differs).
 
 ## Key dimensions (measured from the actual unit)
 
-These supersede the generic 221 × 130 × 32mm drawing in the datasheet — the
-actual unit is slightly larger. They are also the values modelled by the `bms…`
-parameters in [battery-box.ts](../src/battery-box.ts):
+These supersede the generic 221 × 130 × 32mm drawing in the datasheet. They
+are measured off photographs of the unit on an A3 cutting mat, to about a
+millimetre, and are the values modelled by the `bms…` parameters in
+[battery-box.ts](../src/battery-box.ts) and the unit itself in
+[bms.ts](../src/bms.ts). Check the hole pattern and the thickness with
+callipers before printing the middle plate.
 
 | Dimension | Value | Model parameter |
 |---|---|---|
-| Width (incl. B+ / B- connectors) | 150 mm | `bmsWidth` |
-| Body length | 225 mm | `bmsBodyLength` |
+| Width over the B− and P− terminal boots | 150 mm | `bmsWidth` |
+| Case width, fins and all | 100 mm | `bmsBodyWidth` |
+| Case length, end to end | 219 mm | `bmsBodyLength` |
 | Length clearance (allows cable bending) | 270 mm | `bmsClearanceLength` |
-| Thickness | 32 mm | `bmsThickness` |
+| Thickness, bracket undersides to fin tops | 32 mm | `bmsThickness` |
 | Mounting holes | 4x unthreaded, fit M3 or M3.5 | `bmsBoltHoleD` |
 | Hole spacing, across the width | 112 mm | `bmsHoleSpacingW` |
-| Hole spacing, along the length | 184 mm | `bmsHoleSpacingL` |
-| Hole offset from the battery-connector end | 8 mm | `bmsHoleEndOffset` |
+| Hole spacing, along the length | 183.5 mm | `bmsHoleSpacingL` |
+| Hole offset from the connector end | 6 mm | `bmsHoleEndOffset` |
+| B− and P− cables: centre off the centreline, and across | 67.5 mm, 15 mm | `bmsCableXOff`, `bmsCableD` |
+| Balance socket, off the centreline to the B− side | 32 mm | `bmsBalanceSocketXOff` |
 
-The hole pattern is aligned to the battery-connector end: the near pair sits
-8mm from that end, the far pair 184mm further along, both pairs centred
-across the width (19mm in from each side). The box's middle plate is drilled
-with this pattern; the unit bolts down with 4x M3/M3.5 bolts and nuts.
+The case stands on two brackets, one along each side; the four holes are in
+the brackets, two in each, just outside the case, the near pair at the
+connector end. The two terminal boots stand out from the case's sides at that
+end, and the thick cables come out of them and run on past it: **B− (blue)
+on one side, P− (black) on the other**. The balance socket is in the far end,
+towards the B− side. Two thin leads leave the B− side near the far end: the
+temperature sensor's, nearer the corner, and the Bluetooth adapter's. The box's
+middle plate is drilled with the hole pattern; the unit bolts down with 4x
+M3/M3.5 bolts and nuts.
 
 ⚠ **Daly's current 1A active-balance unit is a different case.** The 4S 250A
 BMS with a built-in 1A active balancer that Daly sells now is smaller: about
@@ -40,8 +51,9 @@ BMS with a built-in 1A active balancer that Daly sells now is smaller: about
 ([B0F8NP28XT](https://www.amazon.com/DALY-BMS-12V-250A-Management/dp/B0F8NP28XT),
 [B0DL33DY8Q](https://www.amazon.com/DALY-Balance-12V-24V-Bluetooth-Protection/dp/B0DL33DY8Q)),
 not a Daly drawing. The unit here is the older board format of the
-specification above. A replacement bought today will not fit the middle
-plate's holes: measure it and set the `bms…` parameters before printing.
+specification above: its label reads R05W1. A replacement bought today will
+not fit the middle plate's holes: measure it and set the `bms…` parameters
+before printing.
 Daly publishes no CAD model or hole drawing for either.
 
 The bay is `bmsBayHeight` tall: the unit, and room over it for the SB175's two
@@ -125,15 +137,20 @@ damaged by the resulting potential shifts.
 ## Cable routing in the box
 
 The middle plate carries three Ø22mm pass-throughs (in addition to the 4
-mounting holes) that join the BMS bay to the pack bay: **two power holes** past
-the connector end, symmetric about the centreline and aligned with the
-mounting-bolt columns, and **one balance hole** past the far end, offset left.
-See [The BMS bay](../README.md#the-bms-bay) for the parameters that place them.
+mounting holes) that join the BMS bay to the pack bay: **two power holes**
+past the connector end, both on the B− side, and **one balance hole** past the
+far end, in line with the balance socket. See
+[The BMS bay](../README.md#the-bms-bay) for the parameters that place them.
 
-- **B+**: the power hole on the SB175's + side carries the pack's positive up
-  to the SB175's + cable. It does not pass through the BMS.
-- **B−**: the other power hole carries the BMS's B− cable down to the pack's
-  total negative.
-- **P−**: stays in the BMS bay. The SB175's − cable comes down through the top
-  plate and lands on it.
-- **Balance leads**: down through the balance hole to the cells.
+- **B+**: the power hole nearer the centreline, in line with the SB175's +
+  contact, carries the pack's positive up to the SB175's + cable. It does not
+  pass through the BMS.
+- **B−**: the outer power hole, in line with the BMS's B− cable, carries it
+  down to the pack's total negative.
+- **P−**: stays in the BMS bay, on the other side. The SB175's − cable comes
+  down through the top plate and lands on it.
+- **Balance leads and the temperature sensor**: down through the balance hole
+  to the cells.
+- **Bluetooth adapter**: stays in the BMS bay.
+
+No cable crosses another.
