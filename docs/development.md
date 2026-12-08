@@ -20,7 +20,7 @@ make verify           # each model is a valid solid matching its expected block
 make typecheck        # the battery, its models, tests and scripts
 make render           # the previews into media/
 make bom              # the bill of materials, every rod and screw length worked out
-make export           # each model as STEP + STL into out/export/<name>/
+make export           # each model as STEP + STL into out/<name>/
 make preview MODEL=middle-plate  # live viewer, re-evaluating on save
 make web              # the viewer, served locally, reloading on save
 make web-build        # type-check the viewer and build it into web/dist

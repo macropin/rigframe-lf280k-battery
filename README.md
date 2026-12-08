@@ -104,7 +104,7 @@ make bom
 ```
 
 `make` lists every target. `MODEL=<name>` picks one part (`make export MODEL=middle-plate`).
-`export` writes STEP and STL into `out/export/<name>/`. The bill of materials counts every part
+`export` writes STEP and STL into `out/<name>/`. The bill of materials counts every part
 and fastener from the layout, and works out the rods' and every screw's length from the geometry
 — which is why no length is written here.
 

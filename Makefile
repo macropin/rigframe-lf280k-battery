@@ -67,11 +67,11 @@ preview: node_modules
 bom: node_modules
 	@$(NODE) scripts/bom.ts
 
-## export: write each model as STEP + STL into out/export/<name>/
+## export: write each model as STEP + STL into out/<name>/
 export: node_modules
 	@set -e; for m in $(SELECT); do \
-		mkdir -p $(OUT)/export/$$m; \
-		$(BREP) export models/$$m.brep.ts --step --stl --out $(OUT)/export/$$m; \
+		mkdir -p $(OUT)/$$m; \
+		$(BREP) export models/$$m.brep.ts --step --stl --out $(OUT)/$$m; \
 	done
 
 ## web: run the viewer locally at http://localhost:5175/
