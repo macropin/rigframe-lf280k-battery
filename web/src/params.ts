@@ -54,6 +54,7 @@ const GROUPS: readonly { readonly title: string; readonly takes: (f: Field) => b
   { title: 'Stack', takes: (f) => /^stack/.test(f.name) },
   { title: 'End plates', takes: (f) => /^ep/.test(f.name) },
   { title: 'Rods', takes: (f) => /^rod/.test(f.name) },
+  { title: 'Straps', takes: (f) => /^strap/.test(f.name) },
   { title: 'Pack pocket', takes: (f) => /^packPocket/.test(f.name) },
   { title: 'Hand grabs', takes: (f) => /^grab/.test(f.name) },
   { title: 'BMS', takes: (f) => /^bms/.test(f.name) },

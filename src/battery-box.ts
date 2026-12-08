@@ -1,7 +1,8 @@
 /**
  * The battery box: the pack (four EVE LF280K cells clamped between two ribbed end
- * plates, see ./pack.ts) stood upright in the lower bay of a two-bay Rigframe box,
- * with a Daly smart BMS lying in the bay above it and an Anderson SB175 hung under the lid.
+ * plates, see ./pack.ts, and strapped down to the top rods, see ./strap.ts) stood upright
+ * in the lower bay of a two-bay Rigframe box, with a Daly smart BMS lying in the bay above
+ * it and an Anderson SB175 hung under the lid.
  * Each of the pack bay's side panels carries a hand grab to lift it by (./grab.ts).
  *
  * The pack seats in pockets cut into the bottom plate's top face and the middle
@@ -60,9 +61,10 @@ import {
 import { bmsChecks, bmsFootprint, bmsHoleYs, bmsUnit, type BmsSpec } from './bms.js';
 import { cableLength, cableSolid, type Cable, type Obstacle, type Point } from './cables.js';
 import { capBolt, hexPrism, joiner } from './column.js';
-import { cupClears, grabBack, grabBottom, grabTools, ribBack, type GrabSpec } from './grab.js';
+import { cupClears, cupClearsShape, grabBack, grabBottom, grabTools, ribBack, type GrabSpec } from './grab.js';
 import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, stackLayout, type PackParams } from './pack.js';
 import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, sb175NutSeat, type Sb175Spec } from './sb175.js';
+import { strap, strapChecks, strapLayout, strapParts, strapPieces, strapYs } from './strap.js';
 import { wiring } from './wiring.js';
 
 // ---------------------------------------------------------------------------
@@ -197,7 +199,10 @@ export interface BatteryBoxParams extends PackParams {
   /** The lug crimped on the other end of each of its cables: its hole's centre to the end of its barrel. */
   readonly sb175LugLen: number;
 
-  /** ⚠ The stack's busbars and the bolt heads on them: their height over the cells' terminals, for a cable crossing them to clear. */
+  /**
+   * ⚠ The stack's busbars and the bolt heads on them: their height over the cells' terminals, for
+   * a cable crossing them to clear. At least the busbars and cap bolt heads the pack draws.
+   */
   readonly stackBusbarHeight: number;
 
   /**
@@ -281,7 +286,7 @@ export const defaults: BatteryBoxParams = {
   bmsColumnBoltLength: 150,
   joinerLength: 20,
   grabLength: 115,
-  grabHeight: 40,
+  grabHeight: 38,
   grabDepth: 18,
   grabTop: 20,
   grabEdge: 2,
@@ -296,7 +301,7 @@ export const defaults: BatteryBoxParams = {
  */
 export interface BatteryBoxPart {
   readonly name: string;
-  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'fastener' | 'device' | 'cable';
+  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'fastener' | 'busbar' | 'device' | 'cable';
   readonly shape: Shape3D;
 }
 
@@ -361,6 +366,13 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   check(packBayHeight > 0, 'the pack pockets are deeper than the pack is tall');
   // The pack's own, once the pocket its pads are sized by is.
   packChecks(g, pd);
+  strapChecks(g, pd);
+  // The cables are routed over the busbars as stackBusbarHeight has them: the pack's own, and the
+  // bolt heads on them, must stand no taller.
+  check(
+    g.stackBusbarThickness + isoScrew(g.cellTerminalBolt).headHeight <= g.stackBusbarHeight,
+    'the busbars and the bolt heads on them stand taller over the terminals than stackBusbarHeight, which the cables are routed over (stackBusbarThickness, cellTerminalBolt)',
+  );
 
   const frame = rigframe({
     ...base,
@@ -414,6 +426,16 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   ];
   /** Whether a rect lies wholly in the pocket. */
   const inPocket = (r: Rect) => rectInside(r, pocketRect) && !shoulderRects.some((q) => rectsOverlap(q, r));
+  // In the middle plate, the pocket takes each strap's legs too (./strap.ts), which stand up past
+  // its band flush with the end plates' tops: a rebate for each in the plate beside the channel,
+  // the clearance all round, so the strap is locked in place across the pack and along it as the
+  // end plates are in their slots. Its band lies under the channel and the rebates.
+  const strapAt = strapLayout(g, pd);
+  const strapStarts = strapYs(g, pd).map((y) => packAt[1] + y);
+  const strapRebates: Rect[] = strapStarts.flatMap((y): Rect[] => [
+    [x0 + strapAt.legOut - c, y - c, channelRect[0], y + g.strapWidth + c],
+    [channelRect[2], y - c, x0 + pd.epWidth - strapAt.legOut + c, y + g.strapWidth + c],
+  ]);
   const postRects: Rect[] = frame.placements.map((pl) => [
     pl.x - (s * pl.spanX) / 2,
     pl.y - (s * pl.spanY) / 2,
@@ -520,6 +542,22 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         pd.rodCentres.every(([x, z]) => cupClears(grab, [inward * (packAt[0] + x - outer) - c, packAt[2] + z], g.rodDiameter / 2 + c)),
       ),
     "a hand grab's cup runs into the pack: its cells, an end plate or a rod (grabTop, grabHeight, grabDepth, grabWall)",
+  );
+  // The straps' legs run down the cells' sides past the cups: beside a grab, every piece of a
+  // strap's section keeps `c` clear of its cup, the pack pushed `c` toward it.
+  check(
+    grabPanels.every(({ outer, inward, y }) => {
+      const half = g.grabLength / 2 + g.grabWall;
+      return strapStarts.every(
+        (y0) =>
+          y0 + g.strapWidth + c <= y - half ||
+          y0 - c >= y + half ||
+          strapPieces(g, pd).every((piece) =>
+            cupClearsShape(grab, piece.map(([x, z]): [number, number] => [inward * (packAt[0] + x - outer) - c, packAt[2] + z]), c),
+          ),
+      );
+    }),
+    "a hand grab's cup runs into a strap's leg (grabHeight, grabDepth, grabWall, strapLegThickness)",
   );
 
   // --- the BMS bay ----------------------------------------------------------------------------
@@ -704,6 +742,19 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       ...postRects.map((q) => upTo(q, 0, boxHeight, 'a post')),
       ...frame.wallRects.map((q) => upTo(q, 0, boxHeight, 'a wall panel')),
       ...grabRects.map((q) => upTo(q, grabBottom(grab), midZ, 'a hand grab')),
+      ...strapStarts.flatMap((y0) => [
+        upTo(
+          [packAt[0] + strapAt.bossOut, y0, packAt[0] + pd.epWidth - strapAt.bossOut, y0 + g.strapWidth],
+          packAt[2] + strapAt.bossFoot,
+          packAt[2] + strapAt.top,
+          'a strap',
+        ),
+        // Its legs, up past the band.
+        ...[
+          [strapAt.legOut, strapAt.legIn],
+          [pd.epWidth - strapAt.legIn, pd.epWidth - strapAt.legOut],
+        ].map(([u0, u1]) => upTo([packAt[0] + u0!, y0, packAt[0] + u1!, y0 + g.strapWidth], packAt[2] + strapAt.top, packAt[2] + strapAt.legTop, 'a strap')),
+      ]),
     ],
     bolts: bmsBoltHoles.map((h) => h.at),
     nutR: BMS_NUT_R,
@@ -771,28 +822,54 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     if (run === 0) return [end(0)];
     return [end(-run), end(run), boxBetween(h.at[0] - h.d / 2, h.at[1] - run, -EPS, h.at[0] + h.d / 2, h.at[1] + run, t + EPS)];
   };
-  /** The pack pocket's negative, `z0` up by its depth: its outline round both slots and the channel. */
+  /**
+   * The pack pocket's negative, `z0` up by its depth: its outline round both slots and the
+   * channel, and the `rebates` either side of the channel.
+   */
   const [s0, s1] = slotRects;
-  const pocketOutline = Outline.polygon([
-    [s0[0], s0[1]],
-    [s0[2], s0[1]],
-    [s0[2], s0[3]],
-    [channelRect[2], s0[3]],
-    [channelRect[2], s1[1]],
-    [s1[2], s1[1]],
-    [s1[2], s1[3]],
-    [s1[0], s1[3]],
-    [s1[0], s1[1]],
-    [channelRect[0], s1[1]],
-    [channelRect[0], s0[3]],
-    [s0[0], s0[3]],
-  ]);
-  const pocket = (z0: number) => prism(pocketOutline.drawing(), z0, g.packPocketDepth + EPS);
+  const pocket = (z0: number, rebates: readonly Rect[] = []) => {
+    const [left, right] = [rebates.filter((r) => r[2] <= channelRect[0]), rebates.filter((r) => r[0] >= channelRect[2])];
+    const outline = Outline.polygon([
+      [s0[0], s0[1]],
+      [s0[2], s0[1]],
+      [s0[2], s0[3]],
+      [channelRect[2], s0[3]],
+      // Up the channel's +x side, then down its -x side.
+      ...[...right]
+        .sort((a, b) => a[1] - b[1])
+        .flatMap((r): [number, number][] => [
+          [channelRect[2], r[1]],
+          [r[2], r[1]],
+          [r[2], r[3]],
+          [channelRect[2], r[3]],
+        ]),
+      [channelRect[2], s1[1]],
+      [s1[2], s1[1]],
+      [s1[2], s1[3]],
+      [s1[0], s1[3]],
+      [s1[0], s1[1]],
+      [channelRect[0], s1[1]],
+      ...[...left]
+        .sort((a, b) => b[1] - a[1])
+        .flatMap((r): [number, number][] => [
+          [channelRect[0], r[3]],
+          [r[0], r[3]],
+          [r[0], r[1]],
+          [channelRect[0], r[1]],
+        ]),
+      [channelRect[0], s0[3]],
+      [s0[0], s0[3]],
+    ]);
+    return prism(outline.drawing(), z0, g.packPocketDepth + EPS);
+  };
 
   // --- the parts ------------------------------------------------------------------------------
 
   /** The end plate, as it prints: see ./pack.ts. */
   const theEndPlate = () => cached('end-plate', () => endPlate(g, pd));
+
+  /** The strap, as it prints: see ./strap.ts. */
+  const theStrap = () => cached('strap', () => strap(g, pd));
 
   /** The bottom plate: the stock plate (round counterbores underneath), the pack pocket in its top face. */
   const bottomPlate = (): ValidSolid =>
@@ -800,13 +877,13 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   /**
    * The middle plate: the frame's middle plate (grooved both faces), its column holes cut hex
-   * for the joiners to pass, the pack pocket in its underside, the BMS's mounting holes and its
-   * cable holes. Print it turned over, pocket up.
+   * for the joiners to pass, the pack pocket in its underside with a rebate for each strap's
+   * legs, the BMS's mounting holes and its cable holes. Print it turned over, pocket up.
    */
   const middlePlate = (): ValidSolid =>
     cached('middle-plate', () =>
       cutTools(frame.plate('middle'), [
-        pocket(-EPS),
+        pocket(-EPS, strapRebates),
         ...columns.map(({ x, y, turn }) => at(hexPrism(frame.dims.joinerHexAf, t + 2 * EPS, turn), [x, y, -EPS])),
         ...bmsBoltHoles.flatMap(drill),
         ...bmsCableHoles.flatMap(drill),
@@ -900,7 +977,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     });
 
   /** The pack, in its own frame. */
-  const pack = (gap = 0) => packParts(theEndPlate(), g, pd, gap);
+  const pack = (gap = 0) => [...packParts(theEndPlate(), g, pd, gap), ...strapParts(theStrap(), g, pd, gap)];
   /** The pack seated in the bottom pocket. */
   const seatedPack = (): BatteryBoxPart[] => cached('seated-pack', () => pack().map((part) => ({ ...part, shape: at(part.shape, packAt) })));
 
@@ -1000,8 +1077,13 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         qty: 2,
         note: `the pack's compression plate, ribbed, its pads ${mm(pd.padHeight)} off its face for a ${mm(pd.stackLen)} stack — print it as modelled, ribs up`,
       },
+      {
+        part: 'strap',
+        qty: g.stackCellCount - 1,
+        note: 'holds the cells down: across each joint between two cells, on their tops and under the busbar there, the top rods through its legs, which stand up into rebates in the middle plate — print it on its side',
+      },
       { part: 'bottom-plate', qty: 1, note: 'the pack pocket in its top face, the column heads counterbored underneath' },
-      { part: 'middle-plate', qty: 1, note: 'the pack pocket underneath, a hex hole at each column for its joiner, the BMS mounting and cable holes — print it turned over, pocket up' },
+      { part: 'middle-plate', qty: 1, note: "the pack pocket underneath, a rebate in it for each strap's legs, a hex hole at each column for its joiner, the BMS mounting and cable holes — print it turned over, pocket up" },
       { part: 'top-plate', qty: 1, note: "the column heads counterbored on top, the SB175's mounting holes" },
       { part: 'post', qty: nCorner, note: 'rounded corner post of the pack bay, grooved for its panels' },
       { part: 'mid-post', qty: nEdge, note: 'mid-span post of the pack bay, one each long side' },
@@ -1028,6 +1110,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       },
       { part: 'rod', qty: nRod, note: `${M6} threaded rod, ${mm(pd.totalLen)}: end plate to end plate and a washer and nut beyond each`, length: pd.totalLen },
       { part: 'rod-nut', qty: 2 * nRod, note: `${M6} hex nut and washer, 2 per rod, on the end plates' outer faces` },
+      { part: 'busbar', qty: g.stackCellCount - 1, note: "one across each joint, a cell's terminal to the next's in series, the sides alternating — bought in" },
+      {
+        part: 'busbar-bolt',
+        qty: 2 * (g.stackCellCount - 1),
+        note: `M${g.cellTerminalBolt} cap screw, 2 per busbar, through it into each terminal's thread`,
+      },
       {
         part: 'column-bolt',
         qty: nCol,
@@ -1091,6 +1179,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     pocketRect,
     slotRects,
     channelRect,
+    /** The rebates in the middle plate's pocket for the straps' legs, two to a strap. */
+    strapRebates,
     postRects,
     bmsAt,
     bmsRect,
@@ -1113,6 +1203,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     joinerZ,
     // the parts
     endPlate: theEndPlate,
+    strap: theStrap,
     bottomPlate,
     middlePlate,
     topPlate,

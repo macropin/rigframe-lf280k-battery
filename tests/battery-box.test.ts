@@ -7,6 +7,9 @@
  *   - the pack is captive: it floats `packPocketClearance` off each pocket floor and wall,
  *     each end plate off the step to the channel and the cells off the channel's sides,
  *     probed from both sides;
+ *   - the straps: each under the busbar across it, thin only there; its legs locked in
+ *     rebates in the middle plate, `packPocketClearance` off its floor and walls, probed from
+ *     both sides;
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
  *     seats on its plates without fouling them, on the plate's full face out to its edge,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
@@ -28,7 +31,8 @@
  *   - the hand grabs: one in the middle of each of the pack bay's side panels, its pocket the
  *     size it is set, probed from inside it; its floor, its roof and its ceiling's edge at 45°,
  *     floor and roof meeting at a ridge, so nothing bridges; only its cup's ridge past the
- *     posts, clear of the pack wherever it lies in its pocket; and its ribs bearing on the
+ *     posts, clear of the pack, the straps' legs and all, wherever it lies in its pocket;
+ *     and its ribs bearing on the
  *     middle plate as the panel's top edge does on its groove's floor;
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
@@ -192,6 +196,37 @@ describe('the pack is captive', () => {
   test('its pocket leaves the plate under it a full plate less the pocket', () => {
     near(b.packAt[2], t - g.packPocketDepth + c);
     near(getBounds(packShape).zMax, b.midZ + g.packPocketDepth - c);
+  });
+});
+
+describe('the straps', () => {
+  const straps = seated.filter((part) => part.name.startsWith('strap-'));
+  const lift = (shape: Shape3D, dz: number) => translate(shape, [0, 0, dz]);
+
+  test('each passes under the busbar across its joint, clear of it: lowered to strapUnderBusbar off the cells, the busbar meets it', () => {
+    const terminalTop = b.packAt[2] + g.cellHeightTotal;
+    const drop = g.cellHeightTotal - g.cellHeightBody - g.strapUnderBusbar;
+    const busbars = b.wiring.busbarRects.map((q) => boxBetween(q[0], q[1], terminalTop, q[2], q[3], terminalTop + g.stackBusbarHeight));
+    assert.equal(busbars.length, straps.length);
+    for (const [i, strap] of straps.entries()) {
+      for (const busbar of busbars) empty(shared(strap.shape, busbar), `${strap.name} into a busbar`);
+      empty(shared(strap.shape, lift(busbars[i]!, 0.05 - drop)), `${strap.name} under its busbar, lowered short of it`);
+      assert.ok(shared(strap.shape, lift(busbars[i]!, -0.05 - drop)) > EMPTY, `${strap.name} is not thin under its busbar`);
+    }
+  });
+
+  test('each one’s legs stand up into rebates in the middle plate’s underside, packPocketClearance off their floors and walls: up, along the box or across it, the strap is locked, probed from both sides', () => {
+    const middlePlate = plates.find((part) => part.name === 'middle-plate')!.shape;
+    const c = g.packPocketClearance;
+    assert.equal(b.strapRebates.length, 2 * straps.length);
+    for (const strap of straps) {
+      empty(shared(strap.shape, middlePlate), `${strap.name} into the middle plate`);
+      for (const v of [[0, 0, 1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]] as const) {
+        const pushed = (k: number) => shared(translate(strap.shape, [v[0] * k, v[1] * k, v[2] * k]), middlePlate);
+        empty(pushed(c - 0.05), `${strap.name} pushed ${v} inside its clearance`);
+        assert.ok(pushed(c + 0.05) > EMPTY, `${strap.name} pushed ${v} past its clearance is not held`);
+      }
+    }
   });
 });
 
@@ -520,6 +555,16 @@ describe('the heavy cables', () => {
     }
   });
 
+  test('are routed round the busbars as stackBusbarHeight has them, which take in the pack’s own and the bolt heads on them', () => {
+    const blocks = w.busbarRects.map((q) => boxBetween(q[0], q[1], terminalTop, q[2], q[3], terminalTop + g.stackBusbarHeight));
+    const drawn = seated.filter((part) => part.name.startsWith('busbar-'));
+    assert.equal(drawn.length, 3 * blocks.length);
+    for (const part of drawn) {
+      const i = Number(part.name.split('-').at(part.kind === 'busbar' ? 1 : 2));
+      near(shared(part.shape, blocks[i]!), vol(part.shape), 1e-6);
+    }
+  });
+
   test('each clears the plates, the posts and panels, the pack, its busbars, the BMS, its bolts’ nuts and the SB175', () => {
     const ceiling = b.midZ + g.packPocketDepth;
     const nuts = b.bmsBoltHoles.map((h) => ({ name: `the nut at ${h.at}`, shape: cylinder(3.2, 10, { at: [h.at[0], h.at[1], ceiling - 10] }) }));
@@ -666,7 +711,7 @@ describe('the hand grabs', () => {
     }
   });
 
-  test('only its cup’s ridge stands in past the posts, below its ceiling and clear of the pack wherever the pack lies in its pocket', () => {
+  test('only its cup’s ridge stands in past the posts, below its ceiling and clear of the pack, the straps’ legs and all, wherever the pack lies in its pocket', () => {
     const c = g.packPocketClearance;
     const L = g.grabLength / 2 + g.grabWall;
     for (const panel of grabPanels) {
@@ -773,6 +818,8 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a hand grab cup into the cells', { grabHeight: 48 }, /a hand grab's cup runs into the pack/],
   ['a hand grab cup into an end plate, the pack moved along the box', { packMarginLow: 17.9 }, /a hand grab's cup runs into the pack/],
   ['a hand grab cup down onto a rod', { grabTop: 58 }, /a hand grab's cup runs into the pack/],
+  ["a hand grab cup into a strap's leg", { grabHeight: 40 }, /a hand grab's cup runs into a strap's leg/],
+  ["a strap's leg out into a hand grab's cup", { strapLegThickness: 3 }, /a hand grab's cup runs into a strap's leg/],
   // The heavy cables (src/wiring.ts).
   ['an odd number of cells, for a 4S BMS', { stackCellCount: 5, stackLenMax: 364 }, /the pack's positive comes out on the BMS's B- side/],
   ['a B- too short for the pack', { bmsCableReachBack: 90 }, /the BMS's B- does not reach the pack's negative/],
@@ -780,6 +827,9 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a B- that could only cross a BMS nut', { bmsCableReachBack: 115 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
   ['a B- with no slack to clear a nut', { bmsCableSlack: 1 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
   ['busbars too tall for the B- to cross', { stackBusbarHeight: 15 }, /the BMS's B- finds no way to the pack's negative .* clears a busbar/],
+  ['busbars and their bolt heads taller than the cables are routed over', { stackBusbarHeight: 7 }, /the busbars and the bolt heads on them stand taller over the terminals than stackBusbarHeight/],
+  ['straps too thick for the B- to cross', { strapThickness: 12 }, /the BMS's B- finds no way to the pack's negative .* clears .*a strap/],
+  ['straps too wide for the B- to pass', { strapWidth: 38 }, /the BMS's B- finds no way to the pack's negative .* clears .*a strap/],
   ['leads too stiff for the B- to drop and turn', { bmsCableBendR: 60 }, /the BMS's B- (has no room to drop|does not reach)/],
   ['an SB175 + run under the plate into the busbars', { bmsPowerHoleSetback: 19 }, /the SB175's \+ runs into a busbar/],
   ['an SB175 + wider than the B+ hole', { bmsPowerHoleD: 16 }, /the SB175's \+ runs into the middle plate/],
@@ -853,10 +903,13 @@ describe('the bill of materials', () => {
 
   test('counts the pack', () => {
     assert.equal(qty('end-plate'), 2);
+    assert.equal(qty('strap'), g.stackCellCount - 1);
     assert.equal(qty('cell'), g.stackCellCount);
     assert.equal(qty('separator'), g.stackCellCount + 1);
     assert.equal(qty('rod'), b.pack.rodCentres.length);
     assert.equal(qty('rod-nut'), 2 * b.pack.rodCentres.length);
+    assert.equal(qty('busbar'), g.stackCellCount - 1);
+    assert.equal(qty('busbar-bolt'), 2 * (g.stackCellCount - 1));
   });
 
   test('counts the frame from its layout', () => {

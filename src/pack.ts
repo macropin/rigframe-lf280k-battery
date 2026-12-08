@@ -1,7 +1,8 @@
 /**
  * The pack: four EVE LF280K cells stood side by side along their thickness, a
  * fibreglass separator between each pair and on both outer faces, clamped between
- * two printed end plates by six M6 threaded rods.
+ * two printed end plates by six M6 threaded rods, a busbar bolted across each joint
+ * from one cell's terminal to the next's.
  *
  * The cell's terminals and vent are all on its top face, so the end plates clamp
  * plain faces and the only constraint on the rods is that each runs outside the
@@ -45,6 +46,8 @@ import {
   cutTools,
   fuseSolids,
   hexagonOutline,
+  isoScrew,
+  isoSizes,
   Outline,
   prism,
   single,
@@ -65,6 +68,8 @@ export interface PackParams {
   /** Terminal centre to terminal centre, and each terminal boss's diameter. */
   readonly cellTabDistance: number;
   readonly cellTerminalD: number;
+  /** The terminals' thread: each busbar is held on its two by a socket cap bolt this size. */
+  readonly cellTerminalBolt: number;
   /** Mass, for the bill of materials. */
   readonly cellWeightKg: number;
 
@@ -74,6 +79,11 @@ export interface PackParams {
   readonly stackSeparatorT: number;
   /** The longest stack between the end plates the box and its pocket are sized for: the end plates' pads take up what a shorter one leaves. */
   readonly stackLenMax: number;
+  /**
+   * Each busbar's thickness: a flat bar from one cell's terminal to the next's, as wide as the
+   * terminals and rounded round them, a cap bolt's head on each.
+   */
+  readonly stackBusbarThickness: number;
 
   /** Plate above the cell (bottom-aligned on the plate) for the terminals and busbars to clear. */
   readonly epTerminalClearance: number;
@@ -109,6 +119,24 @@ export interface PackParams {
   readonly rodWasherT: number;
   /** Rod proud of each end plate's outer face: at least its washer and nut, so it reaches through the nut. */
   readonly rodProtrusion: number;
+
+  /**
+   * The straps that hold the cells down, one across each joint between two cells (./strap.ts):
+   * each one's width along the stack, between the terminals either side of its joint wherever
+   * the stack puts it, and its thickness over the cells.
+   */
+  readonly strapWidth: number;
+  readonly strapThickness: number;
+  /** ⚠ Its thickness under the busbars: less than the terminals stand off the cells' tops, so a busbar clears it. */
+  readonly strapUnderBusbar: number;
+  /**
+   * Its legs beside the cells, between them and the hand grabs, down to the top rods and up past
+   * the band into rebates in the middle plate: their thickness, and their clearance off the cells.
+   */
+  readonly strapLegThickness: number;
+  readonly strapCellClearance: number;
+  /** Its wall round each top rod's hole, outboard, above and below. */
+  readonly strapRodWall: number;
 }
 
 export const packDefaults: PackParams = {
@@ -118,10 +146,12 @@ export const packDefaults: PackParams = {
   cellThickness: 72,
   cellTabDistance: 123,
   cellTerminalD: 27.4,
+  cellTerminalBolt: 6,
   cellWeightKg: 5.42,
   stackCellCount: 4,
   stackSeparatorT: 0.5,
   stackLenMax: 291.5,
+  stackBusbarThickness: 2,
   epTerminalClearance: 25,
   epThickness: 10,
   epCornerChamfer: 1.5,
@@ -141,6 +171,12 @@ export const packDefaults: PackParams = {
   rodWasherD: 12,
   rodWasherT: 1.6,
   rodProtrusion: 6.6,
+  strapWidth: 30,
+  strapThickness: 6,
+  strapUnderBusbar: 2,
+  strapLegThickness: 2.5,
+  strapCellClearance: 0.25,
+  strapRodWall: 3,
 };
 
 const cos30 = Math.cos(Math.PI / 6);
@@ -220,6 +256,8 @@ export function packChecks(g: PackParams, d: PackDims): void {
   );
   check(g.stackCellCount >= 1 && whole(g.stackCellCount), 'stackCellCount must be a whole number, at least 1');
   check(g.stackSeparatorT >= 0, 'stackSeparatorT must be non-negative');
+  check(g.stackBusbarThickness > 0, 'stackBusbarThickness must be positive');
+  check(isoSizes.includes(g.cellTerminalBolt), `cellTerminalBolt must be a metric size the ISO tables carry (${isoSizes.join(', ')})`);
   check(
     d.stackLen <= g.stackLenMax,
     'the stack is longer than the pack is sized for (raise stackLenMax, or check cellThickness and stackCellCount)',
@@ -457,6 +495,44 @@ export function stackLayout(g: PackParams, gap = 0) {
   };
 }
 
+/**
+ * Which side each busbar is on, one to each joint in series, cell `i`'s terminal to cell
+ * `i + 1`'s: 1 at +x, -1 at -x. They alternate, the last on -x, so with an even count the
+ * pack's negative, on its last cell, and its positive, on its first, both come out at +x.
+ */
+export const busbarSides = (n: number): (1 | -1)[] =>
+  Array.from({ length: Math.max(0, n - 1) }, (_, i): 1 | -1 => ((n - 2 - i) % 2 === 1 ? 1 : -1));
+
+/**
+ * Each busbar and the heads of the two cap bolts that hold it, on the stack as `stackLayout`
+ * spreads it `gap`: the bar lying on its two terminals, as wide as them and rounded round each,
+ * and a head on each terminal over it, its shank not drawn. Spread, each bar lifts two gaps
+ * off its terminals, over the straps, and each head three.
+ */
+export function busbarParts(g: PackParams, d: PackDims, gap = 0): PackPart[] {
+  const r = g.cellTerminalD / 2;
+  const t = g.stackBusbarThickness;
+  const head = isoScrew(g.cellTerminalBolt);
+  const ys = stackLayout(g, gap).cells.map((y) => y + g.cellThickness / 2);
+  const [barZ, headZ] = [g.cellHeightTotal + 2 * gap, g.cellHeightTotal + t + 3 * gap];
+  return busbarSides(g.stackCellCount).flatMap((side, i): PackPart[] => {
+    const x = d.epMargin + g.cellWidth / 2 + (side * g.cellTabDistance) / 2;
+    const ends = [ys[i]!, ys[i + 1]!];
+    const bar = fuseSolids([
+      ...ends.map((y) => cylinder(r, t, { at: [x, y, barZ] })),
+      boxBetween(x - r, ends[0]!, barZ, x + r, ends[1]!, barZ + t),
+    ]);
+    return [
+      { name: `busbar-${i}`, kind: 'busbar', shape: bar },
+      ...ends.map((y, j): PackPart => ({
+        name: `busbar-bolt-${i}-${j}`,
+        kind: 'fastener',
+        shape: cylinder(head.headDiameter / 2, head.headHeight, { at: [x, y, headZ] }),
+      })),
+    ];
+  });
+}
+
 /** A rod, `len` long, along y from y = 0, centred on (x, z). */
 export function rod(g: PackParams, x: number, z: number, len: number): ValidSolid {
   return cylinder(g.rodDiameter / 2, len, { at: [x, 0, z], axis: [0, 1, 0] });
@@ -480,7 +556,7 @@ export function nut(g: PackParams, d: PackDims): ValidSolid {
 /** A pack part placed in the pack's frame. */
 export interface PackPart {
   readonly name: string;
-  readonly kind: 'plate' | 'cell' | 'separator' | 'rod' | 'fastener';
+  readonly kind: 'plate' | 'cell' | 'separator' | 'rod' | 'fastener' | 'busbar';
   readonly shape: Shape3D;
 }
 
@@ -512,6 +588,7 @@ export function packParts(plateShape: ValidSolid, g: PackParams, d: PackDims, ga
       shape: translate(rod(g, x, y, len), [0, -g.rodProtrusion, 0]),
     })),
     ...fasteners(g, d, gap),
+    ...busbarParts(g, d, gap),
   ];
 }
 

@@ -17,6 +17,7 @@ import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 import type { BatteryBox } from './battery-box.js';
 import { ribBack, type GrabSpec } from './grab.js';
 import { EPS, ribRects, type PackDims, type PackParams } from './pack.js';
+import { strapLayout } from './strap.js';
 
 const circle = (d: number) => (Math.PI * d * d) / 4;
 const hex = (af: number) => (Math.sqrt(3) / 2) * af * af;
@@ -214,6 +215,16 @@ export function volumes(b: BatteryBox) {
   // --- the end plate: the slab less its rod holes, and the rib grid's plan run its height ---
   const ribs = ribGrid(g, d);
   const endPlate = epSlab(g, d) - steps(g, d) + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
+  // --- the strap: its section run its width, less the top rods' holes. The band over the cells,
+  // less a thin stretch over each row of terminals; and each side's boss round its rod, the 45°
+  // up from it, and its leg up to the band and on past it ---
+  const sa = strapLayout(g, d);
+  const strapSide =
+    (sa.legIn - sa.bossOut) * (sa.bossTop - sa.bossFoot) +
+    (sa.legOut - sa.bossOut) ** 2 / 2 +
+    g.strapLegThickness * (sa.cellTop - sa.bossTop + sa.legTop - sa.top);
+  const strapBand = (d.epWidth - 2 * sa.legOut) * g.strapThickness - sa.thin.reduce((sum, [x0, x1]) => sum + (x1 - x0), 0) * (g.strapThickness - g.strapUnderBusbar);
+  const strap = g.strapWidth * (strapBand + 2 * strapSide - 2 * circle(d.rodHoleD));
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,
@@ -246,6 +257,8 @@ export function volumes(b: BatteryBox) {
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
   const bottomPlate = slab + onTop - nCol * (hole + cbore) - grooves - pocket;
+  // The middle plate's pocket takes the straps' legs too, a rebate for each beside the channel.
+  const rebates = b.strapRebates.reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
   const middlePlate =
     slab +
     onTop +
@@ -253,6 +266,7 @@ export function volumes(b: BatteryBox) {
     nCol * hex(frame.dims.joinerHexAf) * t -
     2 * grooves -
     pocket -
+    rebates -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
   const topPlate =
     slab + onBottom - nCol * (hole + cbore) - grooves - b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0);
@@ -283,6 +297,7 @@ export function volumes(b: BatteryBox) {
 
   return {
     endPlate,
+    strap,
     bottomPlate,
     middlePlate,
     topPlate,

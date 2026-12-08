@@ -84,6 +84,32 @@ export function cupClears(s: GrabSpec, [u, z]: readonly [number, number], r: num
   return !inside;
 }
 
+/** Whether a convex shape in the section, its corners anticlockwise, keeps more than `r` clear of the cup. */
+export function cupClearsShape(s: GrabSpec, shape: readonly (readonly [number, number])[], r: number): boolean {
+  return convexGap(cupSection(s), shape) > r;
+}
+
+/** Two convex polygons' least distance apart: 0 if they meet, else the nearest corner of either to a side of the other. */
+function convexGap(a: readonly (readonly [number, number])[], b: readonly (readonly [number, number])[]): number {
+  type Side = readonly [readonly [number, number], readonly [number, number]];
+  const sides = (p: readonly (readonly [number, number])[]) => p.map((q, i): Side => [q, p[(i + 1) % p.length]!]);
+  // Apart if some side's normal parts their shadows.
+  const apart = [a, b].some((p) =>
+    sides(p).some(([[u0, z0], [u1, z1]]) => {
+      const along = (q: readonly (readonly [number, number])[]) => q.map(([u, z]) => (z1 - z0) * u - (u1 - u0) * z);
+      const [pa, pb] = [along(a), along(b)];
+      return Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa);
+    }),
+  );
+  if (!apart) return 0;
+  const toSide = ([u, z]: readonly [number, number], [[u0, z0], [u1, z1]]: Side) => {
+    const [du, dz] = [u1 - u0, z1 - z0];
+    const k = Math.min(1, Math.max(0, ((u - u0) * du + (z - z0) * dz) / (du * du + dz * dz)));
+    return Math.hypot(u - u0 - k * du, z - z0 - k * dz);
+  };
+  return Math.min(...a.flatMap((q) => sides(b).map((side) => toSide(q, side))), ...b.flatMap((q) => sides(a).map((side) => toSide(q, side))));
+}
+
 /**
  * The grab in a panel's frame: what it adds to the panel, and the pocket to cut from it. The
  * panel's outer face is at x = `outer`, its inner face toward `inward`; z is the section's less

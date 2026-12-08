@@ -1,6 +1,7 @@
 /**
  * The middle plate, as it sits: the frame's middle plate (grooved on both faces), a hex hole
- * at every column for its joiner to pass, the pack pocket in its underside, the BMS's four
+ * at every column for its joiner to pass, the pack pocket in its underside with a rebate beside
+ * the cells' channel for each of the straps' legs, the BMS's four
  * mounting holes and its cable holes through into the pack bay: the B+ hole, the B-'s slot
  * and the balance hole. Print it turned over, pocket up.
  * Shown from below. See ../src/battery-box.ts.

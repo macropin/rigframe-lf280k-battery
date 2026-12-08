@@ -15,7 +15,13 @@
  *   - a shorter stack raises the pads by half what it leaves each, the pack as long pad
  *     to pad;
  *   - nothing in the pack runs into anything else;
- *   - the end plate is its closed form;
+ *   - a strap across each joint between two cells, centred on it: on both cells' tops,
+ *     thin under each row of terminals, its legs `strapCellClearance` off the cells' sides
+ *     and the top rods through them, probed from both sides; lifted, it meets the rods; its
+ *     legs up past its band, flush with the end plates' tops;
+ *   - a busbar across each joint, on its two terminals, the sides alternating so the pack's
+ *     two ends are left at +x, a bolt head on each terminal over it;
+ *   - the end plate and the strap are their closed forms;
  *   - every pack check passes as built, and catches the change it is there for, with its
  *     own message.
  */
@@ -24,8 +30,8 @@ import './kernel.js';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { compound, cylinder, getBounds, type Shape3D } from 'brepjs';
-import { boxBetween, DesignError } from 'rigframe';
+import { compound, cylinder, getBounds, translate, type Shape3D } from 'brepjs';
+import { boxBetween, DesignError, isoScrew } from 'rigframe';
 
 import { batteryBox, design, type BatteryBoxParams } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';
@@ -322,6 +328,151 @@ describe('the stack', () => {
   });
 });
 
+describe('the straps', () => {
+  const straps = pack.filter((p) => p.name.startsWith('strap-'));
+  const cell = (i: number) => pack.find((p) => p.name === `cell-${i}`)!.shape;
+  const moved = (shape: Shape3D, x: number, z: number) => translate(shape, [x, 0, z]);
+  /** How far the top rods' holes are wider than the rods, all round. */
+  const play = (d.rodHoleD - g.rodDiameter) / 2;
+  const mid = d.epMargin + g.cellWidth / 2;
+  const terminalXs = [mid - g.cellTabDistance / 2, mid + g.cellTabDistance / 2];
+
+  test('one across each joint between two cells, strapWidth along the stack, in the box centred where the joint is with the longest stack, as the middle plate’s rebates are', () => {
+    assert.equal(straps.length, g.stackCellCount - 1);
+    const seated = (b: typeof batteryBox, prefix: string) =>
+      b.seatedPack().filter((p) => p.name.startsWith(prefix)).map((p) => getBounds(p.shape));
+    const joints = seated(design({ cellThickness: longest }), 'separator-').slice(1, -1);
+    for (const [i, q] of seated(batteryBox, 'strap-').entries()) {
+      near((q.yMin + q.yMax) / 2, (joints[i]!.yMin + joints[i]!.yMax) / 2);
+      near(q.yMax - q.yMin, g.strapWidth);
+    }
+  });
+
+  test('each lies on both its cells’ tops, clear of their terminals: lowered, it runs into both', () => {
+    for (const [i, strap] of straps.entries()) {
+      for (const j of [i, i + 1]) {
+        empty(shared(strap.shape, cell(j)), `${strap.name} into cell-${j}`);
+        assert.ok(shared(moved(strap.shape, 0, -0.05), cell(j)) > EMPTY, `${strap.name} lowered misses cell-${j}`);
+      }
+    }
+  });
+
+  test('each is strapUnderBusbar thick over each row of terminals, where a busbar crosses it, and strapThickness elsewhere, probed from both sides', () => {
+    for (const strap of straps) {
+      const q = getBounds(strap.shape);
+      const over = (x0: number, x1: number, z: number) => shared(strap.shape, boxBetween(x0, q.yMin - 1, z, x1, q.yMax + 1, z + 0.05));
+      for (const x of terminalXs) {
+        const [x0, x1] = [x - g.cellTerminalD / 2, x + g.cellTerminalD / 2];
+        empty(over(x0, x1, g.cellHeightBody + g.strapUnderBusbar), `${strap.name} over the terminals at ${x}`);
+        assert.ok(over(x0, x1, g.cellHeightBody + g.strapUnderBusbar - 0.05) > EMPTY, `${strap.name} under the busbar at ${x}`);
+      }
+      empty(over(mid - 1, mid + 1, g.cellHeightBody + g.strapThickness), `${strap.name} over its band`);
+      assert.ok(over(mid - 1, mid + 1, g.cellHeightBody + g.strapThickness - 0.05) > EMPTY, `${strap.name}'s band`);
+    }
+  });
+
+  test('its legs run down the cells’ sides strapCellClearance off them, probed from both sides', () => {
+    const c = g.strapCellClearance;
+    for (const strap of straps) {
+      for (const side of [1, -1]) {
+        empty(shared(moved(strap.shape, side * (c - 0.05), 0), cells), `${strap.name} moved ${side * (c - 0.05)} across`);
+        assert.ok(shared(moved(strap.shape, side * (c + 0.05), 0), cells) > EMPTY, `${strap.name}'s leg is not strapCellClearance off the cells`);
+      }
+    }
+  });
+
+  test('its legs run on up past its band, strapLegThickness thick, flush with the end plates’ tops', () => {
+    for (const strap of straps) {
+      const q = getBounds(strap.shape);
+      near(q.zMax, d.epHeight);
+      // Across the whole strap, just under its top, only its two legs.
+      const top = shared(strap.shape, boxBetween(-1, q.yMin - 1, d.epHeight - 0.1, d.epWidth + 1, q.yMax + 1, d.epHeight));
+      near(top, 2 * g.strapLegThickness * g.strapWidth * 0.1);
+      // Between them, nothing over the band.
+      empty(shared(strap.shape, boxBetween(d.epMargin, q.yMin - 1, g.cellHeightBody + g.strapThickness, d.epWidth - d.epMargin, q.yMax + 1, d.epHeight)), `${strap.name} over its band`);
+    }
+  });
+
+  test('the top rods run through its legs, clear: a rod as fat as the hole plus a hair touches its wall', () => {
+    for (const strap of straps) {
+      empty(shared(rods(play - 0.05), strap.shape), `the rods into ${strap.name}`);
+      assert.ok(shared(rods(play + 0.05), strap.shape) > EMPTY, `${strap.name}'s holes are not on the rods`);
+    }
+  });
+
+  test('holds its cells down: lifted past its holes’ play round the rods, it meets them', () => {
+    for (const strap of straps) {
+      empty(shared(moved(strap.shape, 0, play - 0.05), rods(0)), `${strap.name} lifted inside its play`);
+      assert.ok(shared(moved(strap.shape, 0, play + 0.05), rods(0)) > EMPTY, `${strap.name} lifts off the rods`);
+    }
+  });
+
+  test('is its closed form, as built and otherwise', () => {
+    near(vol(batteryBox.strap()), volumes(batteryBox).strap, 1e-9);
+    const b = design({ strapWidth: 25, strapThickness: 8, strapUnderBusbar: 1.5, strapLegThickness: 2, strapRodWall: 4 });
+    near(vol(b.strap()), volumes(b).strap, 1e-9);
+  });
+});
+
+describe('the busbars', () => {
+  const bars = pack.filter((p) => p.name.startsWith('busbar-') && p.kind === 'busbar');
+  const cell = (i: number) => pack.find((p) => p.name === `cell-${i}`)!.shape;
+  const r = g.cellTerminalD / 2;
+  const mid = d.epMargin + g.cellWidth / 2;
+  /** A cell's middle along the stack, where its terminals are. */
+  const cellY = (i: number) => {
+    const q = getBounds(cell(i));
+    return (q.yMin + q.yMax) / 2;
+  };
+  const head = isoScrew(g.cellTerminalBolt);
+
+  test('one across each joint, a cell’s terminal to the next’s, the sides alternating: the first cell’s +x terminal and the last’s left free, the pack’s two ends', () => {
+    assert.equal(bars.length, g.stackCellCount - 1);
+    const sides = bars.map((bar, i) => {
+      const q = getBounds(bar.shape);
+      const x = (q.xMin + q.xMax) / 2;
+      near(q.xMax - q.xMin, g.cellTerminalD);
+      near(q.yMin, cellY(i) - r);
+      near(q.yMax, cellY(i + 1) + r);
+      near(Math.abs(x - mid), g.cellTabDistance / 2);
+      return Math.sign(x - mid);
+    });
+    sides.forEach((side, i) => i > 0 && assert.equal(side, -sides[i - 1]!, `busbar-${i} on the same side as the one before`));
+    // The pack's ends: the first cell's +x terminal and the last's, under no busbar.
+    const ends = [0, g.stackCellCount - 1].map((i) => cylinder(r - 0.1, 1, { at: [mid + g.cellTabDistance / 2, cellY(i), g.cellHeightTotal + 0.05] }));
+    for (const end of ends) for (const bar of bars) empty(shared(end, bar.shape), `${bar.name} over one of the pack's ends`);
+  });
+
+  test('each lies on its two terminals, stackBusbarThickness thick: lowered, it runs into both', () => {
+    for (const [i, bar] of bars.entries()) {
+      const q = getBounds(bar.shape);
+      near(q.zMin, g.cellHeightTotal);
+      near(q.zMax - q.zMin, g.stackBusbarThickness);
+      for (const j of [i, i + 1]) {
+        empty(shared(bar.shape, cell(j)), `${bar.name} into cell-${j}`);
+        assert.ok(shared(translate(bar.shape, [0, 0, -0.05]), cell(j)) > EMPTY, `${bar.name} lowered misses cell-${j}'s terminal`);
+      }
+    }
+  });
+
+  test('a bolt’s head on each of its terminals, centred on it, on the busbar: lowered, it runs into it', () => {
+    for (const [i, bar] of bars.entries()) {
+      const x = (getBounds(bar.shape).xMin + getBounds(bar.shape).xMax) / 2;
+      for (const j of [0, 1]) {
+        const bolt = pack.find((p) => p.name === `busbar-bolt-${i}-${j}`)!;
+        assert.equal(bolt.kind, 'fastener');
+        const q = getBounds(bolt.shape);
+        near((q.xMin + q.xMax) / 2, x);
+        near((q.yMin + q.yMax) / 2, cellY(i + j));
+        near(q.xMax - q.xMin, head.headDiameter);
+        near(q.zMax - q.zMin, head.headHeight);
+        empty(shared(bolt.shape, bar.shape), `${bolt.name} into ${bar.name}`);
+        assert.ok(shared(translate(bolt.shape, [0, 0, -0.05]), bar.shape) > EMPTY, `${bolt.name} is not on ${bar.name}`);
+      }
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Placement checks
 // ---------------------------------------------------------------------------
@@ -331,6 +482,8 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['no cells', { stackCellCount: 0 }, /stackCellCount must be a whole number/],
   ['half a cell', { stackCellCount: 2.5 }, /stackCellCount must be a whole number/],
   ['a separator of negative thickness', { stackSeparatorT: -0.5 }, /stackSeparatorT must be non-negative/],
+  ['a busbar of no thickness', { stackBusbarThickness: 0 }, /stackBusbarThickness must be positive/],
+  ['a terminal thread the ISO tables lack', { cellTerminalBolt: 7 }, /cellTerminalBolt must be a metric size the ISO tables carry/],
   ['a stack longer than the pack is sized for', { cellThickness: 72.5 }, /the stack is longer than the pack is sized for/],
   ['terminals below the cell body', { cellHeightTotal: 200 }, /cellHeightTotal must be at least cellHeightBody/],
   ['terminals off the cell', { cellTabDistance: 160 }, /the cell terminals must fit across its width/],
@@ -362,6 +515,22 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a bottom pad into the nut landings', { rodNutWall: 40 }, /the bottom pad runs into the bottom nut landings/],
   ['a bottom pad into the lowest horizontal rib', { epRibCountH: 20 }, /the bottom pad runs into the bottom nut landings or the lowest horizontal rib/],
   ['a top pad into the rib grid', { epTerminalClearance: 7 }, /the top pad runs into the rib grid/],
+  // The straps (src/strap.ts).
+  ['a strap of no width', { strapWidth: 0 }, /the straps miss their joints or run into the terminals either side/],
+  ['a strap into the terminals', { strapWidth: 44 }, /the straps miss their joints or run into the terminals either side/],
+  ['a stack so short its outer straps, placed for the longest, reach its terminals', { cellThickness: 68.5, strapWidth: 33 }, /the straps miss their joints or run into the terminals either side/],
+  ['a strap of no thickness under the busbars', { strapUnderBusbar: 0 }, /the straps do not pass under the busbars/],
+  ['a strap up into the busbars', { strapUnderBusbar: 3 }, /the straps do not pass under the busbars/],
+  ['a strap thinner than it is under the busbars', { strapThickness: 1 }, /strapThickness must be at least strapUnderBusbar/],
+  ['a strap band up to its legs’ tops', { strapThickness: 27.9 }, /the straps' band below the end plates' tops/],
+  ['a strap leg of no thickness', { strapLegThickness: 0 }, /strapLegThickness and strapRodWall must be positive and strapCellClearance non-negative/],
+  ['a strap with no wall round its rods', { strapRodWall: 0 }, /strapLegThickness and strapRodWall must be positive and strapCellClearance non-negative/],
+  ['a strap leg into the cells', { strapCellClearance: -0.1 }, /strapLegThickness and strapRodWall must be positive and strapCellClearance non-negative/],
+  ['a strap wall out past the end plates', { strapRodWall: 10 }, /the straps' walls round the top rods reach past the end plates' sides/],
+  ['a strap leg thicker than its wall round the rod', { strapLegThickness: 11 }, /a strap's leg is thicker than its wall round the rod/],
+  ["a top rod's hole through a strap leg", { strapCellClearance: 1.5 }, /the top rods' holes break through the straps' legs beside the cells/],
+  ['top rods too near the cells for a strap leg', { rodBatteryClearance: 0.5 }, /the top rods' holes break through the straps' legs beside the cells/],
+  ['terminals out to where the straps’ legs rise', { cellTabDistance: 146 }, /the straps' legs rise beside the terminals, where the busbars cross/],
 ];
 
 describe('the pack checks', () => {

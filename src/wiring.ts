@@ -26,6 +26,7 @@ import { check, type Rect } from 'rigframe';
 
 import { bmsBlocks, bmsBootEnds, bmsCableLength, bmsCableZ, type BmsSpec } from './bms.js';
 import { cableFits, cableGap, cableHits, cableLength, crossing, legSpare, solve, type Cable, type Obstacle, type Point } from './cables.js';
+import { busbarSides } from './pack.js';
 
 type Vec2 = readonly [number, number];
 
@@ -119,8 +120,8 @@ export function wiring(w: WiringSpec) {
   const terminal = (cell: number, pSide: boolean): Terminal => ({ cell, at: [w.terminalXs[pSide ? 1 : 0], w.cellYs[cell]!, w.terminalTop] });
   const negative = terminal(n - 1, true);
   const positive = terminal(0, n % 2 === 0);
-  /** Each busbar, cell `i` to `i + 1`, on the side the series takes it. */
-  const busbars = Array.from({ length: n - 1 }, (_, i) => terminal(i, (n - 2 - i) % 2 === 1));
+  /** Each busbar, cell `i` to `i + 1`, on the side the series takes it (./pack.ts). */
+  const busbars = busbarSides(n).map((side, i) => terminal(i, side > 0));
   check(
     positive.at[0] === negative.at[0],
     "the pack's positive comes out on the BMS's B- side, where the SB175's + cable cannot reach it: the BMS is 4S (stackCellCount)",
