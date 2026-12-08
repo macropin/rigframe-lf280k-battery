@@ -1,9 +1,10 @@
 /**
  * The battery blown apart up its stack: the bottom plate with the pack seated in it, the
  * pack bay's posts, the middle plate with the BMS and the heavy cables, the BMS bay's posts,
- * the top plate with the SB175 hung under it, each a gap above the last. Each bay's panels ride with its posts, slid out
- * along their walls' normals so they float clear of the frame. Not a printed part. See
- * ../src/battery-box.ts.
+ * the top plate with the SB175 hung under it, each a gap above the last. Each column's bolts
+ * ride home in their plates, and its joiner with what it lands in. Each bay's panels ride with
+ * its posts, slid out along their walls' normals so they float clear of the frame. Not a
+ * printed part. See ../src/battery-box.ts.
  */
 import { asCompound, batteryBox } from '../src/battery-box.js';
 

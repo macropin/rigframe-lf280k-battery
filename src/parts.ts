@@ -55,16 +55,16 @@ export const viewNames: Readonly<Record<View, string>> = {
 /**
  * The parts a view shows, in place, spread `gap` apart: the pack on its own, its plates
  * and cells spread along the stack (as models/pack.brep.ts and pack-exploded.brep.ts);
- * the box's frame, its plates and posts; the box with the pack seated, the BMS and the
- * SB175 (as models/assembled.brep.ts); and that with every wall panel in its groove, the
- * panels slid out by the gap as well (as models/exploded.brep.ts slides them).
+ * the box's frame, its plates and posts with the column hardware; that with the pack seated,
+ * the BMS and the SB175 (as models/assembled.brep.ts); and that with every wall panel in its
+ * groove, the panels slid out by the gap as well (as models/exploded.brep.ts slides them).
  */
 export function viewParts(box: BatteryBox, view: View, gap = 0): BatteryBoxPart[] {
   switch (view) {
     case 'pack':
       return box.packParts(gap);
     case 'box':
-      return box.frameAssembly(gap);
+      return [...box.frameAssembly(gap), ...box.columnHardware(gap)];
     case 'fitted':
       return box.assembly(gap);
     case 'enclosed':

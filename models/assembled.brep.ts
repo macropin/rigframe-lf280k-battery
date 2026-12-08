@@ -1,8 +1,9 @@
 /**
  * The battery, assembled: the bottom plate, the pack seated in its pocket, the pack bay's
  * posts, the middle plate with the BMS on it, the heavy cables on their routes, the BMS bay's
- * posts, and the top plate with the SB175 hung under it. The panels are left out, so the frame shows; their grooves
- * are cut. Not a printed part. See ../src/battery-box.ts.
+ * posts, and the top plate with the SB175 hung under it, the columns bolted through them. The
+ * panels are left out, so the frame shows; their grooves are cut. Not a printed part. See
+ * ../src/battery-box.ts.
  */
 import { asCompound, batteryBox } from '../src/battery-box.js';
 

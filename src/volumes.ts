@@ -250,7 +250,7 @@ export function volumes(b: BatteryBox) {
     slab +
     onTop +
     onBottom -
-    nCol * hole -
+    nCol * hex(frame.dims.joinerHexAf) * t -
     2 * grooves -
     pocket -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);

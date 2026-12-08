@@ -16,12 +16,12 @@
  * and a margin at each end, the pack bay its end plates' height less what seats in the
  * two pockets. A shorter stack sits centred, its end plates' pads taking up the rest.
  *
- * Each column is fastened with hex joiners (coupling nuts) captured in the posts, cap
- * bolts in from both outer plates and a stud through the middle plate between the
- * two bays' joiners. Rigframe stacks bays only on one tie rod per column, so this is
- * one frame of the pack bay's height, the BMS bay's posts stood from it at their own
- * height (the library's recipe for a second frame of the same layout) and its middle
- * plate taken from the frame's own specification.
+ * Each column is fastened with a cap bolt in from each outer plate, the two meeting in a
+ * hex joiner (coupling nut) that floats in the column's hex channel: up the posts' hex
+ * cuts and through the middle plate's hex hole. Rigframe stacks bays only on one tie rod
+ * per column, so this is one frame of the pack bay's height, the BMS bay's posts stood
+ * from it at their own height (the library's recipe for a second frame of the same
+ * layout) and its middle plate taken from the frame's own specification.
  *
  * `design(overrides)` builds the whole box from its parameters and checks every
  * placement first: a cut that would break into the frame, or a part that would not
@@ -41,6 +41,7 @@ import {
   defaults as rigframeDefaults,
   DesignError,
   fuseSolids,
+  isoNut,
   isoScrew,
   lipBoxes,
   Outline,
@@ -58,6 +59,7 @@ import {
 
 import { bmsChecks, bmsFootprint, bmsHoleYs, bmsUnit, type BmsSpec } from './bms.js';
 import { cableLength, cableSolid, type Cable, type Obstacle, type Point } from './cables.js';
+import { capBolt, hexPrism, joiner } from './column.js';
 import { cupClears, grabBack, grabBottom, grabTools, ribBack, type GrabSpec } from './grab.js';
 import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, stackLayout, type PackParams } from './pack.js';
 import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, sb175NutSeat, type Sb175Spec } from './sb175.js';
@@ -198,7 +200,14 @@ export interface BatteryBoxParams extends PackParams {
   /** ⚠ The stack's busbars and the bolt heads on them: their height over the cells' terminals, for a cable crossing them to clear. */
   readonly stackBusbarHeight: number;
 
-  /** ⚠ The hex joiners' length: each stands against the middle plate, its bolt and the stud threading half into it. */
+  /**
+   * ⚠ Each column's two cap bolts, under the head: one up from the bottom plate, one down from the
+   * top plate, meeting in a hex joiner. Any pair will do whose tips miss each other and that
+   * each thread a nut's thickness into the joiner, wherever it lands up the column.
+   */
+  readonly columnBoltLength: number;
+  readonly bmsColumnBoltLength: number;
+  /** ⚠ The hex joiner's length. */
   readonly joinerLength: number;
 
   /**
@@ -268,6 +277,8 @@ export const defaults: BatteryBoxParams = {
   sb175CableBendR: 25,
   sb175LugLen: 40,
   stackBusbarHeight: 10,
+  columnBoltLength: 160,
+  bmsColumnBoltLength: 150,
   joinerLength: 20,
   grabLength: 115,
   grabHeight: 40,
@@ -715,10 +726,35 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the column hardware --------------------------------------------------------------------
 
+  /** How far into its plate a column bolt's head seats: where the counterbore's full width stops, on its bridging layers. */
+  const headSeat = p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight;
+  /** The column, head seat to head seat: what the two bolts share. */
+  const columnRun = boxHeight - 2 * headSeat;
+  /** The least each bolt threads into the joiner: a nut's thickness, as strong as the bolt. */
+  const joinerThread = isoNut(p.boltDiameter).thickness;
+  /** The bolts' tips: the bottom plate's bolt's, the top plate's. */
+  const boltTips = [headSeat + g.columnBoltLength, boxHeight - headSeat - g.bmsColumnBoltLength] as const;
+  const L = g.joinerLength;
+  check(L > 0 && L <= topZ - t, 'joinerLength must be positive and fit in the column, bottom plate to top plate');
   check(
-    g.joinerLength > 0 && g.joinerLength <= Math.min(...bayHeights),
-    'joinerLength must be positive and fit in the shorter bay',
+    boltTips[0] <= boltTips[1],
+    'the column bolts run into each other: together they are longer than the column between their heads (columnBoltLength, bmsColumnBoltLength)',
   );
+  check(
+    boltTips[0] >= t + joinerThread && boltTips[1] <= topZ - joinerThread,
+    "a column bolt stops short of a nut's thickness past its plate, where the joiner could take it (columnBoltLength, bmsColumnBoltLength)",
+  );
+  check(
+    boltTips[1] - boltTips[0] <= L - 2 * joinerThread,
+    "the column bolts are too short to meet in the joiner, each a nut's thickness into it (columnBoltLength, bmsColumnBoltLength, joinerLength)",
+  );
+  /** The joiner's foot: centred between the bolts' tips, or as near as the column's hex channel, bottom plate to top plate, lets it. */
+  const joinerZ = Math.min(Math.max((boltTips[0] + boltTips[1] - L) / 2, t), topZ - L);
+  /** Each column's axis, and the turn of its posts' hex cut: a corner post's, turned to face its corner, as Rigframe turns it. */
+  const columns = frame.fastenerCenters.map(([x, y]) => {
+    const pl = frame.placements.find((q) => Math.abs(q.x - x) <= (s * q.spanX) / 2 && Math.abs(q.y - y) <= (s * q.spanY) / 2)!;
+    return { x, y, turn: pl.kind === 'edge' ? 0 : cornerAngle(pl.x, pl.y, W, D) };
+  });
 
   // ---------------------------------------------------------------------------------------------
 
@@ -763,13 +799,18 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     cached('bottom-plate', () => cutTools(frame.plate('bottom'), [pocket(t - g.packPocketDepth)]));
 
   /**
-   * The middle plate: the frame's middle plate (plain holes, grooved both faces), the pack
-   * pocket in its underside, the BMS's mounting holes and its cable holes. Print it turned
-   * over, pocket up.
+   * The middle plate: the frame's middle plate (grooved both faces), its column holes cut hex
+   * for the joiners to pass, the pack pocket in its underside, the BMS's mounting holes and its
+   * cable holes. Print it turned over, pocket up.
    */
   const middlePlate = (): ValidSolid =>
     cached('middle-plate', () =>
-      cutTools(frame.plate('middle'), [pocket(-EPS), ...bmsBoltHoles.flatMap(drill), ...bmsCableHoles.flatMap(drill)]),
+      cutTools(frame.plate('middle'), [
+        pocket(-EPS),
+        ...columns.map(({ x, y, turn }) => at(hexPrism(frame.dims.joinerHexAf, t + 2 * EPS, turn), [x, y, -EPS])),
+        ...bmsBoltHoles.flatMap(drill),
+        ...bmsCableHoles.flatMap(drill),
+      ]),
     );
 
   /** The top plate: the stock plate (round counterbores on top), and the SB175's mounting holes. */
@@ -898,14 +939,35 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     ...posts(1, bmsFloorZ + 3 * gap),
     plate('top-plate', topPlate(), topZ + 4 * gap),
   ];
+  /** The level of the stack the joiner's middle lands in, as the stack spreads: the pack bay's posts, the middle plate or the BMS bay's posts. */
+  const joinerLevel = joinerZ + L / 2 < midZ ? 1 : joinerZ + L / 2 < bmsFloorZ ? 2 : 3;
   /**
-   * The box with everything in it: the pack seated in its pocket (it stays seated when the
-   * stack is spread), the BMS on the middle plate with the heavy cables, and the SB175 under the
-   * top plate, each riding with its plate. `panelOut`, when given, adds the panels, each slid that far
-   * out.
+   * Each column's two bolts and its joiner (./column.ts), spread `gap` apart with the frame:
+   * each bolt home in its plate, its head in its counterbore and its shank on up the column;
+   * the joiner riding with what its middle lands in.
+   */
+  const columnHardware = (gap = 0): BatteryBoxPart[] => {
+    const bolt = (top: boolean) =>
+      cached(`column-bolt:${top}`, () =>
+        capBolt(p.boltDiameter, isoScrew(p.boltDiameter), top ? g.bmsColumnBoltLength : g.columnBoltLength, top),
+      );
+    const nut = (turn: number) => cached(`joiner:${turn}`, () => joiner(p.boltDiameter, p.joinerAcrossFlats, L, turn));
+    const part = (name: string, shape: Shape3D, place: [number, number, number]): BatteryBoxPart => ({ name, kind: 'fastener', shape: at(shape, place) });
+    return columns.flatMap(({ x, y, turn }, i) => [
+      part(`column-bolt-${i}`, bolt(false), [x, y, headSeat]),
+      part(`joiner-${i}`, nut(turn), [x, y, joinerZ + joinerLevel * gap]),
+      part(`bms-column-bolt-${i}`, bolt(true), [x, y, boxHeight - headSeat + 4 * gap]),
+    ]);
+  };
+  /**
+   * The box with everything in it: the column hardware, the pack seated in its pocket (it stays
+   * seated when the stack is spread), the BMS on the middle plate with the heavy cables, and the
+   * SB175 under the top plate, each riding with its plate. `panelOut`, when given, adds the
+   * panels, each slid that far out.
    */
   const assembly = (gap = 0, panelOut?: number): BatteryBoxPart[] => [
     ...frameAssembly(gap),
+    ...columnHardware(gap),
     ...seatedPack(),
     { name: 'bms', kind: 'device', shape: at(theBms(), [0, 0, 2 * gap]) },
     ...cables().map((part) => ({ ...part, shape: at(part.shape, [0, 0, 2 * gap]) })),
@@ -928,11 +990,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const nRod = pd.rodCentres.length;
     const M = `M${p.boltDiameter}`;
     const M6 = `M${g.rodDiameter}`;
-    // A column bolt passes its plate less the counterbore its head seats in, then its post to
-    // the joiner standing against the middle plate, and threads half the joiner.
-    const plateLeft = t - (p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight);
-    const bolt = (bay: number) => plateLeft + bayHeights[bay]! - g.joinerLength / 2;
-    const stud = t + g.joinerLength;
+    const boltPair = `${mm(columnRun - L + 2 * joinerThread)} to ${mm(columnRun)}`;
     const panelSize = (bay: 0 | 1, end: boolean) => printedPanelSize(bay, end).map(mm).join(' × ');
     const kg = g.stackCellCount * g.cellWeightKg;
     const [sbPlus, sbMinus] = [wired.routes.bPlus, wired.routes.sbMinus].map(cableLength) as [number, number];
@@ -943,7 +1001,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         note: `the pack's compression plate, ribbed, its pads ${mm(pd.padHeight)} off its face for a ${mm(pd.stackLen)} stack — print it as modelled, ribs up`,
       },
       { part: 'bottom-plate', qty: 1, note: 'the pack pocket in its top face, the column heads counterbored underneath' },
-      { part: 'middle-plate', qty: 1, note: 'the pack pocket underneath, the BMS mounting and cable holes — print it turned over, pocket up' },
+      { part: 'middle-plate', qty: 1, note: 'the pack pocket underneath, a hex hole at each column for its joiner, the BMS mounting and cable holes — print it turned over, pocket up' },
       { part: 'top-plate', qty: 1, note: "the column heads counterbored on top, the SB175's mounting holes" },
       { part: 'post', qty: nCorner, note: 'rounded corner post of the pack bay, grooved for its panels' },
       { part: 'mid-post', qty: nEdge, note: 'mid-span post of the pack bay, one each long side' },
@@ -973,21 +1031,20 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'column-bolt',
         qty: nCol,
-        note: `${M} cap screw, 1 per column, up through the bottom plate and the pack bay's post into its joiner: ${mm(bolt(0))} under the head at most`,
-        length: bolt(0),
+        note: `${M} cap screw, ${mm(g.columnBoltLength)} under the head, 1 per column: up through the bottom plate and on up the column into its joiner — it and the top plate's bolt ${boltPair} together`,
+        length: g.columnBoltLength,
       },
       {
         part: 'bms-column-bolt',
         qty: nCol,
-        note: `${M} cap screw, 1 per column, down through the top plate and the BMS bay's post into its joiner: ${mm(bolt(1))} under the head at most`,
-        length: bolt(1),
+        note: `${M} cap screw, ${mm(g.bmsColumnBoltLength)} under the head, 1 per column: down through the top plate and on down the column into its joiner — it and the bottom plate's bolt ${boltPair} together`,
+        length: g.bmsColumnBoltLength,
       },
       {
         part: 'joiner',
-        qty: 2 * nCol,
-        note: `${M} hex joiner / coupling nut, ${mm(p.joinerAcrossFlats)} across the flats, ${mm(g.joinerLength)} long, 2 per column: one either side of the middle plate`,
+        qty: nCol,
+        note: `${M} hex joiner / coupling nut, ${mm(p.joinerAcrossFlats)} across the flats, ${mm(L)} long, 1 per column: its two bolts meet in it, each at least ${mm(joinerThread)} in, wherever it lands up the column`,
       },
-      { part: 'stud', qty: nCol, note: `${M} threaded stud, ${mm(stud)}, 1 per column: through the middle plate, half into each joiner`, length: stud },
       {
         part: 'bms',
         qty: 1,
@@ -1050,6 +1107,10 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     /** The hand grabs: one's pocket, cup and ribs in the box's heights, and each one's plan. */
     grab,
     grabRects,
+    /** Each column's axis and its hex channel's turn, how far into its plate each bolt's head seats, and where the joiner lands. */
+    columns,
+    headSeat,
+    joinerZ,
     // the parts
     endPlate: theEndPlate,
     bottomPlate,
@@ -1074,6 +1135,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     printedPanelSize,
     // views
     frameAssembly,
+    columnHardware,
     assembly,
     panels,
     bom,

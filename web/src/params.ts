@@ -49,7 +49,7 @@ function fieldOf(name: string, value: unknown, source: Field['source']): Field |
  * with the box, and the battery's by name. The first that takes a parameter has it.
  */
 const GROUPS: readonly { readonly title: string; readonly takes: (f: Field) => boolean }[] = [
-  { title: 'Box and frame', takes: (f) => f.source === 'frame' || /^(post\w+Gap|packMargin|joiner)/.test(f.name) },
+  { title: 'Box and frame', takes: (f) => f.source === 'frame' || /^(post\w+Gap|packMargin|(bmsC|c)olumnBolt|joiner)/.test(f.name) },
   { title: 'Cells', takes: (f) => /^cell/.test(f.name) },
   { title: 'Stack', takes: (f) => /^stack/.test(f.name) },
   { title: 'End plates', takes: (f) => /^ep/.test(f.name) },

@@ -249,10 +249,11 @@ describe('the end plate', () => {
       { epEdgeChamfer: 0 },
       { epCornerChamfer: 6 },
       // Pads raised and steps cut past the inner chamfer for the thinnest cells, neither for the
-      // longest stack; deeper for a deeper pocket; and on a plate with no ribs.
+      // longest stack; deeper for a deeper pocket, which shortens the pack bay and so takes a
+      // shorter column bolt; and on a plate with no ribs.
       { cellThickness: 71 },
       { stackLenMax: 290.5 },
-      { packPocketDepth: 12 },
+      { packPocketDepth: 12, columnBoltLength: 155 },
       { epRibHeight: 0 },
     ]) {
       const b = design(ribs);

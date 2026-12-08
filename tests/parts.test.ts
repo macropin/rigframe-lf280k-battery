@@ -77,14 +77,18 @@ describe('the views', () => {
     assert.deepEqual(names('fitted'), batteryBox.assembly().map((p) => p.name));
   });
 
-  test('the box is the frame alone: three plates and both bays’ posts', () => {
+  test('the box is the frame: three plates, both bays’ posts and the column hardware', () => {
     const box = viewParts(batteryBox, 'box');
     assert.deepEqual(
       box.filter((p) => p.kind === 'plate').map((p) => p.name),
       ['bottom-plate', 'middle-plate', 'top-plate'],
     );
     assert.equal(box.filter((p) => p.kind === 'post').length, 2 * batteryBox.frame.placements.length);
-    assert.equal(box.length, 3 + 2 * batteryBox.frame.placements.length);
+    assert.deepEqual(
+      box.filter((p) => p.kind === 'fastener').map((p) => p.name),
+      batteryBox.columnHardware().map((p) => p.name),
+    );
+    assert.equal(box.length, 3 + 2 * batteryBox.frame.placements.length + batteryBox.columnHardware().length);
   });
 
   test('the enclosed box adds every wall panel of both bays, clear of what it holds', () => {
@@ -99,7 +103,10 @@ describe('the views', () => {
   });
 
   test('explode as the models spread them: the pack along its length, the box up a level a gap', () => {
-    const spread = (view: View) => new Map(viewParts(batteryBox, view).map((p, i) => [p.name, viewSpread(batteryBox, view)[i]!]));
+    const spread = (view: View) => {
+      const by = viewSpread(batteryBox, view);
+      return new Map(viewParts(batteryBox, view).map((p, i) => [p.name, by[i]!]));
+    };
     const pack = spread('pack');
     assert.deepEqual(pack.get('end-plate-0'), [0, 0, 0]);
     assert.deepEqual(pack.get('cell-0'), [0, 1, 0]);
@@ -113,6 +120,10 @@ describe('the views', () => {
     assert.deepEqual(box.get('bottom-plate'), [0, 0, 0]);
     assert.deepEqual(box.get('middle-plate'), [0, 0, 2]);
     assert.deepEqual(box.get('top-plate'), [0, 0, 4]);
+    // Each column bolt home in its plate; the joiner, as built, in the pack bay's posts.
+    assert.deepEqual(box.get('column-bolt-0'), [0, 0, 0]);
+    assert.deepEqual(box.get('joiner-0'), [0, 0, 1]);
+    assert.deepEqual(box.get('bms-column-bolt-0'), [0, 0, 4]);
     // The pack stays in its pocket; the BMS and the SB175 ride with their plates.
     const fitted = spread('fitted');
     assert.deepEqual(fitted.get('cell-0'), [0, 0, 0]);
