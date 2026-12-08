@@ -31,7 +31,7 @@ export interface Group {
   readonly fields: readonly Field[];
 }
 
-/** The counts, which take whole numbers only: stackCellCount, epRibCountV, postsAlongDepth. */
+/** The counts, which take whole numbers only: stackCellCount, epRibCountV, grabRibCount, postsAlongDepth. */
 const WHOLE = /Count[VH]?$|^postsAlong/;
 
 const isPair = (value: unknown): value is Pair =>
@@ -55,6 +55,7 @@ const GROUPS: readonly { readonly title: string; readonly takes: (f: Field) => b
   { title: 'End plates', takes: (f) => /^ep/.test(f.name) },
   { title: 'Rods', takes: (f) => /^rod/.test(f.name) },
   { title: 'Pack pocket', takes: (f) => /^packPocket/.test(f.name) },
+  { title: 'Hand grabs', takes: (f) => /^grab/.test(f.name) },
   { title: 'BMS', takes: (f) => /^bms/.test(f.name) },
   { title: 'SB175', takes: (f) => /^sb175/.test(f.name) },
   { title: 'Other', takes: () => true },

@@ -15,6 +15,7 @@
 import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
 import type { BatteryBox } from './battery-box.js';
+import { ribBack, type GrabSpec } from './grab.js';
 import { EPS, ribRects, type PackDims, type PackParams } from './pack.js';
 
 const circle = (d: number) => (Math.PI * d * d) / 4;
@@ -23,6 +24,28 @@ const area = (r: Rect) => (r[2] - r[0]) * (r[3] - r[1]);
 /** The area two rects share. */
 const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/**
+ * What a hand grab adds to its panel (./grab.ts): its cup and ribs beyond the panel's inner face,
+ * less its pocket. The cup's section, from the inner face: under its top, level, to where its
+ * roof starts, then under its roof to its ridge, a triangle; its underside the pocket floor's 45°
+ * slope dropped by the wall square to it, its roof the pocket roof's raised by the same. Each
+ * rib over the cup, from the panel's inner face to ribBack: over the cup's top, and past where
+ * the roof starts, a triangle over the roof. The pocket's: under the ceiling, under the roof
+ * past it, over the floor, and the chamfer's triangle over the ceiling's edge.
+ */
+export function grabVolume(s: GrabSpec): number {
+  const { len, h, depth, edge, wall, panelT } = s;
+  const w2 = wall * Math.SQRT2;
+  // How far in the cup's roof starts, and the cup's height there.
+  const roof = depth + w2 - wall;
+  const atRoof = h - depth + 2 * wall;
+  const cup = (h + wall + w2) * (roof - panelT) - (roof * roof - panelT * panelT) / 2 + (atRoof * atRoof) / 4;
+  const back = ribBack(s);
+  const ribs = s.ribCount * wall * ((s.ribTop - s.ceiling - wall) * (back - panelT) + (back - roof) ** 2 / 2);
+  const pocket = h * depth - (depth * depth) / 2 + (h - depth) ** 2 / 4 + (edge * edge) / 2;
+  return (len + 2 * wall) * cup + ribs - len * pocket;
+}
 
 /** A disc of radius `r` across the band `a <= u <= b` of its diameter: ∫ 2√(r² − u²) du. */
 export function discBand(r: number, a: number, b: number): number {
@@ -246,7 +269,7 @@ export function volumes(b: BatteryBox) {
   const post = (h: number) => cornerArea * frame.postPartHeight(true, h);
   const midPost = (h: number) => edgeArea * frame.postPartHeight(false, h);
 
-  // --- the panels: a sheet each, and its two lips ---
+  // --- the panels: a sheet each, and its two lips; the pack bay's side panels their hand grabs ---
   const box = ([x, y, z]: readonly [number, number, number]) => x * y * z;
   const panel = (bay: 0 | 1, end: boolean) => {
     const { tongue, lips = [] } = b.bayPanels(bay).find((q) => q.tongue.alongX === end)!;
@@ -268,7 +291,7 @@ export function volumes(b: BatteryBox) {
     bmsPost: post(g.bmsBayHeight),
     bmsMidPost: midPost(g.bmsBayHeight),
     packEndPanel: panel(0, true),
-    packSidePanel: panel(0, false),
+    packSidePanel: panel(0, false) + grabVolume(b.grab),
     bmsEndPanel: panel(1, true),
     bmsSb175Panel,
     bmsSidePanel: panel(1, false),

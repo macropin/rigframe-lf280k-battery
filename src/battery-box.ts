@@ -2,6 +2,7 @@
  * The battery box: the pack (four EVE LF280K cells clamped between two ribbed end
  * plates, see ./pack.ts) stood upright in the lower bay of a two-bay Rigframe box,
  * with a Daly smart BMS lying in the bay above it and an Anderson SB175 hung under the lid.
+ * Each of the pack bay's side panels carries a hand grab to lift it by (./grab.ts).
  *
  * The pack seats in pockets cut into the bottom plate's top face and the middle
  * plate's underside, so once the box is bolted up it is captive on every axis with
@@ -39,6 +40,7 @@ import {
   cutTools,
   defaults as rigframeDefaults,
   DesignError,
+  fuseSolids,
   isoScrew,
   lipBoxes,
   Outline,
@@ -56,6 +58,7 @@ import {
 
 import { bmsChecks, bmsFootprint, bmsHoleYs, bmsUnit, type BmsSpec } from './bms.js';
 import { cableLength, cableSolid, type Cable, type Obstacle, type Point } from './cables.js';
+import { cupClears, grabBack, grabBottom, grabTools, ribBack, type GrabSpec } from './grab.js';
 import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, stackLayout, type PackParams } from './pack.js';
 import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, sb175NutSeat, type Sb175Spec } from './sb175.js';
 import { wiring } from './wiring.js';
@@ -197,6 +200,28 @@ export interface BatteryBoxParams extends PackParams {
 
   /** ⚠ The hex joiners' length: each stands against the middle plate, its bolt and the stud threading half into it. */
   readonly joinerLength: number;
+
+  /**
+   * The hand grab in the middle of each of the pack bay's side panels, to lift the battery by:
+   * its pocket's opening, along the panel and up it, and how far in its ceiling runs. Its floor
+   * rises from the opening at 45°, and past the ceiling a roof falls at 45° to meet it at a
+   * ridge, so the panel prints on its outer face without supports and nothing bridges.
+   */
+  readonly grabLength: number;
+  readonly grabHeight: number;
+  readonly grabDepth: number;
+  /** The middle plate's underside down to the pocket's ceiling, which the fingers pull on. */
+  readonly grabTop: number;
+  /** The 45° chamfer along the ceiling's edge on the panel's outer face, where the fingers bear. */
+  readonly grabEdge: number;
+  /** The walls of the cup the panel stands off its inner face behind the pocket, and the ribs across its top. */
+  readonly grabWall: number;
+  /**
+   * The ribs across the cup's top, up to the middle plate's underside, short of it by
+   * panelGrooveClearance as the panel's top edge is of its groove's floor: a lift bears on the
+   * plate through them. One at each end of the cup, the rest evenly between.
+   */
+  readonly grabRibCount: number;
 }
 
 export const defaults: BatteryBoxParams = {
@@ -244,6 +269,13 @@ export const defaults: BatteryBoxParams = {
   sb175LugLen: 40,
   stackBusbarHeight: 10,
   joinerLength: 20,
+  grabLength: 115,
+  grabHeight: 40,
+  grabDepth: 18,
+  grabTop: 20,
+  grabEdge: 2,
+  grabWall: 3,
+  grabRibCount: 5,
 };
 
 /**
@@ -399,6 +431,86 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     'panel grooves on both faces of the middle plate would meet through it (need 2 * panelGrooveDepth < plateThickness)',
   );
 
+  // --- the hand grabs --------------------------------------------------------------------------
+
+  /**
+   * A bay's panels, in the box: each tongue sized from its groove and the bay's height, and its
+   * lips from their recesses, as Rigframe sizes its own.
+   */
+  const bayPanels = (bay: 0 | 1): BayPanel[] => {
+    const spec = { clearance: p.panelGrooveClearance, plateThickness: t, bayHeight: bayHeights[bay] + 2 * t };
+    const lift = (b: PanelBox): PanelBox => ({ ...b, centre: [b.centre[0], b.centre[1], b.centre[2] + bayZ[bay]] });
+    const tongues = panelBoxes(frame.wallRects, { ...spec, grooveWidth: p.panelGrooveWidth, grooveDepth: p.panelGrooveDepth }).map(lift);
+    const lips = lipBoxes(frame.wallLipRects, frame.wallRects, spec).map(lift);
+    // wallRects and wallLipRects run in step, two lips to a panel.
+    return tongues.map((tongue, i) => ({ tongue, lips: lips.length > 0 ? lips.slice(2 * i, 2 * i + 2) : undefined }));
+  };
+
+  // One in the middle of each of the pack bay's side panels (./grab.ts), so the four are alike.
+  check(
+    g.grabLength > 0 && g.grabHeight > 0 && g.grabWall > 0 && Number.isInteger(g.grabRibCount) && g.grabRibCount >= 2,
+    'grabLength, grabHeight and grabWall must be positive, and grabRibCount a whole number, at least 2',
+  );
+  /** Whether a bay's panel carries a hand grab: the pack bay's side panels. */
+  const isGrabPanel = (bay: 0 | 1, bp: BayPanel) => bay === 0 && !bp.tongue.alongX;
+  /** A side panel's inner face's direction across the box: toward its middle. */
+  const inwardOf = (bp: BayPanel): 1 | -1 => (bp.tongue.centre[0] < W / 2 ? 1 : -1);
+  const grab: GrabSpec = {
+    len: g.grabLength,
+    h: g.grabHeight,
+    depth: g.grabDepth,
+    ceiling: midZ - g.grabTop,
+    edge: g.grabEdge,
+    wall: g.grabWall,
+    ribCount: g.grabRibCount,
+    ribTop: midZ - p.panelGrooveClearance,
+    // A panel's thickness: its groove's, less the clearance either side.
+    panelT: p.panelGrooveWidth - 2 * p.panelGrooveClearance,
+  };
+  check(
+    g.grabDepth > grab.panelT && g.grabDepth < g.grabHeight,
+    "the hand grab's ceiling ends inside the panel, or its floor, risen at 45°, meets it before its roof (grabDepth must be more than the panel's thickness and less than grabHeight)",
+  );
+  check(g.grabEdge >= 0 && g.grabEdge <= g.grabWall && g.grabEdge < g.grabDepth, 'grabEdge must be non-negative, at most grabWall and less than grabDepth');
+  check((g.grabRibCount - 2) * g.grabWall < g.grabLength, "the hand grab's ribs run into each other (grabRibCount, grabWall)");
+  /** Each grab panel's outer face across the box, its inward direction, and its middle along the box. */
+  const grabPanels = bayPanels(0)
+    .filter((bp) => isGrabPanel(0, bp))
+    .map((bp) => {
+      const inward = inwardOf(bp);
+      const [x, y] = bp.tongue.centre;
+      return { outer: x - (inward * bp.tongue.size[0]) / 2, inward, y };
+    });
+  /** Each grab's plan, from its panel's outer face `depth` in, along its cup's length. */
+  const grabPlans = (depth: number): Rect[] =>
+    grabPanels.map(({ outer, inward, y }) => {
+      const back = outer + inward * depth;
+      const half = g.grabLength / 2 + g.grabWall;
+      return [Math.min(outer, back), y - half, Math.max(outer, back), y + half];
+    });
+  /** Each grab's plan, to its cup's ridge. */
+  const grabRects = grabPlans(grabBack(grab));
+  check(!grabRects.some((r) => postRects.some((q) => rectsOverlap(q, r))), 'a hand grab runs into a post (grabLength, grabWall)');
+  check(
+    !grabPlans(ribBack(grab)).some((r) => rectsOverlap(r, pocketRect)),
+    "a hand grab's ribs reach over the pack pocket, where the middle plate is cut away and cannot bear them (grabDepth, grabWall)",
+  );
+  check(
+    grab.ribTop - grab.ceiling > g.grabWall,
+    "the hand grab's cup comes up to the middle plate, leaving no room for its ribs (grabTop, grabWall)",
+  );
+  check(grabBottom(grab) > t, 'the hand grab runs down into the bottom plate (grabTop, grabHeight)');
+  // The cup reaches past the posts at its ridge, toward the pack, wherever in its pocket the pack
+  // lies: its plan clear of the cells' channel and the end plates' slots, and each rod clear of
+  // it with the pack pushed `c` toward it, a bar `c` thicker for the pack's float up and down.
+  check(
+    !grabRects.some((r) => [channelRect, ...slotRects].some((q) => rectsOverlap(q, r))) &&
+      grabPanels.every(({ outer, inward }) =>
+        pd.rodCentres.every(([x, z]) => cupClears(grab, [inward * (packAt[0] + x - outer) - c, packAt[2] + z], g.rodDiameter / 2 + c)),
+      ),
+    "a hand grab's cup runs into the pack: its cells, an end plate or a rod (grabTop, grabHeight, grabDepth, grabWall)",
+  );
+
   // --- the BMS bay ----------------------------------------------------------------------------
 
   const bms: BmsSpec = {
@@ -536,7 +648,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const cellX = packAt[0] + pd.epMargin;
   const terminalX = (side: -1 | 1) => cellX + g.cellWidth / 2 + (side * g.cellTabDistance) / 2;
   const last = stackLayout(g).cells[g.stackCellCount - 1]!;
-  /** What the cables must clear in the box besides the BMS and the pack: the end plates, the posts and the panels. */
+  /** What the cables must clear in the box besides the BMS and the pack: the end plates, the posts, the panels and their hand grabs. */
   const upTo = (q: Rect, z0: number, z1: number, name: string): Obstacle => ({ name, block: [[q[0], q[1], z0], [q[2], q[3], z1]] });
   const endPlateRect = (y: number): Rect => [packAt[0], y, packAt[0] + pd.epWidth, y + g.epThickness];
   /** Where each of the SB175's cables comes out of its housing's rear, + then -. */
@@ -580,6 +692,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       ].map(([y0, y1]) => upTo([packAt[0], y0!, packAt[0] + pd.epWidth, y1!], packAt[2], packAt[2] + pd.epHeight, 'an end plate')),
       ...postRects.map((q) => upTo(q, 0, boxHeight, 'a post')),
       ...frame.wallRects.map((q) => upTo(q, 0, boxHeight, 'a wall panel')),
+      ...grabRects.map((q) => upTo(q, grabBottom(grab), midZ, 'a hand grab')),
     ],
     bolts: bmsBoltHoles.map((h) => h.at),
     nutR: BMS_NUT_R,
@@ -680,18 +793,6 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       return angle === 0 ? local : rotate(local, -angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] });
     });
 
-  /**
-   * A bay's panels, in the box: each tongue sized from its groove and the bay's height, and its
-   * lips from their recesses, as Rigframe sizes its own.
-   */
-  const bayPanels = (bay: 0 | 1): BayPanel[] => {
-    const spec = { clearance: p.panelGrooveClearance, plateThickness: t, bayHeight: bayHeights[bay] + 2 * t };
-    const lift = (b: PanelBox): PanelBox => ({ ...b, centre: [b.centre[0], b.centre[1], b.centre[2] + bayZ[bay]] });
-    const tongues = panelBoxes(frame.wallRects, { ...spec, grooveWidth: p.panelGrooveWidth, grooveDepth: p.panelGrooveDepth }).map(lift);
-    const lips = lipBoxes(frame.wallLipRects, frame.wallRects, spec).map(lift);
-    // wallRects and wallLipRects run in step, two lips to a panel.
-    return tongues.map((tongue, i) => ({ tongue, lips: lips.length > 0 ? lips.slice(2 * i, 2 * i + 2) : undefined }));
-  };
   /** Whether a bay's panel is the one the SB175's nose passes through: the BMS bay's end panel at y = 0. */
   const isSb175Panel = (bay: 0 | 1, bp: BayPanel) => bay === 1 && bp.tongue.alongX && bp.tongue.centre[1] < D / 2;
   /**
@@ -714,17 +815,29 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const half = g.sb175BodyW / 2 + c;
     return boxBetween(centreX - half - cx, -thick, topZ - g.sb175NoseH - c - cz, centreX + half - cx, thick, h / 2 + 1);
   };
-  /** A bay's panel in its own frame, centred on its tongue: the SB175's notched for its nose. */
+  /** A pack bay side panel's hand grab, in the panel's frame (centred on its tongue). */
+  const grabOf = (bp: BayPanel) => {
+    const inward = inwardOf(bp);
+    return grabTools(grab, (-inward * bp.tongue.size[0]) / 2, inward, bp.tongue.centre[2]);
+  };
+  /**
+   * A bay's panel in its own frame, centred on its tongue: the SB175's notched for its nose, the
+   * pack bay's side panels with their hand grabs.
+   */
   const panelShape = (bay: 0 | 1, bp: BayPanel): ValidSolid =>
-    cached(`panel-shape:${bay}:${bp.tongue.centre.join(',')}`, () =>
-      isSb175Panel(bay, bp) ? cutTools(frame.panelPart(bp), [sb175Notch(bp)]) : frame.panelPart(bp),
-    );
-  /** A panel as it prints, [run, height, thickness]: the thickness over its lips. */
+    cached(`panel-shape:${bay}:${bp.tongue.centre.join(',')}`, () => {
+      if (isSb175Panel(bay, bp)) return cutTools(frame.panelPart(bp), [sb175Notch(bp)]);
+      if (!isGrabPanel(bay, bp)) return frame.panelPart(bp);
+      const { body, pocket } = grabOf(bp);
+      return cutTools(fuseSolids([frame.panelPart(bp), ...body]), [pocket]);
+    });
+  /** A panel as it prints, [run, height, thickness]: the thickness over its lips, or its hand grab's cup. */
   const printedPanelSize = (bay: 0 | 1, end: boolean): [number, number, number] => {
-    const { tongue, lips } = panelOf(bay, end);
-    const [x, y, z] = tongue.size;
-    const lip = lips?.[0]?.size ?? [0, 0, 0];
-    return end ? [x, z, y + lip[1]] : [y, z, x + lip[0]];
+    const bp = panelOf(bay, end);
+    const [x, y, z] = bp.tongue.size;
+    const lip = bp.lips?.[0]?.size ?? [0, 0, 0];
+    if (end) return [x, z, y + lip[1]];
+    return [y, z, Math.max(x + lip[0], isGrabPanel(bay, bp) ? grabBack(grab) : 0)];
   };
   /**
    * A panel as it prints: laid on its outer face, its run along x and its height along y, so its
@@ -837,7 +950,11 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       { part: 'bms-post', qty: nCorner, note: "the corner post again, at the BMS bay's height" },
       { part: 'bms-mid-post', qty: nEdge, note: "the mid-span post again, at the BMS bay's height" },
       { part: 'pack-end-panel', qty: nEnd, note: `wall panel across each end of the pack bay, ${panelSize(0, true)}` },
-      { part: 'pack-side-panel', qty: nSide, note: `wall panel along the pack bay's sides, either side of the mid-span posts, ${panelSize(0, false)}` },
+      {
+        part: 'pack-side-panel',
+        qty: nSide,
+        note: `wall panel along the pack bay's sides, either side of the mid-span posts, a hand grab in its middle ribbed up to the middle plate, ${panelSize(0, false)}`,
+      },
       { part: 'bms-end-panel', qty: nEnd - 1, note: `wall panel across the BMS bay's far end, ${panelSize(1, true)}` },
       {
         part: 'bms-sb175-panel',
@@ -930,6 +1047,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     sb175BodyRect,
     sb175Holes,
     sb175BoltLen,
+    /** The hand grabs: one's pocket, cup and ribs in the box's heights, and each one's plan. */
+    grab,
+    grabRects,
     // the parts
     endPlate: theEndPlate,
     bottomPlate,

@@ -21,6 +21,11 @@
  *   - the panels lock into their posts: each seats clear of every post and plate, and pulled
  *     away from either of its posts along its length, a lip meets that post's shoulder, where
  *     a plain panel slides free;
+ *   - the hand grabs: one in the middle of each of the pack bay's side panels, its pocket the
+ *     size it is set, probed from inside it; its floor, its roof and its ceiling's edge at 45°,
+ *     floor and roof meeting at a ridge, so nothing bridges; only its cup's ridge past the
+ *     posts, clear of the pack wherever it lies in its pocket; and its ribs bearing on the
+ *     middle plate as the panel's top edge does on its groove's floor;
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
  *     own message;
@@ -524,6 +529,101 @@ describe('the panels', () => {
   });
 });
 
+describe('the hand grabs', () => {
+  const grabPanels = b.panels(0).filter((_, i) => !b.bayPanels(0)[i]!.tongue.alongX);
+  const middlePlate = plates.find((part) => part.name === 'middle-plate')!.shape;
+  /** A side panel's outer face, the direction its inner face looks, and its middle along the box. */
+  const placeOf = (panel: BatteryBoxPart) => {
+    const q = getBounds(panel.shape);
+    const inward = q.xMin < W / 2 ? 1 : -1;
+    return { outer: inward > 0 ? q.xMin : q.xMax, inward, y: (q.yMin + q.yMax) / 2 };
+  };
+  /** A box across a side panel: `u0` to `u1` in from its outer face, `half` either side of its middle, `z0` to `z1`. */
+  const across = (panel: BatteryBoxPart, u0: number, u1: number, half: number, z0: number, z1: number) => {
+    const { outer, inward, y } = placeOf(panel);
+    const [x0, x1] = [outer + inward * u0, outer + inward * u1].sort((a, c) => a - c) as [number, number];
+    return boxBetween(x0, y - half, z0, x1, y + half, z1);
+  };
+  const ceiling = b.midZ - g.grabTop;
+  const floorAt = (u: number) => ceiling - g.grabHeight + u;
+  /** The roof, falling at 45° from the ceiling's end, and the ridge it meets the floor at. */
+  const roofAt = (u: number) => ceiling - (u - g.grabDepth);
+  const ridge = (g.grabHeight + g.grabDepth) / 2;
+
+  test('each of the pack bay’s side panels has one in its middle, its pocket grabLength by grabHeight, its ceiling grabDepth in and grabTop under the middle plate', () => {
+    assert.equal(grabPanels.length, 4);
+    const one = vol(b.packSidePanel());
+    for (const panel of grabPanels) {
+      near(vol(panel.shape), one, 1e-9);
+      // From outside the panel to the pocket's back, over its floor at the back, under its ceiling.
+      const pocket = (depth: number, top: number, half: number) =>
+        shared(across(panel, -1, depth, half, floorAt(g.grabDepth) + 0.05, top), panel.shape);
+      const [d, L] = [g.grabDepth, g.grabLength / 2];
+      empty(pocket(d - 0.05, ceiling - 0.05, L - 0.05), `${panel.name}'s pocket`);
+      const pastCeiling = across(panel, d + 0.15, d + 0.25, 0.05, ceiling - 0.1, ceiling);
+      assert.ok(shared(pastCeiling, panel.shape) > EMPTY, `${panel.name}'s ceiling ends grabDepth in, at its roof`);
+      assert.ok(pocket(d - 0.05, ceiling + 0.05, L - 0.05) > EMPTY, `${panel.name}'s pocket ends at its ceiling`);
+      assert.ok(pocket(d - 0.05, ceiling - 0.05, L + 0.05) > EMPTY, `${panel.name}'s pocket ends at its ends`);
+      // Its opening, on the outer face.
+      const opening = (less: number) => shared(across(panel, -1, 0.05, L - less, floorAt(0) + less, ceiling - less), panel.shape);
+      empty(opening(0.05), `${panel.name}'s opening`);
+      assert.ok(opening(-0.05) > EMPTY, `${panel.name}'s opening is grabHeight by grabLength`);
+    }
+  });
+
+  test('its floor rises at 45° and, past its ceiling, its roof falls at 45° to meet it at a ridge, and its ceiling’s edge is chamfered grabEdge at 45°: laid on its outer face, the panel prints without supports and nothing bridges', () => {
+    for (const panel of grabPanels) {
+      // A 0.1 mm cube at u, from z: off a 45° slope, clear of it by more than half its width.
+      const cube = (u: number, z: number) => shared(across(panel, u - 0.05, u + 0.05, 0.05, z, z + 0.1), panel.shape);
+      for (const k of [1 / 4, 1 / 2, 3 / 4]) {
+        const u = k * ridge;
+        empty(cube(u, floorAt(u) + 0.07), `${panel.name}: over its floor, ${u} mm in`);
+        assert.ok(cube(u, floorAt(u) - 0.25) > EMPTY, `${panel.name}: its floor, ${u} mm in`);
+        const v = g.grabDepth + k * (ridge - g.grabDepth);
+        empty(cube(v, roofAt(v) - 0.17), `${panel.name}: under its roof, ${v} mm in`);
+        assert.ok(cube(v, roofAt(v) + 0.15) > EMPTY, `${panel.name}: its roof, ${v} mm in`);
+      }
+      // The pocket runs in to the ridge, and stops there.
+      empty(cube(ridge - 0.2, floorAt(ridge) - 0.05), `${panel.name}: its pocket, short of its ridge`);
+      assert.ok(cube(ridge + 0.2, floorAt(ridge) - 0.05) > EMPTY, `${panel.name}: its ridge`);
+      const e = g.grabEdge / 2;
+      empty(cube(e, ceiling + g.grabEdge - e - 0.25), `${panel.name}: under its edge's chamfer`);
+      assert.ok(cube(e, ceiling + g.grabEdge - e + 0.1) > EMPTY, `${panel.name}: its edge's chamfer`);
+    }
+  });
+
+  test('only its cup’s ridge stands in past the posts, below its ceiling and clear of the pack wherever the pack lies in its pocket', () => {
+    const c = g.packPocketClearance;
+    const L = g.grabLength / 2 + g.grabWall;
+    for (const panel of grabPanels) {
+      const { outer, inward } = placeOf(panel);
+      const q = getBounds(panel.shape);
+      // The cup's ridge, grabWall beyond the pocket's square to both slopes.
+      near(inward > 0 ? q.xMax - outer : outer - q.xMin, ridge + g.grabWall * Math.SQRT2);
+      // Past the posts, nothing level with the ceiling or above it: no rib.
+      const post = inward > 0 ? p.postSize - outer : outer - (W - p.postSize);
+      empty(shared(across(panel, post, post + 40, L, ceiling, b.midZ), panel.shape), `${panel.name} past the posts, over its ceiling`);
+      // The pack pushed toward it against its pocket wall, at the top and the bottom of its float.
+      for (const dz of [-c, c]) {
+        empty(shared(translate(packShape, [-inward * c, 0, dz]), panel.shape), `${panel.name} into the pack pushed toward it, ${dz} mm up`);
+      }
+    }
+  });
+
+  test('its ribs bear on the middle plate: lifted panelGrooveClearance, they meet its underside as the panel’s top edge meets its groove’s floor', () => {
+    const c = p.panelGrooveClearance;
+    for (const panel of grabPanels) {
+      const lifted = (dz: number) => translate(panel.shape, [0, 0, dz]);
+      // The plate over the ribs, in from its groove, and the groove itself.
+      const beyond = unwrap(intersect(middlePlate, across(panel, p.panelGrooveWidth, 40, g.grabLength, b.midZ, b.midZ + 1), { unsafe: true }));
+      const groove = unwrap(intersect(middlePlate, across(panel, -1, p.panelGrooveWidth, g.grabLength, b.midZ, b.midZ + t), { unsafe: true }));
+      empty(shared(lifted(c - 0.02), middlePlate), `${panel.name} lifted inside its clearance`);
+      assert.ok(shared(lifted(c + 0.02), beyond) > EMPTY, `${panel.name}'s ribs on the middle plate`);
+      assert.ok(shared(lifted(c + 0.02), groove) > EMPTY, `${panel.name}'s top edge on its groove's floor`);
+    }
+  });
+});
+
 describe('the printed parts', () => {
   test('are their closed forms', () => {
     const v = volumes(b) as Record<string, number>;
@@ -580,6 +680,21 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a negative SB175 notch clearance', { sb175PanelClearance: -1 }, /the notch for the SB175's nose cuts the BMS bay's end panel through/],
   ['an SB175 housing onto the BMS', { bmsBayHeight: 57 }, /the SB175's housing comes down onto the BMS/],
   ['a joiner longer than the BMS bay', { joinerLength: 70 }, /joinerLength must be positive and fit in the shorter bay/],
+  // The hand grabs.
+  ['a hand grab of no wall', { grabWall: 0 }, /grabLength, grabHeight and grabWall must be positive, and grabRibCount a whole number, at least 2/],
+  ['a hand grab of one rib', { grabRibCount: 1 }, /grabLength, grabHeight and grabWall must be positive, and grabRibCount a whole number, at least 2/],
+  ['a hand grab of part of a rib', { grabRibCount: 4.5 }, /grabLength, grabHeight and grabWall must be positive, and grabRibCount a whole number, at least 2/],
+  ['a hand grab as deep as it is tall', { grabDepth: 40 }, /the hand grab's ceiling ends inside the panel, or its floor, risen at 45°, meets it before its roof/],
+  ['a hand grab ceiling ending inside the panel', { grabDepth: 2 }, /the hand grab's ceiling ends inside the panel, or its floor, risen at 45°, meets it before its roof/],
+  ['a hand grab edge chamfered through its wall', { grabEdge: 4 }, /grabEdge must be non-negative, at most grabWall and less than grabDepth/],
+  ['hand grab ribs into each other', { grabRibCount: 50 }, /the hand grab's ribs run into each other/],
+  ['a hand grab into the posts', { grabLength: 130 }, /a hand grab runs into a post/],
+  ['hand grab ribs over the pack pocket', { grabDepth: 22 }, /a hand grab's ribs reach over the pack pocket/],
+  ['a hand grab up against the middle plate', { grabTop: 3 }, /the hand grab's cup comes up to the middle plate/],
+  ['a hand grab down into the bottom plate', { grabTop: 180 }, /the hand grab runs down into the bottom plate/],
+  ['a hand grab cup into the cells', { grabHeight: 48 }, /a hand grab's cup runs into the pack/],
+  ['a hand grab cup into an end plate, the pack moved along the box', { packMarginLow: 17.9 }, /a hand grab's cup runs into the pack/],
+  ['a hand grab cup down onto a rod', { grabTop: 58 }, /a hand grab's cup runs into the pack/],
   // The heavy cables (src/wiring.ts).
   ['an odd number of cells, for a 4S BMS', { stackCellCount: 5, stackLenMax: 364 }, /the pack's positive comes out on the BMS's B- side/],
   ['a B- too short for the pack', { bmsCableReachBack: 90 }, /the BMS's B- does not reach the pack's negative/],

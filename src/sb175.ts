@@ -99,7 +99,7 @@ function roundedRect(x0: number, y0: number, x1: number, y1: number, r: number):
 }
 
 /** An outline in the x-z plane (drawn as x-y), run along y from `y0` to `y1`. */
-const alongY = (outline: Outline, y0: number, y1: number): Shape3D =>
+export const alongY = (outline: Outline, y0: number, y1: number): Shape3D =>
   rotate(prism(outline.drawing(), -y1, y1 - y0), 90, { axis: [1, 0, 0] });
 
 /** A cylinder of diameter `d` along y from `y0` to `y1`, its axis at [x, z]. */

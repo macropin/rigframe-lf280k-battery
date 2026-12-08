@@ -1,5 +1,5 @@
 /**
- * A wall panel along a side of the pack bay, either side of the mid-span post (the box takes four), as it prints: laid on its outer face, its lips up, sized from its groove with the fit clearance all round.
+ * A wall panel along a side of the pack bay, either side of the mid-span post (the box takes four), as it prints: laid on its outer face, its lips and the cup and ribs behind its hand grab up, sized from its groove with the fit clearance all round.
  * See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';

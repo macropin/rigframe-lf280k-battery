@@ -45,7 +45,7 @@ describe('the form', () => {
   test('counts take whole numbers only, and nothing else is a count', () => {
     assert.deepEqual(
       fields.filter((f) => f.whole).map((f) => f.name).sort(),
-      ['epRibCountH', 'epRibCountV', 'postsAlongDepth', 'stackCellCount'],
+      ['epRibCountH', 'epRibCountV', 'grabRibCount', 'postsAlongDepth', 'stackCellCount'],
     );
     assert.equal(decode('stackCellCount=4.5').stackCellCount, undefined);
     assert.equal(decode('stackCellCount=5').stackCellCount, 5);
