@@ -59,6 +59,7 @@ const GROUPS: readonly { readonly title: string; readonly takes: (f: Field) => b
   { title: 'Hand grabs', takes: (f) => /^grab/.test(f.name) },
   { title: 'BMS', takes: (f) => /^bms/.test(f.name) },
   { title: 'SB175', takes: (f) => /^sb175/.test(f.name) },
+  { title: 'Bluetooth adapter', takes: (f) => /^bt/.test(f.name) },
   { title: 'Other', takes: () => true },
 ];
 

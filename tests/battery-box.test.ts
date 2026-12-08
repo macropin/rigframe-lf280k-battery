@@ -34,6 +34,12 @@
  *     posts, clear of the pack, the straps' legs and all, wherever it lies in its pocket;
  *     and its ribs bearing on the
  *     middle plate as the panel's top edge does on its groove's floor;
+ *   - the Bluetooth adapter: in its pocket in the BMS bay's far end panel, clear of the panel
+ *     and its cover; pressed, on its seat; pushed out, on the cover, and sideways, on the
+ *     pocket's wall, each past its fit; its button under the cover's window; its plug, end on,
+ *     through the exit; the seat at 45° and open through the cup's back, so nothing bridges;
+ *     the cover's screws through their countersunk holes into pilot holes the cup's depth;
+ *     the cover flush with the box's end, and the adapter and cover clear of all else;
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
  *     own message;
@@ -45,10 +51,11 @@ import './kernel.js';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { compound, cylinder, getBounds, intersect, translate, unwrap, type Shape3D } from 'brepjs';
+import { compound, cone, cylinder, getBounds, intersect, translate, unwrap, type Shape3D } from 'brepjs';
 import { boxBetween, DesignError, fuseSolids, isoNut, isoScrew } from 'rigframe';
 
 import { batteryBox, design, type BatteryBoxParams, type BatteryBoxPart, type FrameParams, type Hole } from '../src/battery-box.js';
+import { btAdapter } from '../src/bluetooth.js';
 import { bmsBootEnds, bmsCableLength, bmsCableZ } from '../src/bms.js';
 import { cableLength, legSpare } from '../src/cables.js';
 import { printables } from '../src/parts.js';
@@ -743,6 +750,120 @@ describe('the hand grabs', () => {
   });
 });
 
+describe('the Bluetooth adapter', () => {
+  const s = b.btSpec;
+  const L = b.btLayout;
+  const c = s.c;
+  /** The BMS bay's far end panel, its pocket and cup, and the cover on it. */
+  const panel = panels.find((part) => part.name.startsWith('panel-1-') && getBounds(part.shape).yMin > D / 2)!.shape;
+  const cover = b.btCoverFitted();
+  /** A shape built in the holder's frame (src/bluetooth.ts), put in the box. */
+  const placed = (shape: Shape3D) => b.btPlace(shape);
+  const adapter = (dx: number, dy: number, dz: number) => placed(translate(btAdapter(s), [dx, dy, dz]));
+
+  test("sits in its pocket in the BMS bay's far end panel, halfway up the bay, its plug to the BMS's B- side; clear of the panel and its cover, the cover flush with the box's end", () => {
+    const fitted = b.theBtAdapter();
+    empty(shared(fitted, panel), 'the adapter into its panel');
+    empty(shared(fitted, cover), 'the adapter into its cover');
+    empty(shared(cover, panel), 'the cover into its panel');
+    const [q, r, k] = [getBounds(fitted), getBounds(cover), getBounds(panel)];
+    near(q.xMax, W / 2 - g.btOffset + s.d / 2);
+    assert.ok(q.xMin < W / 2 - g.btOffset - s.d / 2, 'the plug does not run to -x');
+    near((q.zMin + q.zMax) / 2, b.bmsFloorZ + g.bmsBayHeight / 2);
+    // The cover on the panel's outer face, flush with the plates' ends; the cup the panel's deepest.
+    near(r.yMin, k.yMax);
+    near(r.yMax, D);
+    near(k.yMax - k.yMin, L.back);
+    assert.ok(b.btCupZ[0] > b.bmsFloorZ && b.btCupZ[1] < b.topZ, 'the cup is taller than the bay');
+  });
+
+  test('is held: pressed, it bears on its seat at once; pushed out, it meets the cover past btClearance; and against the cover, sideways, the pocket’s wall past btClearance', () => {
+    assert.ok(shared(adapter(0, 0, 0.05), panel) > EMPTY, 'the adapter pressed onto its seat');
+    empty(shared(adapter(0, 0, -(c - 0.05)), cover), 'the adapter pushed out inside its fit');
+    assert.ok(shared(adapter(0, 0, -(c + 0.05)), cover) > EMPTY, 'the adapter pushed out onto its cover');
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const pushed = (d: number) => shared(adapter(dx * d, dy * d, -c), panel);
+      empty(pushed(c - 0.05), `the adapter pushed ${dx}, ${dy} inside its fit`);
+      assert.ok(pushed(c + 0.1) > EMPTY, `the adapter pushed ${dx}, ${dy} onto its pocket's wall`);
+    }
+  });
+
+  test("its button is under the cover's window, btWindowD across, nothing between it and the adapter's face", () => {
+    const window = (less: number) => placed(cylinder(s.windowD / 2 - less, s.coverT + 1 + c - 0.01, { at: [0, 0, -s.coverT - 1] }));
+    for (const [shape, what] of [[cover, 'the cover'], [panel, 'the panel'], [b.theBtAdapter(), 'the adapter']] as const) {
+      empty(shared(window(0.05), shape), `the window into ${what}`);
+    }
+    assert.ok(shared(window(-0.05), cover) > EMPTY, 'the window is wider than btWindowD');
+  });
+
+  test('its plug ends btClearance short of the exit, which takes the plug end on, its fit round it, through the cup’s back: the lead turns in through it to the bay', () => {
+    near(getBounds(btAdapter(s)).xMax + c, L.exitAt);
+    const mid = (L.exitAt + L.end) / 2;
+    const [x, y] = [s.plugT / 2 + c, s.plugW / 2 + c];
+    const plug = (less: number) => placed(boxBetween(mid - x + less, -y + less, -1, mid + x - less, y - less, L.back + 1));
+    empty(shared(plug(0.05), panel), 'the plug, end on, through the exit');
+    assert.ok(shared(plug(-0.05), panel) > EMPTY, 'the exit is wider than the plug and its fit');
+  });
+
+  test('its seat narrows the pocket by btSeat at 45°, round the adapter and along its plug’s arm, and the pocket opens through the cup’s back inside it: laid on its outer face, the panel prints without supports and nothing bridges', () => {
+    /** A 0.1 mm cube `u` out from the pocket's middle, along -x across the round or +y across the arm, from `z` in. */
+    const cube = (round: boolean, u: number, z: number) => {
+      const [x, y] = round ? [-u, 0] : [(L.a0 + L.exitAt) / 2, u];
+      return shared(placed(boxBetween(x - 0.05, y - 0.05, z, x + 0.05, y + 0.05, z + 0.1)), panel);
+    };
+    for (const [round, R, what] of [[true, L.r, 'round the adapter'], [false, L.w / 2, 'along the arm']] as const) {
+      for (const k of [1 / 4, 1 / 2, 3 / 4]) {
+        const [u, z] = [R - k * s.seat, L.seatAt + k * s.seat];
+        empty(cube(round, u, z - 0.2), `over the seat ${what}, ${u} mm out`);
+        assert.ok(cube(round, u, z + 0.1) > EMPTY, `the seat ${what}, ${u} mm out`);
+      }
+    }
+    const through = (less: number) => shared(placed(cylinder(L.r - s.seat - less, L.back + 2, { at: [0, 0, -1] })), panel);
+    empty(through(0.05), "the pocket, open through the cup's back");
+    assert.ok(through(-0.05) > EMPTY, "the seat, btSeat wide at the cup's back");
+    const inset = L.w / 2 - s.seat;
+    const arm = (less: number) => shared(placed(boxBetween(L.a0 + 0.05, -inset + less, -1, L.exitAt, inset - less, L.back + 1)), panel);
+    empty(arm(0.05), "the arm, open through the cup's back");
+    assert.ok(arm(-0.05) > EMPTY, "the arm's seat, btSeat wide at the cup's back");
+  });
+
+  test('its cover is held by two screws, each through a countersunk clearance hole into a pilot hole in plastic the whole depth of the panel and cup, and no further', () => {
+    const { pilotD, clearD, sinkD } = L.screw;
+    const sink = (sinkD - clearD) / 2;
+    for (const [x, y] of L.screws) {
+      const at = `${x}, ${y}`;
+      const bore = (r: number, z0: number, z1: number) => placed(cylinder(r, z1 - z0, { at: [x, y, z0] }));
+      empty(shared(bore(pilotD / 2 - 0.05, -s.coverT - 1, L.back + 1), panel), `the pilot hole at ${at}`);
+      assert.ok(shared(bore(pilotD / 2 + 0.05, 0, L.back), panel) > EMPTY, `the pilot hole at ${at} is wider than its pilot`);
+      empty(shared(bore(clearD / 2 - 0.05, -s.coverT - 1, 1), cover), `the clearance hole at ${at}`);
+      assert.ok(shared(bore(clearD / 2 + 0.05, -s.coverT, 0), cover) > EMPTY, `the clearance hole at ${at} is wider than its clearance`);
+      // Its countersink at 90°, sinkD across at the cover's outer face.
+      const head = (more: number) => placed(cone(sinkD / 2 + more, clearD / 2 + more, sink, { at: [x, y, -s.coverT] }));
+      empty(shared(head(-0.05), cover), `the countersink at ${at}`);
+      assert.ok(shared(head(0.05), cover) > EMPTY, `the countersink at ${at} is wider than sinkD`);
+      // Plastic all round the pilot, the panel's outer face to the cup's back; nothing past it.
+      const ring = (z0: number, z1: number) => shared(bore(pilotD / 2 + 1, z0, z1), panel);
+      near(ring(0, L.back), Math.PI * ((pilotD / 2 + 1) ** 2 - (pilotD / 2) ** 2) * L.back);
+      empty(ring(L.back, L.back + 1), `past the cup's back at ${at}`);
+    }
+  });
+
+  test('it and its cover clear the frame, the other panels, the pack, the BMS, the SB175 and the cables', () => {
+    const round = [
+      ...plates,
+      ...posts,
+      ...panels.filter((part) => part.shape !== panel),
+      ...seated,
+      ...b.cables(),
+      { name: 'bms', shape: b.theBms() },
+      { name: 'sb175', shape: b.theSb175() },
+    ];
+    for (const [shape, what] of [[b.theBtAdapter(), 'the adapter'], [cover, 'its cover']] as const) {
+      for (const part of round) if (meet(shape, part.shape)) empty(shared(shape, part.shape), `${what} into ${part.name}`);
+    }
+  });
+});
+
 describe('the printed parts', () => {
   test('are their closed forms', () => {
     const v = volumes(b) as Record<string, number>;
@@ -820,6 +941,19 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a hand grab cup down onto a rod', { grabTop: 58 }, /a hand grab's cup runs into the pack/],
   ["a hand grab cup into a strap's leg", { grabHeight: 40 }, /a hand grab's cup runs into a strap's leg/],
   ["a strap's leg out into a hand grab's cup", { strapLegThickness: 3 }, /a hand grab's cup runs into a strap's leg/],
+  // The Bluetooth adapter's holder (src/bluetooth.ts).
+  ["a Bluetooth adapter cup of no wall", { btWall: 0 }, /the Bluetooth adapter's sizes, its plug's, the cover's and the cup's wall must be positive, and its fit non-negative/],
+  ['a Bluetooth adapter plug wider than the adapter', { btPlugWidth: 40 }, /the Bluetooth adapter's plug is wider or thicker than the adapter/],
+  ['a Bluetooth adapter seat of nothing', { btSeat: 0 }, /the Bluetooth adapter's seat must narrow its pocket, and leave the arm open behind its plug/],
+  ["a Bluetooth adapter seat closing its plug's arm", { btSeat: 6 }, /the Bluetooth adapter's seat must narrow its pocket, and leave the arm open behind its plug/],
+  ['a Bluetooth adapter pocket no deeper than its panel', { btThickness: 1.5, btPlugThickness: 1, btSeat: 1 }, /the Bluetooth adapter's pocket is no deeper than its panel is thick/],
+  ['a Bluetooth adapter window as wide as the adapter', { btWindowD: 38 }, /the window in the Bluetooth adapter's cover is not narrower than the adapter/],
+  ["Bluetooth adapter cover screws into its pocket", { btWall: 0.2 }, /the Bluetooth adapter's cover screws run into its pocket/],
+  ["a Bluetooth adapter cover's countersink into its window", { btWall: 0.6, btWindowD: 37 }, /a countersink for the Bluetooth adapter's cover screws runs into the cover's window/],
+  ['a Bluetooth adapter cup too shallow for its screws', { btThickness: 3, btPlugThickness: 3, btSeat: 2.5 }, /the Bluetooth adapter's cup is too shallow for the cover's screws to bite/],
+  ['a Bluetooth adapter cup taller than the BMS bay', { btDiameter: 60, btWindowD: 50 }, /the Bluetooth adapter's cup is taller than the BMS bay/],
+  ['a Bluetooth adapter cup into a post', { btOffset: 60 }, /the Bluetooth adapter's cup runs into a post or a lip, or off its panel/],
+  ['a Bluetooth adapter cup into the BMS', { btThickness: 60 }, /the Bluetooth adapter's cup runs into the BMS/],
   // The heavy cables (src/wiring.ts).
   ['an odd number of cells, for a 4S BMS', { stackCellCount: 5, stackLenMax: 364 }, /the pack's positive comes out on the BMS's B- side/],
   ['a B- too short for the pack', { bmsCableReachBack: 90 }, /the BMS's B- does not reach the pack's negative/],
@@ -947,6 +1081,16 @@ describe('the bill of materials', () => {
     near(row.length!, b.sb175BoltLen[0]);
     // On its washer on the top plate, the longest ends at the housing's underside.
     near(b.boxHeight + 1.6 - b.sb175BoltLen[1], b.topZ - g.sb175BodyH);
+  });
+
+  test("measures the Bluetooth adapter's cover screws from the cover's outer face: the shortest bites the least it may, the longest ends at the cup's back", () => {
+    const row = rows.find((q) => q.part === 'bt-cover-screw')!;
+    const L = b.btLayout;
+    assert.equal(row.qty, L.screws.length);
+    assert.equal(qty('bt-cover'), 1);
+    near(row.length!, g.btCoverThickness + L.screw.bite);
+    const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+    assert.ok(row.note.includes(`${mm(g.btCoverThickness + L.screw.bite)} to ${mm(g.btCoverThickness + L.back)} long`), row.note);
   });
 
   test("measures the SB175's cables along their routes, housing to lug", () => {

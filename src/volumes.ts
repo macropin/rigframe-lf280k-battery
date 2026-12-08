@@ -15,6 +15,7 @@
 import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
 import type { BatteryBox } from './battery-box.js';
+import { btLayout, type BtSpec } from './bluetooth.js';
 import { ribBack, type GrabSpec } from './grab.js';
 import { EPS, ribRects, type PackDims, type PackParams } from './pack.js';
 import { strapLayout } from './strap.js';
@@ -46,6 +47,54 @@ export function grabVolume(s: GrabSpec): number {
   const ribs = s.ribCount * wall * ((s.ribTop - s.ceiling - wall) * (back - panelT) + (back - roof) ** 2 / 2);
   const pocket = h * depth - (depth * depth) / 2 + (h - depth) ** 2 / 4 + (edge * edge) / 2;
   return (len + 2 * wall) * cup + ribs - len * pocket;
+}
+
+/** A frustum `h` tall, its ends' radii `r0` and `r1`. */
+const frustum = (h: number, r0: number, r1: number) => (Math.PI * h * (r0 * r0 + r0 * r1 + r1 * r1)) / 3;
+
+/** A disc of radius `r` beyond a chord `a` from its centre. */
+export const segment = (r: number, a: number) => (r <= a ? 0 : r * r * Math.acos(a / r) - a * Math.sqrt(r * r - a * a));
+
+/** ∫ segment(r, a) dr, from `a` to `r`: what a disc beyond the chord sweeps as it grows from `a` to `r`. */
+export function segmentSwept(r: number, a: number): number {
+  if (r <= a) return 0;
+  const q = Math.sqrt(r * r - a * a);
+  return (r ** 3 / 3) * Math.acos(a / r) - ((2 * a * r) / 3) * q + (a ** 3 / 3) * Math.log((r + q) / a);
+}
+
+/** A rectangle's area, its corners rounded to `r`. */
+const roundedRectArea = ([x0, y0, x1, y1]: Rect, r: number) => (x1 - x0) * (y1 - y0) - (4 - Math.PI) * r * r;
+
+/**
+ * What the Bluetooth adapter's holder adds to its panel (./bluetooth.ts): its cup beyond the
+ * panel's inner face, less what is cut from the two. The pocket, its plan run as deep as the
+ * adapter is thick: the round, the arm, less where they overlap, the round's segment past the
+ * arm's start. The seat: a frustum round the adapter, and along the arm a trapezoid run from its
+ * start to the exit, less where the two overlap, a slice of the frustum at each depth that is
+ * the round's segment past the arm's start, within the arm's narrowing sides however deep, so
+ * their overlap is the segment swept as the round narrows. The exit, the arm's width, through
+ * the seat's depth; and the two pilot holes, through the panel and the cup.
+ */
+export function btVolume(s: BtSpec): number {
+  const L = btLayout(s);
+  const { r, w, a0 } = L;
+  const { seat } = s;
+  const cup = roundedRectArea(L.outline, L.cornerR) * (L.back - s.panelT);
+  const pocket = (Math.PI * r * r + w * (L.end - a0) - segment(r, a0)) * L.seatAt;
+  const overlap = segmentSwept(r, a0) - segmentSwept(Math.max(a0, r - seat), a0);
+  const seated = frustum(seat, r, r - seat) + (L.exitAt - a0) * seat * (w - seat) - overlap;
+  const exit = w * (L.end - L.exitAt) * seat;
+  const pilots = 2 * circle(L.screw.pilotD) * L.back;
+  return cup - pocket - seated - exit - pilots;
+}
+
+/** The Bluetooth adapter's cover: its plan, less its window and each screw's clearance hole and the countersink round it. */
+export function btCoverVolume(s: BtSpec): number {
+  const L = btLayout(s);
+  const { clearD, sinkD } = L.screw;
+  const sink = (sinkD - clearD) / 2;
+  const hole = circle(clearD) * s.coverT + frustum(sink, sinkD / 2, clearD / 2) - circle(clearD) * sink;
+  return (roundedRectArea(L.outline, L.cornerR) - circle(s.windowD)) * s.coverT - 2 * hole;
 }
 
 /** A disc of radius `r` across the band `a <= u <= b` of its diameter: ∫ 2√(r² − u²) du. */
@@ -307,9 +356,10 @@ export function volumes(b: BatteryBox) {
     bmsMidPost: midPost(g.bmsBayHeight),
     packEndPanel: panel(0, true),
     packSidePanel: panel(0, false) + grabVolume(b.grab),
-    bmsEndPanel: panel(1, true),
+    bmsEndPanel: panel(1, true) + btVolume(b.btSpec),
     bmsSb175Panel,
     bmsSidePanel: panel(1, false),
+    btCover: btCoverVolume(b.btSpec),
     // the pieces, for the fit tests
     endPlateRibs: ribs,
     pocket,

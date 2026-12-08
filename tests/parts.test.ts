@@ -91,13 +91,20 @@ describe('the views', () => {
     assert.equal(box.length, 3 + 2 * batteryBox.frame.placements.length + batteryBox.columnHardware().length);
   });
 
-  test('the enclosed box adds every wall panel of both bays, clear of what it holds', () => {
+  test('the enclosed box adds every wall panel of both bays, and the Bluetooth adapter and its cover, clear of what it holds', () => {
     const fitted = names('fitted');
     const enclosed = viewParts(batteryBox, 'enclosed');
     assert.deepEqual(enclosed.slice(0, fitted.length).map((p) => p.name), fitted);
-    const panels = enclosed.slice(fitted.length);
-    assert.equal(panels.length, 2 * batteryBox.frame.wallRects.length);
+    const added = enclosed.slice(fitted.length);
+    const panels = added.slice(0, 2 * batteryBox.frame.wallRects.length);
     assert.ok(panels.every((p) => p.kind === 'panel'));
+    assert.deepEqual(
+      added.slice(panels.length).map((p) => [p.name, p.kind]),
+      [
+        ['bt-adapter', 'device'],
+        ['bt-cover', 'panel'],
+      ],
+    );
     const held = enclosed.filter((p) => p.kind === 'cell' || p.kind === 'device');
     for (const panel of panels) for (const part of held) assert.ok(shared(panel.shape, part.shape) < EMPTY, `${panel.name} into ${part.name}`);
   });
@@ -134,10 +141,14 @@ describe('the views', () => {
     assert.deepEqual(fitted.get('bms'), [0, 0, 2]);
     assert.deepEqual(fitted.get('sb175'), [0, 0, 4]);
     // Each panel rises with its bay and slides out along its wall's normal.
-    for (const [name, [x, y, z]] of spread('enclosed')) {
+    const enclosed = spread('enclosed');
+    for (const [name, [x, y, z]] of enclosed) {
       if (!name.startsWith('panel-')) continue;
       assert.equal(Math.abs(x) + Math.abs(y), 1, name);
       assert.equal(z, name.startsWith('panel-0-') ? 1 : 3, name);
     }
+    // The Bluetooth adapter rides in its pocket in the BMS bay's far end panel; its cover a gap further out.
+    assert.deepEqual(enclosed.get('bt-adapter'), [0, 1, 3]);
+    assert.deepEqual(enclosed.get('bt-cover'), [0, 2, 3]);
   });
 });

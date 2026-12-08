@@ -41,6 +41,7 @@ export function printables(box: BatteryBox): Printable[] {
     part('bms-end-panel', 'panel', box.bmsEndPanel),
     part('bms-sb175-panel', 'panel', box.bmsSb175Panel),
     part('bms-side-panel', 'panel', box.bmsSidePanel),
+    part('bt-cover', 'panel', box.btCover),
   ];
 }
 

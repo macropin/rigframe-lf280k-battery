@@ -85,7 +85,7 @@ export function sb175Checks(s: Sb175Spec): void {
 }
 
 /** A rectangle from [x0, y0] to [x1, y1], its corners rounded to `r`. */
-function roundedRect(x0: number, y0: number, x1: number, y1: number, r: number): Outline {
+export function roundedRect(x0: number, y0: number, x1: number, y1: number, r: number): Outline {
   return new Outline([x0 + r, y0])
     .lineTo([x1 - r, y0])
     .arcTo([x1 - r, y0 + r], [x1, y0 + r], 'ccw')

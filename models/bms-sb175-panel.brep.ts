@@ -6,7 +6,7 @@
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';
 
-const [run, height, thick] = batteryBox.printedPanelSize(1, true);
+const [run, height, thick] = batteryBox.printedPanelSize(1, true, true);
 
 export const expected = {
   bounds: { xMin: 0, xMax: run, yMin: 0, yMax: height, zMin: 0, zMax: thick },
