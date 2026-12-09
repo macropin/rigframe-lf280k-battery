@@ -1,6 +1,6 @@
 # Rigframe LF280K battery
 
-**A 4S LiFePO4 battery built on [Rigframe](https://github.com/macropin/rigframe): four EVE
+**A rugged 4S LiFePO4 battery built on [Rigframe](https://github.com/macropin/rigframe): four EVE
 LF280K cells clamped between two ribbed end plates by six M6 rods and strapped down to the top
 rods, seated in pockets in a two-bay box, with a Daly smart BMS in the bay above them, an Anderson
 SB175 hung under the lid and a hand grab in each long side to lift it by.**
@@ -23,6 +23,7 @@ the cells down in [`strap.ts`](src/strap.ts).
 <details>
 <summary><b>Contents</b></summary>
 
+- [Rugged, within reason](#rugged-within-reason)
 - [The parts](#the-parts)
 - [The viewer](#the-viewer)
 - [Building it](#building-it)
@@ -43,6 +44,32 @@ the cells down in [`strap.ts`](src/strap.ts).
 - [This repository](#this-repository)
 
 </details>
+
+## Rugged, within reason
+
+**The battery is made as rugged as it can be without going overboard.** It is lifted by its grabs,
+carried and moved about, over 20 kg of it, so nothing in it should work loose or chafe, and a
+knock should fall on the frame, not on the cells, the BMS or the cables. Between two ways of doing
+something, take the tougher one, unless it costs much more in weight, print time, or trouble to
+build and take apart.
+
+- **Everything inside is held.** The pack is captive in its pockets on every axis, each end plate
+  in a slot of its own, and the straps hold the cells down, locked in the middle plate
+  ([The pack pocket](#the-pack-pocket)). The BMS is bolted to the middle plate, the SB175 to the
+  top plate, and the Bluetooth adapter is held in its pocket by its cover.
+- **The frame carries the load.** Each column is screwed together end to end through its joiner
+  ([Fastening](#fastening)), with a mid-span post each long side for the pack's weight. A hand grab
+  bears on the middle plate, which takes the lift into the columns, and each panel's lips hold its
+  two posts together ([The panels](#the-panels)).
+- **Nothing stands proud to catch.** The SB175's nose is flush with the box's end, the Bluetooth
+  adapter's cover with the plates' ends; the column screws' heads sit in counterbores, and the hand
+  grabs are pockets.
+- **Every cable has a route**, clear of everything round it and bent no tighter than it may
+  ([The wiring](#the-wiring)).
+
+**Its weak spots**: each strap's leg is thin between its top rod's hole and the cells, and locks
+only a little way into the middle plate; the rods rely on the PVC hose they run in for cover; and
+a printed end plate creeps under the preload ([The pack](#the-pack)).
 
 ## The parts
 

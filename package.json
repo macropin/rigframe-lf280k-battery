@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A 4S EVE LF280K LiFePO4 battery built on Rigframe: the cell stack clamped between ribbed end plates, seated in a two-bay box with the BMS above it",
+  "description": "A rugged 4S EVE LF280K LiFePO4 battery built on Rigframe: the cell stack clamped between ribbed end plates, seated in a two-bay box with the BMS above it",
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
