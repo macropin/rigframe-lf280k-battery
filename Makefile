@@ -14,6 +14,8 @@ BREP    := NODE_OPTIONS=--no-deprecation npx brep
 NODE    := node --import ./scripts/ts-hooks.mjs
 # `make test K=pocket` runs only the tests whose name contains "pocket".
 K       ?=
+# `make hero FRAMES=16` averages fewer frames, for a quicker draft.
+FRAMES  ?=
 TEST    := $(NODE) --test $(if $(K),--test-name-pattern="$(K)")
 
 .DEFAULT_GOAL := help
@@ -58,6 +60,10 @@ verify: node_modules
 render: node_modules
 	$(NODE) scripts/render.mjs $(SELECT)
 
+## hero: render the battery as built, panels on, into media/hero.png (FRAMES=<n>, fewer for a draft)
+hero: node_modules
+	$(NODE) scripts/hero.ts $(FRAMES)
+
 ## preview: open the live viewer for MODEL, re-evaluating on save
 preview: node_modules
 	@test -n "$(MODEL)" || { echo "usage: make preview MODEL=<name>  (one of: $(MODELS))"; exit 2; }
@@ -90,4 +96,4 @@ all: typecheck test verify web-build
 clean:
 	rm -rf $(OUT) web/dist
 
-.PHONY: help install update-rigframe typecheck test verify render preview bom export web web-build all clean
+.PHONY: help install update-rigframe typecheck test verify render hero preview bom export web web-build all clean

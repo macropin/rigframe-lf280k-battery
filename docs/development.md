@@ -5,7 +5,7 @@
 The battery is built on [Rigframe](https://github.com/macropin/rigframe), used as a library, and on
 [brepjs](https://github.com/andymai/brepjs), code-first B-rep CAD in TypeScript with OpenCascade
 compiled to WebAssembly as the kernel. Requires Node 24+ (`brew install node`) and, for the
-previews, ImageMagick (`brew install imagemagick`).
+previews and the picture, ImageMagick (`brew install imagemagick`).
 
 ```bash
 make install
@@ -19,6 +19,7 @@ make test             # the fit cases and the viewer's checks; K=<pattern> runs 
 make verify           # each model is a valid solid matching its expected block
 make typecheck        # the battery, its models, tests and scripts
 make render           # the previews into media/
+make hero             # the battery as built into media/hero.png; FRAMES=<n> for a quicker draft
 make bom              # the bill of materials, every rod and screw length worked out
 make export           # each model as STEP + STL into out/<name>/
 make preview MODEL=middle-plate  # live viewer, re-evaluating on save
@@ -73,9 +74,9 @@ denies fsevents', which ships built.
 | `src/parts.ts` | The printed parts, each once with its count, and the views the viewer shows |
 | `models/` | Each printed part and view, and the BMS, as a `.brep.ts` module with an `expected` block |
 | `tests/` | The fit cases and the viewer's checks; `kernel.ts` and `metrics.ts` are their helpers |
-| `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs`, `bom.ts` |
+| `scripts/` | `render.mjs` (previews), `hero.ts` (the picture of the battery as built), `headless.ts` (what they share: tessellation and headless Chrome), `kernel.mjs` (kernel registration), `ts-hooks.mjs`, `bom.ts` |
 | `web/` | The [viewer](#the-viewer): a static site that builds the battery in the browser |
-| `media/` | The committed previews |
+| `media/` | The committed previews and the picture of the battery as built |
 | `out/` | Generated output (git-ignored) |
 
 The sources import each other as `./x.js`, as brepjs and a bundler expect, while the files are
@@ -115,6 +116,16 @@ panels tan, the cells yellow-green, the separators gold, the rods dim grey, thei
 steel grey, the BMS and SB175 dark red, and the heavy cables charcoal — through one camera fitted to the model. A new model
 ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
 it is a view or bought in, as the BMS is: `tests/parts.test.ts` fails until it is.
+
+`make hero` draws the battery as built — the enclosed view, every panel in its groove — into
+`media/hero.png`, the README's lead picture, with [`scripts/hero.ts`](../scripts/hero.ts). It is
+drawn as the previews are, but to look made rather than drawn: each kind of part in a finish of its
+own (`FINISHES`, typed so a new kind fails `make typecheck` until it has one), no edges, standing
+on a bench under a key light and a sky. The picture is the average of many frames, each with the
+key light moved within its disc, the sky's light from another direction and the camera shifted by
+under a pixel; together they give soft shadows, the shade in every groove and smooth edges.
+`FRAMES=16` gives a quick draft. The directions are a fixed sequence, so an unchanged battery gives
+a byte-identical picture. Render it again when the outside of the battery changes.
 
 ## The viewer
 

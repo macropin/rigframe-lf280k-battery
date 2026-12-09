@@ -10,6 +10,8 @@ and a bill of materials. [Open it in the browser](https://macropin.github.io/rig
 to turn it over, set its measurements to the cells and BMS in hand, and download every part to
 print.
 
+![The battery as built, standing on a bench: a charcoal frame of three plates and rounded corner posts, grey wall panels in both bays, the SB175's red nose out through the BMS bay's end panel, a hand grab in each of the pack bay's side panels, and the column bolts' heads in the top plate's counterbores](media/hero.png)
+
 | Assembled | Exploded |
 | --- | --- |
 | ![The battery assembled: the pack seated in the bottom plate's pocket, six posts up to the middle plate, the BMS on the middle plate in a shorter bay above, the SB175 hung under the top plate and its cables running from it over the BMS, the column bolts' heads in the outer plates' counterbores](media/assembled.png) | ![The battery exploded: the plates and both bays' posts spread apart, the column bolts home in the outer plates and up into the posts, the BMS riding with the middle plate, the SB175 hung under the top plate, and the twelve wall panels slid out of their grooves, one notched for the SB175's nose and the pack bay's four side panels each with a hand grab near its top](media/exploded.png) |
@@ -93,6 +95,10 @@ make verify
 
 ```bash
 make render
+```
+
+```bash
+make hero
 ```
 
 ```bash
@@ -544,10 +550,10 @@ shows:
 | --- | --- |
 | `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`bms.ts`](src/bms.ts) (the BMS), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`grab.ts`](src/grab.ts) (the side panels' hand grabs), [`bluetooth.ts`](src/bluetooth.ts) (the Bluetooth adapter's holder and its cover), [`column.ts`](src/column.ts) (the column bolts and joiners), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`strap.ts`](src/strap.ts) (the straps that hold the cells down), [`wiring.ts`](src/wiring.ts) (the pack's ends, its busbars and the heavy cables' routes), [`cables.ts`](src/cables.ts) (a cable's route: its length, its bends, what it clears, its solid), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views) |
 | `models/` | Each printed part and view, and the BMS, for the `brep` CLI |
-| `media/` | The previews, rendered from the models |
+| `media/` | The previews, rendered from the models, and the picture of the battery as built |
 | `tests/` | The fit cases and the viewer's checks |
 | `web/` | The [viewer](#the-viewer) |
-| `scripts/` | The kernel and TypeScript hooks for Node, the preview renderer, the bill of materials |
+| `scripts/` | The kernel and TypeScript hooks for Node, the preview renderer, the picture's renderer, the bill of materials |
 | `docs/` | [Development](docs/development.md): the toolchain, Rigframe as a dependency, the tests, the viewer, CI. [The BMS](docs/bms.md): its wiring order and its cautions |
 
 Rigframe is a dependency, taken from [its repository](https://github.com/macropin/rigframe) at the
