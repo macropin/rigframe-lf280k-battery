@@ -93,6 +93,9 @@ export const frameParams: FrameParams = {
   postSize: 25,
   // A mid-span post on each long side: the pack is heavy, its cells alone over 20 kg.
   postsAlongDepth: 1,
+  // Each a square block: the corner posts, beside the end plates, set the box's width, so a thin
+  // post would free no room, and the box's own checks and closed forms take a square footprint.
+  intermediatePostStyle: 'block',
   // A hex joiner (coupling nut) captured in each post, cap bolts in from both outer plates:
   // round head counterbores on the outer faces, no nut pockets.
   postFastening: 'joiner',

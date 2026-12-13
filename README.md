@@ -259,9 +259,10 @@ As built, the box is 250.4 × 340.5 × 323.5 mm, with a 217.5 mm pack bay and a 
 
 The plates are the stock 8 mm and the pocket's depth again (`plateThickness`), so a full 8 mm
 stays under each pocket's floor. There is a mid-span post on each long side (`postsAlongDepth`):
-the pack is over 20 kg of cells alone. The plates' edge chamfer is left off wherever a post stands
-(`plateChamferAtPosts`), so each post seats on the full face out to its edge; the outer faces stay
-chamfered all round.
+the pack is over 20 kg of cells alone. Each is a square block (`intermediatePostStyle`): the
+corner posts, beside the end plates, set the box's width, so a thin post would free no room. The
+plates' edge chamfer is left off wherever a post stands (`plateChamferAtPosts`), so each post seats
+on the full face out to its edge; the outer faces stay chamfered all round.
 
 ## Fastening
 
