@@ -70,8 +70,12 @@ denies fsevents', which ships built.
 | `src/column.ts` | The hardware that holds each column together: the two cap bolts and the hex joiner they meet in |
 | `src/pack.ts` | The cells, the separators, the end plate and its rib grid, the rods and their layout, and their checks |
 | `src/strap.ts` | The straps that hold the cells down: their section, where they lie on the pack, and their checks |
+| `src/lettering.ts` | The lettering: the rating plate and the SB175's marks planned from the ratings, set and checked in their panels' windows, and their solid |
+| `src/typeset.ts` | Text set in a font: its size for a capitals' height, its ink, its stroke and its outlines' exact area, apart from the kernel; the fonts registered with brepjs |
+| `src/fonts.ts`, `src/fonts-node.ts` | The fonts the lettering is set in; and, imported, loading them from `fonts/` in Node |
 | `src/volumes.ts` | Each part's volume in closed form, for the `expected` blocks and the tests |
-| `src/parts.ts` | The printed parts, each once with its count, and the views the viewer shows |
+| `src/parts.ts` | The printed parts, each once with its count; the bed they fit; and the views the viewer shows |
+| `fonts/` | D-DIN Bold and Condensed Bold, for the lettering (SIL Open Font License) |
 | `models/` | Each printed part and view, and the BMS, as a `.brep.ts` module with an `expected` block |
 | `tests/` | The fit cases and the viewer's checks; `kernel.ts` and `metrics.ts` are their helpers |
 | `scripts/` | `render.mjs` (previews), `hero.ts` (the picture of the battery as built), `headless.ts` (what they share: tessellation and headless Chrome), `kernel.mjs` (kernel registration), `ts-hooks.mjs`, `bom.ts` |
@@ -87,6 +91,12 @@ extension for anything run outside the `brep` CLI. Only erasable TypeScript is a
 `design()` checks every placement before it builds anything, and builds each part once, when it
 is first asked for. The checks and the bill of materials need no kernel.
 
+The lettering is set in its fonts when it is first asked for, and checked then: loading a font is
+asynchronous, and `design()` is not. In Node, importing `src/fonts-node.ts` loads them:
+`scripts/kernel.mjs` does, for the tests and scripts, and so does each model that builds lettering,
+for the `brep` CLI. The viewer's worker fetches them. Their closed forms in `src/volumes.ts` are
+getters, asked for only where the lettering is built.
+
 ## Tests
 
 `make test` runs every file in `tests/` with Node's test runner, each in its own process:
@@ -97,7 +107,8 @@ is first asked for. The checks and the bill of materials need no kernel.
 | `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts off the posts; the pack captive, each end plate in its slot; each strap under its busbar, its legs locked in rebates in the middle plate; the columns, each post on its plates' full face out to the edge; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner between them, the joiner able to pass the whole column, clear of the plates and posts, fitted and exploded; the BMS's bolts through its brackets, its cable holes where its cables and the SB175's + cross the middle plate, its cables clear of the end plates; the heavy cables routed round the busbars as drawn, as long as their leads or cut to their routes, bent no tighter than they may, their lugs on their terminals, and as solids clear of everything round them; the SB175 hung under the top plate, its nose through the notched end panel, its housing clear of the BMS, its bolts through the plate into it; each panel locked into its posts; the hand grabs, their pockets probed to size, at 45° where they print with nothing to bridge, only their cups' ridges past the posts and clear of the pack, their ribs bearing on the middle plate; the Bluetooth adapter held in its pocket by its seat, its cover and the pocket's wall, its button under the window, its plug through the exit, the seat at 45°, the cover's screws into pilot holes the cup's depth; each part's closed form; every box check, passing and failing; the box the same for a shorter stack; the bill of materials |
 | `tests/bms.test.ts` | The BMS: its size, its brackets and their holes, its cables, its socket, its leads, its studs and its leads' lengths, its blocks, its fins |
 | `tests/sb175.test.ts` | The SB175's housing: its size, its nose, its holes and their nut pockets, its cavities and cable entries, its ribs, its polarity |
-| `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them; the views and how they explode; an export |
+| `tests/lettering.test.ts` | An outline's area against the kernel's; a missing glyph, a line too long and one on a keep-out each refused; the figures the parameters make; each lettering filling its pocket flush, inside its window, the SB175's clear of its notch, its + on its + cable's side; each printed in its panel's first layers; `letteringDepth`, passing and failing |
+| `tests/parts.test.ts` | The printed parts are the models, counted as the bill of materials counts them, each inside the bed; the views and how they explode; an export |
 | `tests/web.test.ts` | The viewer's form covers every parameter, grouped and documented; its links round-trip into `design()`. No kernel |
 
 **Coverage ships with the change that needs it.** A new check adds a passing and a failing case; a
@@ -112,7 +123,7 @@ model that exports `parts` is drawn by kind, and shows a bolt-on part where it g
 
 `make render` draws each model with [`scripts/render.mjs`](../scripts/render.mjs): brepjs
 tessellates each part and three.js renders it in headless Chrome — plates grey, posts steel blue,
-panels tan, the cells yellow-green, the separators gold, the rods dim grey, their washers and nuts
+panels tan, their lettering near-black, the cells yellow-green, the separators gold, the rods dim grey, their washers and nuts
 steel grey, the BMS and SB175 dark red, and the heavy cables charcoal — through one camera fitted to the model. A new model
 ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
 it is a view or bought in, as the BMS is: `tests/parts.test.ts` fails until it is.
@@ -134,7 +145,7 @@ a byte-identical picture. Render it again when the outside of the battery change
 | File | Contents |
 | --- | --- |
 | `web/src/params.ts` | The form's fields, made from `defaults` and `frameParams`, and their groups; the doc comments they are explained by; the changes and the link that carries them |
-| `web/src/worker.ts` | Registers the kernel and builds the battery, off the page's main thread |
+| `web/src/worker.ts` | Registers the kernel, loads the lettering's fonts and builds the battery, off the page's main thread |
 | `web/src/viewer.ts` | The three.js preview |
 | `web/src/main.ts` | The page: the form, the views, the parts list, the bill of materials and the downloads |
 
@@ -147,7 +158,7 @@ ends in `Count`, `CountV` or `CountH`, or starts `postsAlong`. The frame's choic
 fastening, are left to the source.
 
 The worker loads occt-wasm, kept in the browser's Cache Storage between visits, and registers it, as
-Rigframe leaves that to its caller. A build reports in stages: `design()` and its bill of
+Rigframe leaves that to its caller; then the lettering's fonts, from `fonts/`. A build reports in stages: `design()` and its bill of
 materials first, which need no kernel, so a `DesignError` shows by the form at once; then the view
 (`src/parts.ts`), tessellated as `scripts/render.mjs` tessellates it; then the printed parts, each
 written as STL or STEP when it is downloaded. A newer build drops an older one between stages, and
@@ -186,9 +197,12 @@ The battery takes Rigframe's: see its
   the bottom and middle plates: a *slot* for each end plate and a *channel* for the cells between
   them. The BMS is in the *BMS bay* above it. A *column* is one post position, a post in each bay; a
   *joiner* is a coupling nut. The SB175 has a *nose* at its mating end, and behind it a *lobe* round
-  each contact either side of the *web* that carries its mounting holes. Parameters are named by what they belong to: `cell…`, `stack…`,
+  each contact either side of the *web* that carries its mounting holes. The *lettering* is the
+  *rating plate*, on the pack bay's end panel under the SB175, and the SB175's *marks*, on the
+  panel above; each fills its pocket in its panel. Parameters are named by what they belong to: `cell…`, `stack…`,
   `ep…` (the end plate), `rod…`, `packPocket…`, `bms…`, `sb175…`.
 - **Name the parameter, don't restate its value**, in comments and docs.
 - **⚠ marks a measured value**: what was in hand, not a specification.
 - **British spelling**: colour, centre, behaviour.
-- **Every part is one valid solid**; a boolean that fragments it fails loudly.
+- **Every part is one valid solid**; a boolean that fragments it fails loudly. The lettering is
+  the exception: a valid solid for each outline, as its letters stand apart.

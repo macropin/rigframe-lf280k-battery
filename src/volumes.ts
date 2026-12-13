@@ -342,6 +342,7 @@ export function volumes(b: BatteryBox) {
   // down past the nose.
   const sb175Tongue = b.bayPanels(1).find((q) => q.tongue.alongX && q.tongue.centre[1] < b.frame.params.boxDepth / 2)!.tongue;
   const notchDepth = sb175Tongue.centre[2] + sb175Tongue.size[2] / 2 - (b.topZ - g.sb175NoseH - g.sb175PanelClearance);
+  const lettered = (which: 'rating' | 'sb175') => b.lettering(which).area * g.letteringDepth;
   const bmsSb175Panel = panel(1, true) - (g.sb175BodyW + 2 * g.sb175PanelClearance) * sb175Tongue.size[1] * notchDepth;
 
   return {
@@ -355,9 +356,23 @@ export function volumes(b: BatteryBox) {
     bmsPost: post(g.bmsBayHeight),
     bmsMidPost: midPost(g.bmsBayHeight),
     packEndPanel: panel(0, true),
+    // The lettered panels less their lettering's pocket, and the lettering that fills it: its
+    // outlines' area (./typeset.ts, measured apart from the kernel) run letteringDepth. Asked for
+    // only when wanted, as it needs the fonts loaded.
+    get packRatingPanel() {
+      return panel(0, true) - lettered('rating');
+    },
+    get packRatingLettering() {
+      return lettered('rating');
+    },
     packSidePanel: panel(0, false) + grabVolume(b.grab),
     bmsEndPanel: panel(1, true) + btVolume(b.btSpec),
-    bmsSb175Panel,
+    get bmsSb175Panel() {
+      return bmsSb175Panel - lettered('sb175');
+    },
+    get bmsSb175Lettering() {
+      return lettered('sb175');
+    },
     bmsSidePanel: panel(1, false),
     btCover: btCoverVolume(b.btSpec),
     // the pieces, for the fit tests

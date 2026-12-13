@@ -1,5 +1,6 @@
 // Registers the OpenCascade kernel once, for the tests and scripts. Rigframe
-// itself never does: that is its caller's job.
+// itself never does: that is its caller's job. And loads the lettering's fonts
+// (../src/fonts-node.ts), which the lettered panels are built with.
 //
 //   import './kernel.mjs';
 //
@@ -15,3 +16,5 @@ const createModule = (options) =>
   factory({ ...options, print: () => {}, printErr: (line) => process.stderr.write(`${line}\n`) });
 
 registerKernel('occt-wasm', OcctWasmAdapter.fromKernel(await OcctKernel.init({ createModule })));
+
+await import('../src/fonts-node.ts');

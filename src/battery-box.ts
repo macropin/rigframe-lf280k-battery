@@ -63,6 +63,7 @@ import { btAdapter, btChecks, btCover, btLayout, btTools, type BtSpec } from './
 import { cableLength, cableSolid, type Cable, type Obstacle, type Point } from './cables.js';
 import { capBolt, hexPrism, joiner } from './column.js';
 import { cupClears, cupClearsShape, grabBack, grabBottom, grabTools, ribBack, type GrabSpec } from './grab.js';
+import { letteringSolid, ratingPlate, sb175Marks, setLettering, type Lettering, type Ratings } from './lettering.js';
 import { endPlate, EPS, packChecks, packDefaults, packDims, packParts, stackLayout, type PackParams } from './pack.js';
 import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, sb175NutSeat, type Sb175Spec } from './sb175.js';
 import { strap, strapChecks, strapLayout, strapParts, strapPieces, strapYs } from './strap.js';
@@ -126,7 +127,10 @@ export interface BatteryBoxParams extends PackParams {
   readonly postNutGap: number;
   /** The least air between a rod and the posts, the same way: room for the PVC hose each rod runs in. */
   readonly postRodGap: number;
-  /** Box end to the pack's rod tips at each end, its stack at `stackLenMax`: sets boxDepth, and the pocket's end walls. */
+  /**
+   * Box end to the pack's rod tips at each end, its stack at `stackLenMax`: sets boxDepth, and the
+   * pocket's end walls. Small enough that the plates fit the print bed (`bed`, src/parts.ts).
+   */
   readonly packMarginLow: number;
   readonly packMarginHigh: number;
   /** The pack pocket cut into the bottom plate's top face and the middle plate's underside. */
@@ -170,6 +174,8 @@ export interface BatteryBoxParams extends PackParams {
   readonly bmsBalanceSocketXOff: number;
   /** The BMS bay's clear height: the BMS, and room over it for its P-, the SB175's cables and the SB175's housing over its connector end. */
   readonly bmsBayHeight: number;
+  /** The BMS's continuous charge and discharge current, in A, from Daly's specification: the pack's rating is the lesser of it and sb175Current. */
+  readonly bmsCurrent: number;
   /**
    * The power holes in the middle plate: the B+ hole past the BMS's connector end, where the
    * SB175's + cable, turned back across the BMS, drops through it over that end; and the B-'s slot beside
@@ -197,6 +203,8 @@ export interface BatteryBoxParams extends PackParams {
   readonly sb175EdgeMargin: number;
   /** The gap round its nose in the notch the BMS bay's end panel is cut with for it. */
   readonly sb175PanelClearance: number;
+  /** Its continuous current rating, in A: the pack's rating is the lesser of it and bmsCurrent. */
+  readonly sb175Current: number;
   /** Its two cables: their outer diameter (1/0, the datasheet's largest insulation), and the tightest bend each is taken round, at its centreline. */
   readonly sb175CableD: number;
   readonly sb175CableBendR: number;
@@ -266,6 +274,13 @@ export interface BatteryBoxParams extends PackParams {
    * plate through them. One at each end of the cup, the rest evenly between.
    */
   readonly grabRibCount: number;
+
+  /**
+   * How deep the lettering is inlaid in the outer faces of the pack bay's end panel under the
+   * SB175 (the rating plate) and the BMS bay's end panel round its nose: the first layers of each
+   * panel, printed in a second colour. A whole number of layers.
+   */
+  readonly letteringDepth: number;
 }
 
 export const defaults: BatteryBoxParams = {
@@ -273,8 +288,8 @@ export const defaults: BatteryBoxParams = {
   postPackGap: 0.5,
   postNutGap: 1,
   postRodGap: 2,
-  packMarginLow: 7.9,
-  packMarginHigh: 7.9,
+  packMarginLow: 6.9,
+  packMarginHigh: 6.9,
   packPocketDepth: 8,
   packPocketClearance: 0.5,
   bmsWidth: 150,
@@ -298,6 +313,7 @@ export const defaults: BatteryBoxParams = {
   bmsPowerHoleSetback: 23,
   bmsBalanceHoleD: 22,
   bmsBalanceHoleSetback: 15,
+  bmsCurrent: 250,
   sb175BodyLen: 79.6,
   sb175BodyW: 55.6,
   sb175BodyH: 25.4,
@@ -308,6 +324,7 @@ export const defaults: BatteryBoxParams = {
   sb175RearOffset: 11.3,
   sb175EdgeMargin: 0,
   sb175PanelClearance: 0.5,
+  sb175Current: 175,
   sb175CableD: 15.24,
   sb175CableBendR: 25,
   sb175LugLen: 40,
@@ -333,16 +350,17 @@ export const defaults: BatteryBoxParams = {
   grabEdge: 2,
   grabWall: 3,
   grabRibCount: 5,
+  letteringDepth: 0.6,
 };
 
 /**
  * A part in place, coloured by kind in the previews: a printed `plate`, `post` or
- * `panel`; the pack's `cell`s, `separator`s and `rod`s; a bought-in `device` (the BMS,
+ * `panel`, and the `lettering` inlaid in a panel; the pack's `cell`s, `separator`s and `rod`s; a bought-in `device` (the BMS,
  * the SB175); a heavy `cable` on its route.
  */
 export interface BatteryBoxPart {
   readonly name: string;
-  readonly kind: 'plate' | 'post' | 'panel' | 'cell' | 'separator' | 'rod' | 'fastener' | 'busbar' | 'device' | 'cable';
+  readonly kind: 'plate' | 'post' | 'panel' | 'lettering' | 'cell' | 'separator' | 'rod' | 'fastener' | 'busbar' | 'device' | 'cable';
   readonly shape: Shape3D;
 }
 
@@ -703,6 +721,48 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
    */
   const sb175BoltLen: [number, number] = [M6_WASHER_T + t + sb175NutSeat + 2 * isoScrew(6).pitch, M6_WASHER_T + t + g.sb175BodyH];
 
+  // --- the lettering, on the end panels at the SB175's end (./lettering.ts) --------------------
+
+  // The pack's ratings, from its cells and what it is wired through.
+  check(
+    [g.cellVoltage, g.cellCapacityAh, g.cellChargeVoltage, g.cellCutoffVoltage, g.bmsCurrent, g.sb175Current].every((v) => v > 0) &&
+      g.cellCutoffVoltage < g.cellVoltage &&
+      g.cellVoltage < g.cellChargeVoltage,
+    'the ratings must be positive, and a cell cut off below its nominal voltage and charged above it (cellCutoffVoltage, cellVoltage, cellChargeVoltage)',
+  );
+  const voltage = g.stackCellCount * g.cellVoltage;
+  const ratings: Ratings = {
+    cells: g.stackCellCount,
+    cellModel: 'EVE LF280K',
+    voltage,
+    capacity: g.cellCapacityAh,
+    energy: voltage * g.cellCapacityAh,
+    charge: g.stackCellCount * g.cellChargeVoltage,
+    cutoff: g.stackCellCount * g.cellCutoffVoltage,
+    current: Math.min(g.bmsCurrent, g.sb175Current),
+    chargeTempMin: g.cellChargeTempMin,
+  };
+  // Inlaid in each panel's outer face, the panel's first layers; it leaves at least half the panel behind it.
+  const panelThickness = p.panelGrooveWidth - 2 * p.panelGrooveClearance;
+  check(
+    g.letteringDepth > 0 && g.letteringDepth <= panelThickness / 2,
+    `letteringDepth must be positive and at most half the panels' thickness (${mm(panelThickness)})`,
+  );
+  /** Each lettered panel's visible window: between its posts, and its bay's plates. */
+  const windowW = W - 2 * s;
+  /** The SB175 panel's notch and nose, up its face from the middle of its window; its + contact's side, as read from outside. */
+  const bmsBayMid = bmsFloorZ + g.bmsBayHeight / 2;
+  const notchHalf = g.sb175BodyW / 2 + g.sb175PanelClearance;
+  const notchBottom = topZ - g.sb175NoseH - g.sb175PanelClearance - bmsBayMid;
+  const noseV = topZ - g.sb175NoseH / 2 - bmsBayMid;
+  const plusSide = Math.sign(sb175LobeX(sb175, -1)) as -1 | 1;
+  const plans = {
+    rating: ratingPlate(ratings, windowW, packBayHeight),
+    sb175: sb175Marks(ratings, windowW, g.bmsBayHeight, notchHalf, notchBottom, noseV, plusSide),
+  } as const;
+  type Lettered = keyof typeof plans;
+  const letteringNames: Record<Lettered, string> = { rating: 'rating plate', sb175: "SB175's marks" };
+
   // --- the Bluetooth adapter, in the BMS bay's far end panel ----------------------------------
 
   // Held in a pocket in the panel's outer face, its cup standing into the bay behind it, its
@@ -999,14 +1059,17 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       return angle === 0 ? local : rotate(local, -angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] });
     });
 
-  /** Whether a bay's panel is the one the SB175's nose passes through: the BMS bay's end panel at y = 0. */
-  const isSb175Panel = (bay: 0 | 1, bp: BayPanel) => bay === 1 && bp.tongue.alongX && bp.tongue.centre[1] < D / 2;
+  /** Whether a bay's panel is its end panel at y = 0, the SB175's end: the BMS bay's the SB175's nose passes through, the pack bay's under it. */
+  const isLowEnd = (bp: BayPanel) => bp.tongue.alongX && bp.tongue.centre[1] < D / 2;
+  const isSb175Panel = (bay: 0 | 1, bp: BayPanel) => bay === 1 && isLowEnd(bp);
+  /** The lettering a bay's panel carries, if any: the pack bay's at the SB175's end the rating plate, the SB175's its marks. */
+  const letteringOf = (bay: 0 | 1, bp: BayPanel): Lettered | undefined => (!isLowEnd(bp) ? undefined : bay === 0 ? 'rating' : 'sb175');
   /**
-   * A bay's panel, its lips on: `end` across the box's width, else along its side; `sb175` the
-   * BMS bay's end panel the SB175 faces, else a plain one.
+   * A bay's panel, its lips on: `end` across the box's width, else along its side; `low` its end
+   * panel at the SB175's end, else the other.
    */
-  const panelOf = (bay: 0 | 1, end: boolean, sb175Panel = false): BayPanel => {
-    const bp = bayPanels(bay).find((q) => q.tongue.alongX === end && isSb175Panel(bay, q) === sb175Panel);
+  const panelOf = (bay: 0 | 1, end: boolean, low = false): BayPanel => {
+    const bp = bayPanels(bay).find((q) => q.tongue.alongX === end && isLowEnd(q) === low);
     if (!bp) throw new Error('the frame has no panel there');
     return bp;
   };
@@ -1021,6 +1084,22 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const half = g.sb175BodyW / 2 + c;
     return boxBetween(centreX - half - cx, -thick, topZ - g.sb175NoseH - c - cz, centreX + half - cx, thick, h / 2 + 1);
   };
+  /** The lettering set in its fonts and checked (./lettering.ts): the fonts must be loaded first. */
+  const lettering = (which: Lettered): Lettering => cached(`lettering:${which}`, () => setLettering(plans[which], letteringNames[which]));
+  /**
+   * The lettering in its panel's frame (centred on the tongue): its face laid on the panel's outer
+   * face, read from outside, u across the box and v up it, and run `letteringDepth` in.
+   */
+  const letteringIn = (which: Lettered, bp: BayPanel): Shape3D =>
+    cached(`lettering-in:${which}`, () => {
+      // An end panel faces out along y: -y at the SB175's end.
+      const outward = isLowEnd(bp) ? -1 : 1;
+      // u along x and v up z, the face at y = 0 and its depth toward +y: read from -y. From +y, turned round.
+      const upright = rotate(letteringSolid(lettering(which), g.letteringDepth), 90, { axis: [1, 0, 0] });
+      const facing = outward < 0 ? upright : rotate(upright, 180, { axis: [0, 0, 1] });
+      // The window is centred on the tongue across the box; the plans are centred on the box's middle.
+      return translate(facing, [centreX - bp.tongue.centre[0], (outward * bp.tongue.size[1]) / 2, 0]);
+    });
   /**
    * A shape from the Bluetooth adapter's holder's frame into the box: turned so its arm runs to -x
    * and its depth into the bay, along -y, then moved to its place on the panel.
@@ -1034,48 +1113,59 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   /**
    * A bay's panel in its own frame, centred on its tongue: the SB175's notched for its nose, the
    * far one the Bluetooth adapter's pocket and its cup, the pack bay's side panels with their hand
-   * grabs.
+   * grabs; the two at the SB175's end their lettering's pocket in their outer faces.
    */
   const panelShape = (bay: 0 | 1, bp: BayPanel): ValidSolid =>
     cached(`panel-shape:${bay}:${bp.tongue.centre.join(',')}`, () => {
-      if (isSb175Panel(bay, bp)) return cutTools(frame.panelPart(bp), [sb175Notch(bp)]);
+      const which = letteringOf(bay, bp);
+      const pocket = which === undefined ? [] : [letteringIn(which, bp)];
+      if (isSb175Panel(bay, bp)) return cutTools(frame.panelPart(bp), [sb175Notch(bp), ...pocket]);
       if (isBtPanel(bay, bp)) {
         const { body, cuts } = btTools(bt);
         const local = (shape: Shape3D) => translate(btPlace(shape), bp.tongue.centre.map((v) => -v) as [number, number, number]);
         return cutTools(fuseSolids([frame.panelPart(bp), local(body)]), cuts.map(local));
       }
-      if (!isGrabPanel(bay, bp)) return frame.panelPart(bp);
-      const { body, pocket } = grabOf(bp);
-      return cutTools(fuseSolids([frame.panelPart(bp), ...body]), [pocket]);
+      if (isGrabPanel(bay, bp)) {
+        const { body, pocket: grabPocket } = grabOf(bp);
+        return cutTools(fuseSolids([frame.panelPart(bp), ...body]), [grabPocket]);
+      }
+      return pocket.length > 0 ? cutTools(frame.panelPart(bp), pocket) : frame.panelPart(bp);
     });
   /**
    * A panel as it prints, [run, height, thickness]: the thickness over its lips, the Bluetooth
-   * adapter's cup or a hand grab's. `sb175Panel` as `printedPanel` takes it.
+   * adapter's cup or a hand grab's. `low` as `printedPanel` takes it.
    */
-  const printedPanelSize = (bay: 0 | 1, end: boolean, sb175Panel = false): [number, number, number] => {
-    const bp = panelOf(bay, end, sb175Panel);
+  const printedPanelSize = (bay: 0 | 1, end: boolean, low = false): [number, number, number] => {
+    const bp = panelOf(bay, end, low);
     const [x, y, z] = bp.tongue.size;
     const lip = bp.lips?.[0]?.size ?? [0, 0, 0];
     if (end) return [x, z, Math.max(y + lip[1], isBtPanel(bay, bp) ? btLay.back : 0)];
     return [y, z, Math.max(x + lip[0], isGrabPanel(bay, bp) ? grabBack(grab) : 0)];
   };
   /**
-   * A panel as it prints: laid on its outer face, its run along x and its height along y, so its
-   * lips stand up off the bed.
+   * What lays a panel, or what goes with it, as the panel prints: on its outer face, its run along
+   * x and its height along y, so its lips stand up off the bed; the panel's corner at the origin.
    */
-  const printedPanel = (bay: 0 | 1, end: boolean, sb175Panel = false): ValidSolid =>
-    cached(`panel:${bay}:${end}:${sb175Panel}`, () => {
-      const bp = panelOf(bay, end, sb175Panel);
-      const shape = panelShape(bay, bp);
+  const toPrint = (bay: 0 | 1, end: boolean, low: boolean) =>
+    cached(`to-print:${bay}:${end}:${low}`, () => {
+      const bp = panelOf(bay, end, low);
       const { centre } = bp.tongue;
       // +1 where the inner face, the lips' side, faces +x or +y.
       const lip = bp.lips?.[0];
       const inward = lip === undefined ? 1 : Math.sign(end ? lip.centre[1] - centre[1] : lip.centre[0] - centre[0]);
       // A side turned to run along x, its inner face then toward y as an end's.
-      const run = end ? shape : rotate(shape, 90, { at: [0, 0, 0], axis: [0, 0, 1] });
-      const flat = rotate(run, 90 * inward, { at: [0, 0, 0], axis: [1, 0, 0] });
-      const b = getBounds(flat);
-      return translate(flat, [-b.xMin, -b.yMin, -b.zMin]);
+      const lay = (shape: Shape3D) => rotate(end ? shape : rotate(shape, 90, { at: [0, 0, 0], axis: [0, 0, 1] }), 90 * inward, { at: [0, 0, 0], axis: [1, 0, 0] });
+      const b = getBounds(lay(panelShape(bay, bp)));
+      return <T extends Shape3D>(shape: T): T => translate(lay(shape), [-b.xMin, -b.yMin, -b.zMin]) as T;
+    });
+  /** A panel as it prints. */
+  const printedPanel = (bay: 0 | 1, end: boolean, low = false): ValidSolid =>
+    cached(`panel:${bay}:${end}:${low}`, () => toPrint(bay, end, low)(panelShape(bay, panelOf(bay, end, low))));
+  /** A lettered panel's lettering as it prints, in its pocket in the panel as the panel prints: the panel's first layers. */
+  const printedLettering = (which: Lettered): Shape3D =>
+    cached(`lettering:${which}:printed`, () => {
+      const bay = which === 'rating' ? 0 : 1;
+      return toPrint(bay, true, true)(letteringIn(which, panelOf(bay, true, true)));
     });
 
   /** The pack, in its own frame. */
@@ -1112,12 +1202,21 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const posts = (bay: 0 | 1, z: number): BatteryBoxPart[] =>
     frame.placePosts(z, bayHeights[bay], bay).map((pl) => ({ name: pl.name, kind: 'post', shape: pl.shape }));
   /** A bay's panels in their grooves, each slid `out` along its wall's normal for an exploded view. */
+  /** Where a bay's panel stands, slid `out` along its wall's normal and lifted `lift`. */
+  const panelPlace = (bp: BayPanel, lift: number, out: number): [number, number, number] => {
+    const [x, y, z] = bp.tongue.centre;
+    const dx = bp.tongue.alongX ? 0 : x < W / 2 ? -out : out;
+    const dy = bp.tongue.alongX ? (y < D / 2 ? -out : out) : 0;
+    return [x + dx, y + dy, z + lift];
+  };
   const panels = (bay: 0 | 1, lift = 0, out = 0): BatteryBoxPart[] =>
-    bayPanels(bay).map((bp, i) => {
-      const [x, y, z] = bp.tongue.centre;
-      const dx = bp.tongue.alongX ? 0 : x < W / 2 ? -out : out;
-      const dy = bp.tongue.alongX ? (y < D / 2 ? -out : out) : 0;
-      return { name: `panel-${bay}-${i}`, kind: 'panel', shape: at(panelShape(bay, bp), [x + dx, y + dy, z + lift]) };
+    bayPanels(bay).map((bp, i) => ({ name: `panel-${bay}-${i}`, kind: 'panel', shape: at(panelShape(bay, bp), panelPlace(bp, lift, out)) }));
+  /** A bay's lettering, in its pocket in its panel as `panels` places it; named after its panel. */
+  const panelLettering = (bay: 0 | 1, lift = 0, out = 0): BatteryBoxPart[] =>
+    bayPanels(bay).flatMap((bp, i): BatteryBoxPart[] => {
+      const which = letteringOf(bay, bp);
+      if (which === undefined) return [];
+      return [{ name: `panel-${bay}-${i}-lettering`, kind: 'lettering', shape: at(letteringIn(which, bp), panelPlace(bp, lift, out)) }];
     });
 
   /** The frame alone: the three plates and both bays' posts. `gap` spreads the stack apart. */
@@ -1160,7 +1259,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
    * The box with everything in it: the column hardware, the pack seated in its pocket (it stays
    * seated when the stack is spread), the BMS on the middle plate with the heavy cables, and the
    * SB175 under the top plate, each riding with its plate. `panelOut`, when given, adds the
-   * panels, each slid that far out, and the Bluetooth adapter and its cover with theirs.
+   * panels, each slid that far out, then their lettering with them, and the Bluetooth adapter
+   * and its cover with theirs.
    */
   const assembly = (gap = 0, panelOut?: number): BatteryBoxPart[] => [
     ...frameAssembly(gap),
@@ -1169,7 +1269,15 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     { name: 'bms', kind: 'device', shape: at(theBms(), [0, 0, 2 * gap]) },
     ...cables().map((part) => ({ ...part, shape: at(part.shape, [0, 0, 2 * gap]) })),
     { name: 'sb175', kind: 'device', shape: at(theSb175(), [0, 0, 4 * gap]) },
-    ...(panelOut === undefined ? [] : [...panels(0, gap, panelOut), ...panels(1, 3 * gap, panelOut), ...btParts(3 * gap, panelOut, gap)]),
+    ...(panelOut === undefined
+      ? []
+      : [
+          ...panels(0, gap, panelOut),
+          ...panels(1, 3 * gap, panelOut),
+          ...panelLettering(0, gap, panelOut),
+          ...panelLettering(1, 3 * gap, panelOut),
+          ...btParts(3 * gap, panelOut, gap),
+        ]),
   ];
 
   // --- the bill of materials ------------------------------------------------------------------
@@ -1211,7 +1319,17 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       { part: 'mid-post', qty: nEdge, note: 'mid-span post of the pack bay, one each long side' },
       { part: 'bms-post', qty: nCorner, note: "the corner post again, at the BMS bay's height" },
       { part: 'bms-mid-post', qty: nEdge, note: "the mid-span post again, at the BMS bay's height" },
-      { part: 'pack-end-panel', qty: nEnd, note: `wall panel across each end of the pack bay, ${panelSize(0, true)}` },
+      { part: 'pack-end-panel', qty: nEnd - 1, note: `wall panel across the pack bay's far end, ${panelSize(0, true)}` },
+      {
+        part: 'pack-rating-panel',
+        qty: 1,
+        note: `wall panel across the pack bay's end under the SB175, the rating plate's pocket in its outer face, ${panelSize(0, true, true)} — print it with pack-rating-lettering`,
+      },
+      {
+        part: 'pack-rating-lettering',
+        qty: 1,
+        note: `the rating plate, set in D-DIN: ${mm(g.letteringDepth)} deep, filling its pocket in pack-rating-panel flush — load the two as one object of two parts, and print this in a second colour`,
+      },
       {
         part: 'pack-side-panel',
         qty: nSide,
@@ -1225,7 +1343,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'bms-sb175-panel',
         qty: 1,
-        note: `wall panel across the BMS bay's end at the BMS's connector end, notched in its top edge for the SB175's nose, ${panelSize(1, true, true)}`,
+        note: `wall panel across the BMS bay's end at the BMS's connector end, notched in its top edge for the SB175's nose, the pocket for its marks in its outer face, ${panelSize(1, true, true)} — print it with bms-sb175-lettering`,
+      },
+      {
+        part: 'bms-sb175-lettering',
+        qty: 1,
+        note: `the SB175's polarity and the output's rating, set in D-DIN: ${mm(g.letteringDepth)} deep, filling their pocket in bms-sb175-panel flush — load the two as one object of two parts, and print this in a second colour`,
       },
       { part: 'bms-side-panel', qty: nSide, note: `wall panel along the BMS bay's sides, ${panelSize(1, false)}` },
       {
@@ -1233,7 +1356,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         qty: 1,
         note: "cover over the Bluetooth adapter's pocket in the BMS bay's far end panel, a window over the adapter's face to press its button through — print it on its inner face, countersinks up",
       },
-      { part: 'cell', qty: g.stackCellCount, note: `EVE LF280K, 3.2 V 280 Ah, ${g.cellWeightKg} kg each (${Number(kg.toFixed(2))} kg in all) — bought in` },
+      { part: 'cell', qty: g.stackCellCount, note: `EVE LF280K, ${g.cellVoltage} V ${g.cellCapacityAh} Ah, ${g.cellWeightKg} kg each (${Number(kg.toFixed(2))} kg in all) — bought in` },
       {
         part: 'separator',
         qty: g.stackCellCount + 1,
@@ -1267,7 +1390,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'bms',
         qty: 1,
-        note: `Daly smart BMS, LiFePO4 4S 250 A, 1 A active balance, Bluetooth, no fan — see docs/bms.md before wiring it: its B- and P- turned round on their studs, the B-'s lug on the pack's negative turned ${Number(wired.bMinusLugAngle.toFixed(1))}° off square across the box, towards its far end`,
+        note: `Daly smart BMS, LiFePO4 ${g.stackCellCount}S ${g.bmsCurrent} A, 1 A active balance, Bluetooth, no fan — see docs/bms.md before wiring it: its B- and P- turned round on their studs, the B-'s lug on the pack's negative turned ${Number(wired.bMinusLugAngle.toFixed(1))}° off square across the box, towards its far end`,
       },
       { part: 'bms-bolt', qty: bmsBoltHoles.length, note: `M3 or M3.5 bolt and nut, through the BMS's bracket beside its case and the middle plate, the nut in the pack bay` },
       {
@@ -1355,9 +1478,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     bmsPost: () => printedPost('corner', g.bmsBayHeight),
     bmsMidPost: () => printedPost('edge', g.bmsBayHeight),
     packEndPanel: () => printedPanel(0, true),
+    packRatingPanel: () => printedPanel(0, true, true),
+    packRatingLettering: () => printedLettering('rating'),
     packSidePanel: () => printedPanel(0, false),
     bmsEndPanel: () => printedPanel(1, true),
     bmsSb175Panel: () => printedPanel(1, true, true),
+    bmsSb175Lettering: () => printedLettering('sb175'),
     bmsSidePanel: () => printedPanel(1, false),
     btCover: btCoverPart,
     // what they go with
@@ -1371,11 +1497,18 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     cables,
     bayPanels,
     printedPanelSize,
+    /** The pack's ratings and the lettering's plans; each set in its fonts (which must be loaded first) and checked, and in its panel's frame. */
+    ratings,
+    plans,
+    lettering,
+    panelOf,
+    letteringIn,
     // views
     frameAssembly,
     columnHardware,
     assembly,
     panels,
+    panelLettering,
     bom,
   };
 }

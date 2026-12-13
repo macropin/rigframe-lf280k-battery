@@ -12,7 +12,7 @@ import { describe, test } from 'node:test';
 import { exportSTEP, exportSTL, getBounds, unwrap, type Shape3D } from 'brepjs';
 
 import { batteryBox } from '../src/battery-box.js';
-import { printables, viewNames, viewParts, viewSpread, type View } from '../src/parts.js';
+import { bed, printables, viewNames, viewParts, viewSpread, type View } from '../src/parts.js';
 import { shared, vol } from './metrics.js';
 
 const EMPTY = 1e-6;
@@ -57,6 +57,15 @@ describe('the printed parts', () => {
     }
   });
 
+  test('fit the bed, turned on it if they must be', () => {
+    for (const part of parts) {
+      const b = getBounds(part.shape());
+      const [x, y, z] = [b.xMax - b.xMin, b.yMax - b.yMin, b.zMax - b.zMin];
+      const flat = (x <= bed[0] && y <= bed[1]) || (y <= bed[0] && x <= bed[1]);
+      assert.ok(flat && z <= bed[2], `${part.name}, ${x} × ${y} × ${z} mm, does not fit the ${bed.join(' × ')} mm bed`);
+    }
+  });
+
   test('a part exports as STL and as STEP', async () => {
     const post = parts.find((p) => p.name === 'bms-mid-post')!.shape();
     assert.ok((await unwrap(exportSTL(post, { binary: true })).arrayBuffer()).byteLength > 1000);
@@ -91,22 +100,28 @@ describe('the views', () => {
     assert.equal(box.length, 3 + 2 * batteryBox.frame.placements.length + batteryBox.columnHardware().length);
   });
 
-  test('the enclosed box adds every wall panel of both bays, and the Bluetooth adapter and its cover, clear of what it holds', () => {
+  test('the enclosed box adds every wall panel of both bays, their lettering, and the Bluetooth adapter and its cover, clear of what it holds', () => {
     const fitted = names('fitted');
     const enclosed = viewParts(batteryBox, 'enclosed');
     assert.deepEqual(enclosed.slice(0, fitted.length).map((p) => p.name), fitted);
     const added = enclosed.slice(fitted.length);
     const panels = added.slice(0, 2 * batteryBox.frame.wallRects.length);
     assert.ok(panels.every((p) => p.kind === 'panel'));
+    const lettering = added.slice(panels.length, panels.length + 2);
+    // Each in its own panel: the pack bay's at the SB175's end, and the SB175's.
+    for (const part of lettering) {
+      assert.equal(part.kind, 'lettering');
+      assert.ok(panels.some((panel) => `${panel.name}-lettering` === part.name), `${part.name} has its panel`);
+    }
     assert.deepEqual(
-      added.slice(panels.length).map((p) => [p.name, p.kind]),
+      added.slice(panels.length + lettering.length).map((p) => [p.name, p.kind]),
       [
         ['bt-adapter', 'device'],
         ['bt-cover', 'panel'],
       ],
     );
     const held = enclosed.filter((p) => p.kind === 'cell' || p.kind === 'device');
-    for (const panel of panels) for (const part of held) assert.ok(shared(panel.shape, part.shape) < EMPTY, `${panel.name} into ${part.name}`);
+    for (const part of [...panels, ...lettering]) for (const into of held) assert.ok(shared(part.shape, into.shape) < EMPTY, `${part.name} into ${into.name}`);
   });
 
   test('explode as the models spread them: the pack along its length, its straps up a gap and its busbars two, the box up a level a gap', () => {

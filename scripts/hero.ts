@@ -45,11 +45,12 @@ interface Finish {
 const printed = (colour: string, roughness = 0.58): Finish => ({ colour, roughness, metalness: 0 });
 const steel: Finish = { colour: '#c4c8cd', roughness: 0.3, metalness: 1, env: 1.1 };
 
-/** One per kind of part: a printed frame in charcoal, its panels lighter, the hardware steel. */
+/** One per kind of part: a printed frame in charcoal, its panels lighter and lettered in the frame's charcoal, the hardware steel. */
 const FINISHES: Record<PartKind, Finish> = {
   plate: printed('#4b4c4e', 0.46),
   post: printed('#4b4c4e', 0.46),
   panel: printed('#a4a9ae'),
+  lettering: printed('#4b4c4e', 0.46),
   cell: { colour: '#2f5d9e', roughness: 0.45, metalness: 0 },
   separator: printed('#e8e4da'),
   rod: steel,

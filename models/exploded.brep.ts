@@ -7,6 +7,8 @@
  * adapter rides in its pocket in the far end panel, its cover a gap further out. Not a printed
  * part. See ../src/battery-box.ts.
  */
+import '../src/fonts-node.js';
+
 import { asCompound, batteryBox } from '../src/battery-box.js';
 
 const { frame } = batteryBox;

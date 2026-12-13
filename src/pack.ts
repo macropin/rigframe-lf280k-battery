@@ -72,6 +72,13 @@ export interface PackParams {
   readonly cellTerminalBolt: number;
   /** Mass, for the bill of materials. */
   readonly cellWeightKg: number;
+  /** Its ratings, for the rating plate: its nominal voltage, its capacity, its charge cut-off and its discharge cut-off. */
+  readonly cellVoltage: number;
+  readonly cellCapacityAh: number;
+  readonly cellChargeVoltage: number;
+  readonly cellCutoffVoltage: number;
+  /** The coldest it may be charged at, in °C: charged colder, a LiFePO4 cell plates lithium. */
+  readonly cellChargeTempMin: number;
 
   /** Cells in the stack. */
   readonly stackCellCount: number;
@@ -148,6 +155,11 @@ export const packDefaults: PackParams = {
   cellTerminalD: 27.4,
   cellTerminalBolt: 6,
   cellWeightKg: 5.42,
+  cellVoltage: 3.2,
+  cellCapacityAh: 280,
+  cellChargeVoltage: 3.65,
+  cellCutoffVoltage: 2.5,
+  cellChargeTempMin: 0,
   stackCellCount: 4,
   stackSeparatorT: 0.5,
   stackLenMax: 291.5,

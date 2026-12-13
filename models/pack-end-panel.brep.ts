@@ -1,6 +1,7 @@
 /**
- * A wall panel across an end of the pack bay (the box takes two), as it prints: laid on its outer face, its lips up, sized from its groove with the fit clearance all round.
- * See ../src/battery-box.ts.
+ * The wall panel across the pack bay's far end, as it prints: laid on its outer face, its lips up,
+ * sized from its groove with the fit clearance all round. The one at the SB175's end carries the
+ * rating plate (pack-rating-panel). See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';

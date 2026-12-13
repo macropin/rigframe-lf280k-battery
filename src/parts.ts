@@ -1,7 +1,8 @@
 /**
  * The battery's printed parts, each once with how many it takes, and the views it is
  * shown in: what the viewer in web/ lists, draws and downloads. Each printed part is
- * built as its model in models/ exports it, and named after that model.
+ * built as its model in models/ exports it, and named after that model. A panel's lettering is a
+ * part of its own, in the panel's frame as the panel prints, so the two load as one object.
  *
  * Nothing is built until a shape is asked for.
  */
@@ -10,6 +11,9 @@ import { getBounds, type Shape3D } from 'brepjs';
 import type { BatteryBox, BatteryBoxPart } from './battery-box.js';
 
 export type PartKind = BatteryBoxPart['kind'];
+
+/** The print bed every part is sized to fit, across, front to back and up: the Bambu Lab H2S's build volume. */
+export const bed = [340, 320, 340] as const;
 
 /** A distinct printed part, as it prints. */
 export interface Printable {
@@ -37,9 +41,12 @@ export function printables(box: BatteryBox): Printable[] {
     part('bms-post', 'post', box.bmsPost),
     part('bms-mid-post', 'post', box.bmsMidPost),
     part('pack-end-panel', 'panel', box.packEndPanel),
+    part('pack-rating-panel', 'panel', box.packRatingPanel),
+    part('pack-rating-lettering', 'lettering', box.packRatingLettering),
     part('pack-side-panel', 'panel', box.packSidePanel),
     part('bms-end-panel', 'panel', box.bmsEndPanel),
     part('bms-sb175-panel', 'panel', box.bmsSb175Panel),
+    part('bms-sb175-lettering', 'lettering', box.bmsSb175Lettering),
     part('bms-side-panel', 'panel', box.bmsSidePanel),
     part('bt-cover', 'panel', box.btCover),
   ];

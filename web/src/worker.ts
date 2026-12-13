@@ -26,10 +26,14 @@ import {
 import { OcctKernel } from 'occt-wasm';
 import createOcct from 'occt-wasm/dist/occt-wasm.js';
 import kernelUrl from 'occt-wasm/dist/occt-wasm.wasm?url';
+import boldUrl from '../../fonts/D-DIN-Bold.ttf?url';
+import condensedUrl from '../../fonts/D-DINCondensed-Bold.ttf?url';
 import { DesignError } from 'rigframe';
 
 import { design, type BatteryBox, type BatteryBoxPart } from '../../src/battery-box.js';
+import { fonts, type Face } from '../../src/fonts.js';
 import { printables, viewParts, viewSpread, type PartKind, type Printable, type View } from '../../src/parts.js';
+import { registerFont } from '../../src/typeset.js';
 import { encode, split, type Changes } from './params.js';
 import type { PartMesh, PrintableInfo, Request, WorkerMessage } from './protocol.js';
 
@@ -38,6 +42,7 @@ const COLOURS: Readonly<Record<PartKind, string>> = {
   plate: '#d6d6d6',
   post: '#4682b4',
   panel: '#deb887',
+  lettering: '#2b2b2b',
   cell: '#9acd32',
   separator: '#ffd700',
   rod: '#696969',
@@ -71,7 +76,21 @@ async function loadKernel(): Promise<number> {
     createOcct({ ...options, print: () => {}, printErr: (line: string) => console.warn(line) });
   const kernel = await OcctKernel.init({ createModule, wasm });
   registerKernel('occt-wasm', OcctWasmAdapter.fromKernel(kernel));
+  await loadFonts();
   return performance.now() - started;
+}
+
+/** The lettering's fonts, from fonts/ (src/fonts.ts), registered as the Node entries register them (src/fonts-node.ts). */
+const FONT_URLS: Readonly<Record<Face, string>> = { bold: boldUrl, condensed: condensedUrl };
+
+async function loadFonts(): Promise<void> {
+  await Promise.all(
+    fonts.map(async (info) => {
+      const response = await fetch(FONT_URLS[info.face]);
+      if (!response.ok) throw new Error(`${info.label} didn't load (${response.status})`);
+      await registerFont(info.face, await response.arrayBuffer());
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------

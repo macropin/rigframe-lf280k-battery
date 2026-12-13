@@ -1052,7 +1052,12 @@ describe('the bill of materials', () => {
     assert.equal(qty('mid-post'), 2);
     assert.equal(qty('bms-post'), 4);
     assert.equal(qty('bms-mid-post'), 2);
-    assert.equal((qty('pack-end-panel') ?? 0) + (qty('pack-side-panel') ?? 0), b.frame.wallRects.length);
+    // The pack bay's: one end panel carrying the rating plate, under the SB175.
+    assert.equal(qty('pack-rating-panel'), 1);
+    assert.equal((qty('pack-end-panel') ?? 0) + (qty('pack-rating-panel') ?? 0) + (qty('pack-side-panel') ?? 0), b.frame.wallRects.length);
+    // A lettering for each lettered panel, printed with it.
+    assert.equal(qty('pack-rating-lettering'), 1);
+    assert.equal(qty('bms-sb175-lettering'), 1);
     // The BMS bay's: one end panel notched for the SB175's nose.
     assert.equal(qty('bms-sb175-panel'), 1);
     assert.equal((qty('bms-end-panel') ?? 0) + (qty('bms-sb175-panel') ?? 0) + (qty('bms-side-panel') ?? 0), b.frame.wallRects.length);

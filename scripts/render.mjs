@@ -40,6 +40,7 @@ const COLOURS = {
   plate: '#d6d6d6',
   post: '#4682b4',
   panel: '#deb887',
+  lettering: '#2b2b2b',
   cell: '#9acd32',
   separator: '#ffd700',
   rod: '#696969',

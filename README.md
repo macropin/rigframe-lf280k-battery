@@ -10,11 +10,11 @@ and a bill of materials. [Open it in the browser](https://macropin.github.io/rig
 to turn it over, set its measurements to the cells and BMS in hand, and download every part to
 print.
 
-![The battery as built, standing on a bench: a charcoal frame of three plates and rounded corner posts, grey wall panels in both bays, the SB175's red nose out through the BMS bay's end panel, a hand grab in each of the pack bay's side panels, and the column bolts' heads in the top plate's counterbores](media/hero.png)
+![The battery as built, standing on a bench: a charcoal frame of three plates and rounded corner posts, grey wall panels in both bays, the SB175's red nose out through the BMS bay's end panel between a + and a –, the rating plate lettered in charcoal on the pack bay's end panel below it, a hand grab in each of the pack bay's side panels, and the column bolts' heads in the top plate's counterbores](media/hero.png)
 
 | Assembled | Exploded |
 | --- | --- |
-| ![The battery assembled: the pack seated in the bottom plate's pocket, six posts up to the middle plate, the BMS on the middle plate in a shorter bay above, the SB175 hung under the top plate and its cables running from it over the BMS, the column bolts' heads in the outer plates' counterbores](media/assembled.png) | ![The battery exploded: the plates and both bays' posts spread apart, the column bolts home in the outer plates and up into the posts, the BMS riding with the middle plate, the SB175 hung under the top plate, and the twelve wall panels slid out of their grooves, one notched for the SB175's nose and the pack bay's four side panels each with a hand grab near its top](media/exploded.png) |
+| ![The battery assembled: the pack seated in the bottom plate's pocket, six posts up to the middle plate, the BMS on the middle plate in a shorter bay above, the SB175 hung under the top plate and its cables running from it over the BMS, the column bolts' heads in the outer plates' counterbores](media/assembled.png) | ![The battery exploded: the plates and both bays' posts spread apart, the column bolts home in the outer plates and up into the posts, the BMS riding with the middle plate, the SB175 hung under the top plate, and the twelve wall panels slid out of their grooves, one notched for the SB175's nose and lettered with its polarity, the one under it with the rating plate, and the pack bay's four side panels each with a hand grab near its top](media/exploded.png) |
 
 Everything is built from the parameters in [`battery-box.ts`](src/battery-box.ts); the pack —
 cells, separators, end plates and rods — is in [`pack.ts`](src/pack.ts), and the straps that hold
@@ -36,6 +36,7 @@ the cells down in [`strap.ts`](src/strap.ts).
 - [The SB175](#the-sb175)
 - [The wiring](#the-wiring)
 - [The panels](#the-panels)
+- [The lettering](#the-lettering)
 - [The Bluetooth adapter](#the-bluetooth-adapter)
 - [Measure before you print](#measure-before-you-print)
 - [Not built yet](#not-built-yet)
@@ -73,7 +74,9 @@ a printed end plate creeps under the preload ([The pack](#the-pack)).
 
 ## The parts
 
-Each printed part is a `.brep.ts` with an `expected` block, verified against it.
+Each printed part is a `.brep.ts` with an `expected` block, verified against it. Every part fits
+the bed of a Bambu Lab H2S, 340 × 320 × 340 mm (`bed` in [`parts.ts`](src/parts.ts)); the plates,
+the longest, are kept to it by `packMarginLow` and `packMarginHigh`.
 
 | Model | Qty | What it is |
 | --- | ---: | --- |
@@ -84,8 +87,9 @@ Each printed part is a `.brep.ts` with an `expected` block, verified against it.
 | [`top-plate`](models/top-plate.brep.ts) | 1 | The column heads counterbored on top; the two holes the SB175 hangs from |
 | [`post`](models/post.brep.ts), [`mid-post`](models/mid-post.brep.ts) | 4, 2 | The pack bay's rounded corner posts and its mid-span posts, one each long side |
 | [`bms-post`](models/bms-post.brep.ts), [`bms-mid-post`](models/bms-mid-post.brep.ts) | 4, 2 | The same two posts at the BMS bay's height |
-| [`pack-end-panel`](models/pack-end-panel.brep.ts), [`pack-side-panel`](models/pack-side-panel.brep.ts) | 2, 4 | The pack bay's wall panels: each side panel with a hand grab, ribbed up to the middle plate |
-| [`bms-end-panel`](models/bms-end-panel.brep.ts), [`bms-sb175-panel`](models/bms-sb175-panel.brep.ts), [`bms-side-panel`](models/bms-side-panel.brep.ts) | 1, 1, 4 | The BMS bay's wall panels: the end panel at the connector end notched for the SB175's nose, the one at the far end with a pocket for the Bluetooth adapter — print it pocket down |
+| [`pack-end-panel`](models/pack-end-panel.brep.ts), [`pack-rating-panel`](models/pack-rating-panel.brep.ts), [`pack-side-panel`](models/pack-side-panel.brep.ts) | 1, 1, 4 | The pack bay's wall panels: the end panel under the SB175 pocketed for the rating plate, each side panel with a hand grab, ribbed up to the middle plate |
+| [`bms-end-panel`](models/bms-end-panel.brep.ts), [`bms-sb175-panel`](models/bms-sb175-panel.brep.ts), [`bms-side-panel`](models/bms-side-panel.brep.ts) | 1, 1, 4 | The BMS bay's wall panels: the end panel at the connector end notched for the SB175's nose and pocketed for its marks, the one at the far end with a pocket for the Bluetooth adapter — print it pocket down |
+| [`pack-rating-lettering`](models/pack-rating-lettering.brep.ts), [`bms-sb175-lettering`](models/bms-sb175-lettering.brep.ts) | 1, 1 | The rating plate and the SB175's marks, each filling its pocket in its panel flush — print each with its panel, in a second colour ([The lettering](#the-lettering)) |
 | [`bt-cover`](models/bt-cover.brep.ts) | 1 | Screwed over the Bluetooth adapter's pocket, a window in it to press its button through — print it countersinks up |
 | [`bms`](models/bms.brep.ts) | — | Bought in: the BMS, modelled to place it and its cables |
 | [`pack`](models/pack.brep.ts), [`pack-exploded`](models/pack-exploded.brep.ts) | — | Views: the pack, and the pack spread along its length |
@@ -255,7 +259,7 @@ it. Its size is the pack's, worked out in [`design()`](src/battery-box.ts) rathe
   (`bmsBayHeight`) and the top plate. The pack bay is the end plate's height less the two pocket
   depths, plus the pocket clearance top and bottom.
 
-As built, the box is 250.4 × 340.5 × 323.5 mm, with a 217.5 mm pack bay and a 58 mm BMS bay.
+As built, the box is 250.4 × 338.5 × 323.5 mm, with a 217.5 mm pack bay and a 58 mm BMS bay.
 
 The plates are the stock 8 mm and the pocket's depth again (`plateThickness`), so a full 8 mm
 stays under each pocket's floor. There is a mid-span post on each long side (`postsAlongDepth`):
@@ -361,7 +365,7 @@ brackets and boots, so no cable drops onto an end plate.
 
 | The top plate | The BMS bay's end panel at the SB175 |
 | --- | --- |
-| ![The top plate: grooves round its edges, the column heads counterbored at each post, and the SB175's two mounting holes near the low end](media/top-plate.png) | ![The BMS bay's end panel at the connector end: a strip, a lip standing up along each end, and a notch in its top edge for the SB175's nose](media/bms-sb175-panel.png) |
+| ![The top plate: grooves round its edges, the column heads counterbored at each post, and the SB175's two mounting holes near the low end](media/top-plate.png) | ![The BMS bay's end panel at the connector end: a strip, a lip standing up along each end, and a notch in its top edge for the SB175's nose, + and – either side of it and the output's rating under it, inlaid in a second colour](media/bms-sb175-panel.png) |
 
 An **Anderson SB175** hangs under the top plate at the low end, centred across the box, its nose
 out through a notch in the BMS bay's end panel and its mating face `sb175EdgeMargin` back from the
@@ -429,7 +433,8 @@ post is grooved, and each panel's thickness is the groove's less its clearance, 
 disagree. Each bay has its own six panels at its own height; the mid-span posts split each long
 wall in two. The BMS bay's end panel at the connector end is notched for the SB175's nose
 ([The SB175](#the-sb175)); the one at the far end holds the Bluetooth adapter
-([The Bluetooth adapter](#the-bluetooth-adapter)). The `assembled` view leaves them out so the frame shows; `exploded` slides each one
+([The Bluetooth adapter](#the-bluetooth-adapter)). The two end panels at the SB175's end carry
+the lettering ([The lettering](#the-lettering)). The `assembled` view leaves them out so the frame shows; `exploded` slides each one
 out along its wall.
 
 **A hand grab in each long side** ([`grab.ts`](src/grab.ts)): each of the pack bay's four side
@@ -456,6 +461,37 @@ floor opening toward the inside of the box, and each panel has a lip down each e
 it. A panel slides down into place before the plate above goes on, and its lips then hold its two
 posts together: pulled away from either, a lip meets that post's shoulder. A panel prints on its
 outer face, its lips up.
+
+## The lettering
+
+| The rating plate | Its lettering | The SB175's marks | Their lettering |
+| --- | --- | --- | --- |
+| ![The pack bay's end panel under the SB175, from the front: RIGFRAME and 4S LiFePO4 over a rule; 12.8 V and 280 Ah large, 3584 Wh under them; a rule, then cells, charge, cut-off and current in rows, each label at the left and its value at the right; a rule, and DO NOT CHARGE BELOW 0 °C; all inlaid in a second colour](media/pack-rating-panel.png) | ![The rating plate's lettering alone, as it fills its pocket](media/pack-rating-lettering.png) | ![The BMS bay's end panel at the SB175, from the front: + left of the notch for its nose and – right of it, and 12.8 V DC · 175 A MAX under it, inlaid in a second colour](media/bms-sb175-panel.png) | ![The SB175's marks alone, as they fill their pocket](media/bms-sb175-lettering.png) |
+
+**A rating plate, and the SB175's marks** ([`lettering.ts`](src/lettering.ts)). The pack bay's end
+panel under the SB175 carries the rating plate: a header, the pack's voltage and capacity as large
+as the panel takes them, its energy; then its cells, its charge and cut-off voltages and its
+current in rows; and the one warning a LiFePO4 pack must carry, against charging it cold. The BMS
+bay's end panel above carries + and – either side of the SB175's nose, the + on the side its +
+contact is, and the output's rating under it. Both face the box's front, so the battery reads as a
+product from where it is plugged in.
+
+**Every figure follows the parameters**: the voltage, capacity and energy from `stackCellCount`,
+`cellVoltage` and `cellCapacityAh`; the charge and cut-off from `cellChargeVoltage` and
+`cellCutoffVoltage`; the warning from `cellChargeTempMin`; the current the lesser of `bmsCurrent`
+and `sb175Current`. Setting it checks every line inside its panel's window, between the posts and
+plates and a margin in, clear of the others and of the SB175's notch, and no stroke finer than two
+lines of a 0.4 mm nozzle; a line that does not fit throws a `DesignError` naming it.
+
+**Set in D-DIN** Bold and Condensed Bold ([`fonts/`](fonts), under the
+[SIL Open Font License](fonts/OFL.txt)), after DIN 1451, the lettering of German road signs.
+
+**Inlaid flush, in a second colour**: each panel has a pocket `letteringDepth` deep in its outer
+face, and the lettering is a part of its own that fills it, exported in the panel's frame as the
+panel prints. The panel prints on that face, so the lettering is its first layers and nothing
+bridges. In Bambu Studio, open the panel and its lettering together and load them as one object
+of two parts, then give the lettering its own filament: the AMS changes colour for those layers
+only.
 
 ## The Bluetooth adapter
 
@@ -511,6 +547,9 @@ for it, 38 across, is a tight fit. Its plug is measured off that holder.
   pass-throughs.
 - ⚠ **Check the middle plate and an end plate together**: the end plate in the pocket, at its
   clearance.
+- ⚠ **Set the ratings to the cells and BMS in hand** (`cellVoltage`, `cellCapacityAh`,
+  `cellChargeVoltage`, `cellCutoffVoltage`, `cellChargeTempMin`, `bmsCurrent`) before printing the
+  lettered panels: the rating plate says what they are, and the BMS's settings must agree with it.
 - ⚠ **Measure the Bluetooth adapter and its plug** (`btDiameter`, `btThickness`, `btPlugWidth`,
   `btPlugThickness`, `btPlugLength`) before printing the BMS bay's far end panel: they are Daly's
   listing and a holder made for it, not the unit in hand.
@@ -537,10 +576,11 @@ housing behind it, the notch leaving the panel whole, and the housing clear of t
 Bluetooth adapter's plug on it, its seat narrowing its pocket and leaving the arm open, the
 pocket deeper than its panel, the cover's window narrower than the adapter, its screws clear of
 the pocket and the window and with room to bite, and the cup in the bay, on its panel, clear of
-the posts, the lips and the BMS; the pack's two ends on the BMS's P−
+the posts, the lips and the BMS; the cells' ratings in order, and the lettering no deeper than
+half its panel; the pack's two ends on the BMS's P−
 side; the busbars and their bolt heads no taller than `stackBusbarHeight`; each heavy cable's route, as long as its lead or cut to it, bent no tighter than it may and
 clear of everything round it. A change that breaks one throws a `DesignError` naming the parameter
-to change.
+to change. The lettering's lines are checked when it is first set, as that needs its fonts.
 
 `make test` runs the fit cases, and the checks on what the viewer lists and links:
 
@@ -550,7 +590,8 @@ to change.
 | [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts and washers `postNutGap`, the pack pushed against either pocket wall; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off its sides, probed both ways; each strap under the busbar across its joint, thin only there, its legs in rebates in the middle plate, `packPocketClearance` off them and held whichever way it is pushed; a bolt clean up every column; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner centred between them, the joiner able to pass the whole column and through the middle plate, all clear of the plates and posts, fitted and exploded; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts down through its brackets and the middle plate, their nuts clear of the pack; the B+ hole past its connector end, two bends to -x of the SB175's +, the B−'s slot beside its case in line with its B−, both at -x; its balance hole in line with its socket; its cables dropping clear of the end plates; no two holes in the middle plate meeting; the heavy cables: the pack's ends on the P− side, each cell's terminals taken once, the busbars drawn inside the blocks the cables are routed round, each lead leaving its boot turned round and as long as it is, the B− at most `bmsCableSlack` shorter, each bent no tighter than it may, its lug on what it is bolted to, the SB175's two out of its housing's rear onto the BMS, and each, as a solid, clear of the plates, posts, panels, pack, busbars, the BMS, its nuts, the SB175 and the others but where two lugs are bolted together, riding with the middle plate; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; a hand grab in the middle of each of the pack bay's side panels, its pocket probed to its size, its floor, its roof and its edge's chamfer at 45°, floor and roof meeting at a ridge, only its cup's ridge past the posts and clear of the pack, the straps' legs and all, pushed about its pocket, its ribs bearing on the middle plate as the panel's top edge does on its groove's floor; the SB175 hung under the top plate, flush with the box's end, clear of the posts, the panels and the BMS, its nose through the notched end panel and the far one plain, its bolts through the plate into it, the longest short of its underside; the Bluetooth adapter in its pocket in the far end panel, clear of it and its cover, held by its seat, the cover and the pocket's wall each past its fit, its button under the window, its plug, end on, through the exit, the seat at 45° and open through the cup's back, the cover's screws through countersunk holes into pilot holes the cup's depth, the cover flush with the box's end, and it and its cover clear of all else; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it and its pocket as they are, its end plates held in the same slots; the bill of materials, the SB175's bolts and the Bluetooth adapter's cover screws measured and the SB175's cables measured along their routes |
 | [`bms.test.ts`](tests/bms.test.ts) | The BMS ([`bms.ts`](src/bms.ts)): its size; on its brackets, off the plate between them; its mounting holes through its brackets beside its case, `bmsHoleSpacingW` by `bmsHoleSpacingL`, `bmsHoleEndOffset` in from its connector end; its B− and P− cables turned round, out of its boots' cut-off far corners towards its far end, `bmsCableXOff` either side; its balance socket at -x; its leads on its B− side; the stud each cable is bolted to, its two reaches the one lead, and its length either way; without its cables' roots, they stop at its boots, and nothing past its near bracket; its blocks holding all of it but its thin leads; its fins |
 | [`sb175.test.ts`](tests/sb175.test.ts) | The SB175's housing ([`sb175.ts`](src/sb175.ts)): the datasheet's size; its nose clear of its base, flush with its top; its mounting holes right through it, `sb175RearOffset` from its rear, an M6 nut dropping into the pocket over each; a contact cavity and a cable entry in each lobe; the ribs; + on the lobe at -x |
-| [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed, and export; each view places what it should, and explodes as the models do |
+| [`lettering.test.ts`](tests/lettering.test.ts) | The lettering ([`lettering.ts`](src/lettering.ts), [`typeset.ts`](src/typeset.ts)): an outline's area, worked from its curves, the kernel's; a glyph the font lacks, a line too long for its window and one on a keep-out each refused by name; the figures the parameters make, the current the lesser of the BMS's and the SB175's; each lettering filling its pocket flush, `letteringDepth` deep, inside its window, the SB175's clear of its notch and its + on the side its + cable leaves from; as each prints, its panel's first layers; `letteringDepth` up to half the panel and no further |
+| [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed and inside it, and export; each view places what it should, and explodes as the models do |
 | [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |
 
 ## How it is built
@@ -576,7 +617,8 @@ shows:
 
 | Path | Contents |
 | --- | --- |
-| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`bms.ts`](src/bms.ts) (the BMS), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`grab.ts`](src/grab.ts) (the side panels' hand grabs), [`bluetooth.ts`](src/bluetooth.ts) (the Bluetooth adapter's holder and its cover), [`column.ts`](src/column.ts) (the column bolts and joiners), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`strap.ts`](src/strap.ts) (the straps that hold the cells down), [`wiring.ts`](src/wiring.ts) (the pack's ends, its busbars and the heavy cables' routes), [`cables.ts`](src/cables.ts) (a cable's route: its length, its bends, what it clears, its solid), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views) |
+| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`bms.ts`](src/bms.ts) (the BMS), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`grab.ts`](src/grab.ts) (the side panels' hand grabs), [`bluetooth.ts`](src/bluetooth.ts) (the Bluetooth adapter's holder and its cover), [`column.ts`](src/column.ts) (the column bolts and joiners), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`strap.ts`](src/strap.ts) (the straps that hold the cells down), [`wiring.ts`](src/wiring.ts) (the pack's ends, its busbars and the heavy cables' routes), [`cables.ts`](src/cables.ts) (a cable's route: its length, its bends, what it clears, its solid), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views), [`lettering.ts`](src/lettering.ts) (the rating plate and the SB175's marks), [`typeset.ts`](src/typeset.ts) (text set in its font and measured), [`fonts.ts`](src/fonts.ts) and [`fonts-node.ts`](src/fonts-node.ts) (the fonts, and loading them in Node) |
+| `fonts/` | D-DIN Bold and Condensed Bold, for the lettering, under the [SIL Open Font License](fonts/OFL.txt) |
 | `models/` | Each printed part and view, and the BMS, for the `brep` CLI |
 | `media/` | The previews, rendered from the models, and the picture of the battery as built |
 | `tests/` | The fit cases and the viewer's checks |
@@ -585,4 +627,5 @@ shows:
 | `docs/` | [Development](docs/development.md): the toolchain, Rigframe as a dependency, the tests, the viewer, CI. [The BMS](docs/bms.md): its wiring order and its cautions |
 
 Rigframe is a dependency, taken from [its repository](https://github.com/macropin/rigframe) at the
-commit `package-lock.json` pins. [LICENSE](LICENSE): BSD 3-Clause.
+commit `package-lock.json` pins. [LICENSE](LICENSE): BSD 3-Clause; the fonts in `fonts/`, the
+[SIL Open Font License](fonts/OFL.txt).
