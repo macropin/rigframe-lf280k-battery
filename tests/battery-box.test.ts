@@ -3,12 +3,13 @@
  *
  *   - the frame clears what it holds: both bays' posts and panels clear the pack and the
  *     BMS, and the plates' pockets and holes clear them too; each rod clears the posts by
- *     `postRodGap` and its nuts and washers by `postNutGap`, the pack pushed either way;
- *   - the pack is captive: it floats `packPocketClearance` off each pocket floor and wall,
- *     each end plate off the step to the channel, and the cells off the channel's sides,
- *     probed from both sides;
- *   - the rails: the top ones' legs in slots in the middle plate's underside,
- *     `packPocketClearance` off their walls and ceiling, locked up and across the box;
+ *     `postRodGap` and its nuts, washers and disc springs by `postNutGap`, the pack pushed
+ *     either way;
+ *   - the pack is captive: it stands on the bottom pocket's floor, its pads on the middle
+ *     pocket's ceiling; it is `packPocketClearance` off each pocket wall, each end plate off
+ *     the step to the channel, and the cassettes off the channel's sides, probed from both sides;
+ *   - either end plates: a pack of aluminium ones, flat or machined, seats in the printed
+ *     pack's box as it does, on the same rods;
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
  *     seats on its plates without fouling them, on the plate's full face out to its edge,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
@@ -41,7 +42,8 @@
  *   - each printed part is its closed form, exactly;
  *   - every box check passes as built, and catches the change it is there for, with its
  *     own message;
- *   - the box is sized from the pack, for its longest stack: a shorter one leaves it as it is;
+ *   - the box is sized from the pack, for its longest stack: a shorter one leaves it as it is,
+ *     the shims taking up the rest;
  *   - the bill of materials counts and measures what is modelled.
  */
 import './kernel.js';
@@ -103,19 +105,20 @@ describe('the frame clears what it holds', () => {
     }
   });
 
-  test('the plates’ pockets take the pack, rib grids, pads and all, and the BMS', () => {
+  test('the plates’ pockets take the pack, ribs, cassettes, pads and all, and the BMS', () => {
     for (const plate of plates) {
       empty(shared(plate.shape, packShape), `${plate.name} into the pack`);
       empty(shared(plate.shape, bms), `${plate.name} into the BMS`);
     }
   });
 
-  test('each rod clears the posts by postRodGap, its nuts and washers by postNutGap, the pack pushed against either pocket wall, probed from both sides', () => {
+  test('each rod clears the posts by postRodGap, its nuts, washers and disc springs by postNutGap, the pack pushed against either pocket wall, probed from both sides', () => {
     const c = g.packPocketClearance;
-    // Nearest, a nut's corner turned to the posts; the rod in from it by the nut's corner radius.
-    const nutGap = g.postPackGap + g.rodNutWall - c;
-    const rodGap = nutGap + b.pack.rodNutR - g.rodDiameter / 2;
-    assert.ok(nutGap >= g.postNutGap, `the nuts ${nutGap} mm off the posts`);
+    // The rod rodInset in from the end plate's side edge; nearest of what is on it, the widest of
+    // a nut's corner turned to the posts, its washer and its disc springs.
+    const rodGap = g.postPackGap + b.pack.rodInset - c - g.rodDiameter / 2;
+    const nutGap = rodGap + g.rodDiameter / 2 - Math.max(b.pack.rodNutR, g.rodWasherD / 2, g.rodDiscD / 2);
+    assert.ok(nutGap >= g.postNutGap, `the nuts, washers or disc springs ${nutGap} mm off the posts`);
     assert.ok(rodGap >= g.postRodGap, `the rods ${rodGap} mm off the posts`);
     const of = (kind: string) => all(seated.filter((part) => part.kind === kind).map((part) => part.shape));
     const [rods, fasteners] = [of('rod'), of('fastener')];
@@ -129,7 +132,7 @@ describe('the frame clears what it holds', () => {
       // The pack pushed against its pocket wall, then on by the gap less or more a probe.
       const toward = (shape: Shape3D, gap: number) => shared(translate(shape, [side * (c + gap), 0, 0]), beside);
       for (const [what, shape, gap] of [
-        ['nuts and washers', fasteners, nutGap],
+        ['nuts, washers and disc springs', fasteners, nutGap],
         ['rods', rods, rodGap],
       ] as const) {
         empty(toward(shape, gap - 0.05), `the ${what} short of the posts`);
@@ -149,29 +152,41 @@ describe('the pack is captive', () => {
   const bottom = plates.find((part) => part.name === 'bottom-plate')!.shape;
   const middle = plates.find((part) => part.name === 'middle-plate')!.shape;
   const c = g.packPocketClearance;
-  const moved = (v: [number, number, number]) => translate(packShape, v);
+  const moved = (v: readonly [number, number, number]) => translate(packShape, [...v]);
+  const by = (v: readonly [number, number, number], k: number) => [v[0] * k, v[1] * k, v[2] * k] as const;
 
-  test('floating packPocketClearance off each pocket floor', () => {
-    empty(shared(moved([0, 0, -(c - 0.05)]), bottom), 'the pack dropped short of the clearance');
-    assert.ok(shared(moved([0, 0, -(c + 0.05)]), bottom) > EMPTY, 'the pack dropped past the clearance clears the bottom plate');
-    empty(shared(moved([0, 0, c - 0.05]), middle), 'the pack lifted short of the clearance');
-    assert.ok(shared(moved([0, 0, c + 0.05]), middle) > EMPTY, 'the pack lifted past the clearance clears the middle plate');
+  test('standing on the bottom pocket’s floor, its pads, packPocketPadT thick, on the middle pocket’s ceiling', () => {
+    assert.ok(shared(moved([0, 0, -0.05]), bottom) > EMPTY, 'the pack dropped clears the bottom pocket’s floor');
+    assert.ok(shared(moved([0, 0, 0.05]), middle) > EMPTY, 'the pack lifted clears the middle pocket’s ceiling');
+    for (const part of seated.filter((q) => q.kind === 'pad')) {
+      const q = getBounds(part.shape);
+      near(q.zMax - q.zMin, g.packPocketPadT, 1e-5);
+    }
+    // Were its pads crushed flat, the end plates' ribs would stop it packPocketClearance up.
+    const bare = all(seated.filter((part) => part.kind !== 'pad').map((part) => part.shape));
+    const lifted = (k: number) => shared(translate(bare, [0, 0, k]), middle);
+    empty(lifted(c - 0.05), 'the pack without its pads lifted short of packPocketClearance');
+    assert.ok(lifted(c + 0.05) > EMPTY, 'the pack without its pads lifted past packPocketClearance clears the middle plate');
   });
 
-  test('and packPocketClearance off each pocket wall', () => {
-    for (const v of [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0],
-      [0, -1, 0],
+  test('packPocketClearance off each pocket wall, the end plates’ top bands as thick in the middle plate as an aluminium end plate’s cap', () => {
+    for (const [which, plate] of [
+      ['bottom', bottom],
+      ['middle', middle],
     ] as const) {
-      const by = (k: number): [number, number, number] => [v[0] * k, v[1] * k, v[2] * k];
-      empty(shared(moved(by(c - 0.05)), bottom), `the pack slid ${v} short of the clearance`);
-      assert.ok(shared(moved(by(c + 0.05)), bottom) > EMPTY, `the pack slid ${v} past the clearance clears the pocket wall`);
+      for (const v of [
+        [1, 0, 0],
+        [-1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0],
+      ] as const) {
+        empty(shared(moved(by(v, c - 0.05)), plate), `the pack slid ${v} short of the ${which} pocket's wall`);
+        assert.ok(shared(moved(by(v, c + 0.05)), plate) > EMPTY, `the pack slid ${v} past the ${which} pocket's wall clears it`);
+      }
     }
   });
 
-  test('each end plate held in its slot, packPocketClearance off the step to the channel', () => {
+  test('each end plate held in its slot by the step to the channel, packPocketClearance off it in the bottom plate, epCapThickness more in the middle', () => {
     // Slid along the stack towards the cells, each end plate meets the step in both plates.
     for (const [name, sign] of [
       ['end-plate-0', 1],
@@ -179,54 +194,83 @@ describe('the pack is captive', () => {
     ] as const) {
       const plate = seated.find((part) => part.name === name)!.shape;
       const slid = (k: number) => translate(plate, [0, sign * k, 0]);
-      for (const [which, shape] of [
-        ['bottom', bottom],
-        ['middle', middle],
+      for (const [which, shape, gap] of [
+        ['bottom', bottom, c],
+        ['middle', middle, c + g.epCapThickness],
       ] as const) {
-        empty(shared(slid(c - 0.05), shape), `${name} slid short of the clearance into the ${which} plate`);
-        assert.ok(shared(slid(c + 0.05), shape) > EMPTY, `${name} slid past the clearance clears the ${which} plate's step`);
+        empty(shared(slid(gap - 0.05), shape), `${name} slid short of the step into the ${which} plate`);
+        assert.ok(shared(slid(gap + 0.05), shape) > EMPTY, `${name} slid past the ${which} plate's step clears it`);
       }
     }
   });
 
-  test('the cells in a channel only as wide as they are, packPocketClearance off each side', () => {
-    const cells = all(seated.filter((part) => part.kind === 'cell' || part.kind === 'separator').map((part) => part.shape));
-    for (const side of [1, -1]) {
-      const slid = (k: number) => translate(cells, [side * k, 0, 0]);
-      empty(shared(slid(c - 0.05), bottom), `the cells slid ${side} short of the clearance`);
-      assert.ok(shared(slid(c + 0.05), bottom) > EMPTY, `the cells slid ${side} past the clearance clear the channel`);
+  test('the cassettes in a channel only as wide as they are, packPocketClearance off each side, in either plate', () => {
+    const cassettes = all(seated.filter((part) => part.name.startsWith('cassette-')).map((part) => part.shape));
+    for (const [which, plate] of [
+      ['bottom', bottom],
+      ['middle', middle],
+    ] as const) {
+      for (const side of [1, -1]) {
+        const slid = (k: number) => shared(translate(cassettes, [side * k, 0, 0]), plate);
+        empty(slid(c - 0.05), `the cassettes slid ${side} short of the ${which} channel's side`);
+        assert.ok(slid(c + 0.05) > EMPTY, `the cassettes slid ${side} past the ${which} channel's side clear it`);
+      }
     }
   });
 
-  test('its pocket leaves the plate under it a full plate less the pocket', () => {
-    near(b.packAt[2], t - g.packPocketDepth + c);
-    near(getBounds(packShape).zMax, b.midZ + g.packPocketDepth - c);
+  test('its pockets leave each plate a full plate less the pocket', () => {
+    near(b.packAt[2], t - g.packPocketDepth);
+    near(b.packAt[2] + b.pack.top + g.packPocketPadT, b.midZ + g.packPocketDepth);
   });
 });
 
-describe('the rails', () => {
+describe('either end plates', () => {
+  const bottom = plates.find((part) => part.name === 'bottom-plate')!.shape;
+  const middle = plates.find((part) => part.name === 'middle-plate')!.shape;
   const c = g.packPocketClearance;
-  const middlePlate = plates.find((part) => part.name === 'middle-plate')!.shape;
-  const topRails = seated.filter((part) => part.name.startsWith('top-rail-'));
+  const variants = [
+    ['flat aluminium', design({ epAluminium: true })],
+    ['machined aluminium', design({ epAluminium: true, epAluminiumThickness: 12 })],
+  ] as const;
 
-  test('the top rails’ legs stand up into slots in the middle plate’s underside, packPocketClearance off their walls and ceiling: pushed up or across the box, each meets the plate past it, probed from both sides', () => {
-    assert.equal(b.legSlots.length, 2);
-    assert.equal(topRails.length, 2);
-    for (const rail of topRails) {
-      empty(shared(rail.shape, middlePlate), `${rail.name} into the middle plate`);
-      for (const v of [[0, 0, 1], [1, 0, 0], [-1, 0, 0]] as const) {
-        const pushed = (k: number) => shared(translate(rail.shape, [v[0] * k, v[1] * k, v[2] * k]), middlePlate);
-        empty(pushed(c - 0.05), `${rail.name} pushed ${v} inside its clearance`);
-        assert.ok(pushed(c + 0.05) > EMPTY, `${rail.name} pushed ${v} past its clearance is not held`);
+  test('make the same box, its pockets, the pack where it is and its rods, as the printed ones', () => {
+    for (const [what, v] of variants) {
+      for (const k of ['boxWidth', 'boxDepth', 'boxHeight'] as const) near(v.frame.params[k]!, p[k]!);
+      for (const [q, r] of [
+        [v.channelRect, b.channelRect],
+        [v.bottomPocket.channel, b.bottomPocket.channel],
+        ...v.slotRects.map((rect, i) => [rect, b.slotRects[i]!] as const),
+        ...v.bottomPocket.slots.map((rect, i) => [rect, b.bottomPocket.slots[i]!] as const),
+        [v.packAt, b.packAt],
+      ]) {
+        q.forEach((x, i) => near(x, r[i]!));
       }
+      near(v.pack.rodLen, b.pack.rodLen);
+      v.pack.rodCentres.forEach(([x, z], i) => {
+        near(x, b.pack.rodCentres[i]![0]);
+        near(z, b.pack.rodCentres[i]![1]);
+      });
+      assert.equal(v.bom().find((row) => row.part === 'rod')!.length, b.bom().find((row) => row.part === 'rod')!.length, what);
     }
   });
 
-  test('each slot runs from one end plate’s slot to the other’s, apart from the channel', () => {
-    for (const q of b.legSlots) {
-      near(q[1], b.slotRects[0][3]);
-      near(q[3], b.slotRects[1][1]);
-      assert.ok(q[2] < b.channelRect[0] || q[0] > b.channelRect[2], `a leg's slot ${q} runs into the channel`);
+  test('seat in the printed pack’s box clear of all of it, on the floor, its pads on the ceiling, the caps packPocketClearance off the middle plate’s slots', () => {
+    for (const [what, v] of variants) {
+      const parts = v.seatedPack();
+      const pack = all(parts.map((part) => part.shape));
+      for (const part of [...plates, ...posts, ...panels]) empty(shared(part.shape, pack), `${part.name} into the ${what} pack`);
+      assert.ok(shared(translate(pack, [0, 0, -0.05]), bottom) > EMPTY, `the ${what} pack dropped clears the bottom pocket's floor`);
+      assert.ok(shared(translate(pack, [0, 0, 0.05]), middle) > EMPTY, `the ${what} pack lifted clears the middle pocket's ceiling`);
+      for (const side of [1, -1]) {
+        for (const [which, plate] of [
+          ['bottom', bottom],
+          ['middle', middle],
+        ] as const) {
+          const slid = (k: number) => shared(translate(pack, [0, side * k, 0]), plate);
+          empty(slid(c - 0.05), `the ${what} pack slid ${side} short of the ${which} pocket's walls`);
+          assert.ok(slid(c + 0.05) > EMPTY, `the ${what} pack slid ${side} past the ${which} pocket's walls clears them`);
+        }
+      }
     }
   });
 });
@@ -484,7 +528,7 @@ describe('the heavy cables', () => {
   const routes = w.routes;
   const cables = b.cables();
   const cable = (name: string) => cables.find((part) => part.name === name)!.shape;
-  const terminalTop = b.packAt[2] + g.cellHeightTotal;
+  const terminalTop = b.packAt[2] + b.pack.cellTop;
 
   test("the pack's negative is on its last cell and its positive on its first, both on the BMS's P- side, and every cell's two terminals are taken once", () => {
     const n = g.stackCellCount;
@@ -858,10 +902,12 @@ describe('the Bluetooth adapter', () => {
 });
 
 describe('the printed parts', () => {
-  test('are their closed forms', () => {
-    const v = volumes(b) as Record<string, number>;
+  test('are their closed forms, with either end plates', () => {
     const key = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
-    for (const part of printables(b)) near(vol(part.shape()), v[key(part.name)]!, 1e-9);
+    for (const box of [b, design({ epAluminium: true })]) {
+      const v = volumes(box) as Record<string, number>;
+      for (const part of printables(box)) near(vol(part.shape()), v[key(part.name)]!, 1e-9);
+    }
   });
 });
 
@@ -877,12 +923,14 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a negative margin', { packMarginLow: -1 }, /packMarginLow and packMarginHigh must be non-negative/],
   ['a BMS bay of no height', { bmsBayHeight: 0 }, /bmsBayHeight must be positive/],
   ['pockets deeper than the pack', { packPocketDepth: 200 }, /the pack pockets are deeper than the pack is tall/, { plateThickness: 300 }],
+  ['pads of no thickness', { packPocketPadT: 0 }, /packPocketPadT must be positive/],
   ['a pocket into the corner posts', { postPackGap: 0.4 }, /the pack pocket reaches a post or the plate edge/],
-  ['a pocket out through the plate end', { packMarginLow: 0, packPocketClearance: 1, postPackGap: 1 }, /the pack pocket reaches a post or the plate edge/],
-  ['nuts nearer the posts than postNutGap', { postNutGap: 3 }, /a rod's nut or washer comes within postNutGap of the posts/],
-  ['washers nearer the posts than postNutGap', { rodWasherD: 16, rodNutWall: 4, postNutGap: 3 }, /a rod's nut or washer comes within postNutGap of the posts/],
+  ['nuts nearer the posts than postNutGap', { postNutGap: 3 }, /a rod's nut, washer or disc springs come within postNutGap of the posts/],
+  ['washers nearer the posts than postNutGap', { rodWasherD: 13 }, /a rod's nut, washer or disc springs come within postNutGap of the posts/],
+  ['disc springs nearer the posts than postNutGap', { rodDiscD: 13.5 }, /a rod's nut, washer or disc springs come within postNutGap of the posts/],
   ['rods nearer the posts than postRodGap', { postRodGap: 6 }, /a rod comes within postRodGap of the posts/],
-  ['a pocket into the end grooves', { packMarginLow: 3 }, /the pack pocket reaches a panel groove/],
+  ['a pack into the end grooves', { packMarginLow: 3 }, /the pack or its pocket reaches a panel groove/],
+  ['a pack into the far end grooves', { packMarginHigh: 2 }, /the pack or its pocket reaches a panel groove/],
   ['grooves meeting through the middle plate', {}, /panel grooves on both faces of the middle plate/, { panelGrooveDepth: 8 }],
   ['a BMS taller than its bay', { bmsThickness: 66 }, /the BMS is thicker than its bay is tall/],
   ['a BMS into the mid-span posts', { bmsWidth: 210 }, /the BMS runs into the posts/],
@@ -896,7 +944,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a BMS balance socket off its far end', { bmsBalanceSocketXOff: 46 }, /balance socket runs off its far end/],
   ['BMS studs outside their boots', { bmsCableReach: 400 }, /the BMS's B- and P- cables' reaches put their studs outside their terminal boots/],
   ['BMS power holes narrower than its cables', { bmsPowerHoleD: 14 }, /the BMS's power holes are narrower than its B- or the SB175's \+/],
-  ['BMS mounting holes outside the pocket', { bmsWidth: 190, bmsHoleSpacingW: 175 }, /mounting holes fall outside the pack pocket/],
+  ['BMS mounting holes outside the pocket', { rodNutWall: 2.5, bmsWidth: 203, bmsHoleSpacingW: 194 }, /mounting holes fall outside the pack pocket/],
   ['a BMS cable hole outside the pocket', { bmsPowerHoleSetback: 50 }, /a BMS cable hole falls outside the pack pocket/],
   ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 30 }, /a hole in the middle plate opens onto an end plate/],
   ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS/],
@@ -914,7 +962,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['an SB175 housing onto the BMS', { bmsBayHeight: 57 }, /the SB175's housing comes down onto the BMS/],
   // The column hardware.
   ['a joiner longer than the column', { joinerLength: 300 }, /joinerLength must be positive and fit in the column, bottom plate to top plate/],
-  ['column bolts into each other', { columnBoltLength: 165 }, /the column bolts run into each other/],
+  ['column bolts into each other', { columnBoltLength: 170 }, /the column bolts run into each other/],
   ['a column bolt that stops in its plate', { columnBoltLength: 12, bmsColumnBoltLength: 300 }, /a column bolt stops short of a nut's thickness past its plate/],
   ['column bolts too short to meet in the joiner', { columnBoltLength: 150 }, /the column bolts are too short to meet in the joiner/],
   // The hand grabs.
@@ -929,10 +977,6 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a hand grab up against the top plate', { grabTop: 3 }, /the hand grab's cup comes up to the top plate/],
   ['a hand grab down into the middle plate', { grabTop: 16 }, /the hand grab runs down into the middle plate/],
   ['a hand grab cup into the BMS', { grabTop: 4, grabHeight: 48, grabDepth: 40 }, /a hand grab's cup runs into the BMS, the SB175 or the Bluetooth adapter's cup/],
-  // The rails (src/rail.ts) over the bottom plate and in the middle plate.
-  ["a top rail's leg's slot into the channel", { railLeg: 11.5 }, /the top rails' legs' slots in the middle plate run into the channel/],
-  ["a top rail's 45° up into the middle plate", { railTopLip: 13 }, /the top rails' 45° stands up into the middle plate/],
-  ['a bottom rail down into the bottom plate', { railWall: 13 }, /the bottom rails reach down into the bottom plate/],
   // The Bluetooth adapter's holder (src/bluetooth.ts).
   ["a Bluetooth adapter cup of no wall", { btWall: 0 }, /the Bluetooth adapter's sizes, its plug's, the cover's and the cup's wall must be positive, and its fit non-negative/],
   ['a Bluetooth adapter plug wider than the adapter', { btPlugWidth: 40 }, /the Bluetooth adapter's plug is wider or thicker than the adapter/],
@@ -952,8 +996,9 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a B- longer than any route', { bmsCableReachBack: 140 }, /the BMS's B- is longer than any route to the pack's negative/],
   ['a B- that could only cross a BMS nut', { bmsCableReachBack: 115 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
   ['a B- with no slack to clear a nut', { bmsCableSlack: 1 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
-  ['busbars too tall for the B- to cross', { stackBusbarHeight: 15 }, /the BMS's B- finds no way to the pack's negative .* clears a busbar/],
-  ['busbars and their bolt heads taller than the cables are routed over', { stackBusbarHeight: 7 }, /the busbars and the bolt heads on them stand taller over the terminals than stackBusbarHeight/],
+  ['busbars too tall for the B- to cross', { stackBusbarHeight: 17 }, /the BMS's B- finds no way to the pack's negative .* clears a busbar/],
+  ['busbars and their bolt heads taller than the cables are routed over', { stackBusbarHeight: 7 }, /the busbars, their loops or the bolt heads on them stand taller over the terminals than stackBusbarHeight/],
+  ['busbar loops taller than the cables are routed over', { stackBusbarLoopR: 9 }, /the busbars, their loops or the bolt heads on them stand taller over the terminals than stackBusbarHeight/],
   ['leads too stiff for the B- to drop and turn', { bmsCableBendR: 60 }, /the BMS's B- (has no room to drop|does not reach)/],
   ['an SB175 + run under the plate into the busbars', { bmsPowerHoleSetback: 19 }, /the SB175's \+ runs into a busbar/],
   ['an SB175 + wider than the B+ hole', { bmsPowerHoleD: 16 }, /the SB175's \+ runs into the middle plate/],
@@ -980,8 +1025,9 @@ describe('the box is sized from the pack', () => {
     near(W, b.pack.epWidth + 2 * (p.postSize + g.postPackGap));
   });
 
-  test('its depth is the pack, rod tip to rod tip with its longest stack, and a margin each end', () => {
-    near(D, b.pack.totalLen + 2 * b.pack.takeUp + g.packMarginLow + g.packMarginHigh);
+  test('its depth is the pack, as far as it reaches past each end plate with its longest stack, and a margin each end', () => {
+    near(b.pack.packLen, g.stackLenMax + 2 * b.pack.reach);
+    near(D, b.pack.packLen + g.packMarginLow + g.packMarginHigh);
   });
 
   test('a longer stack makes a longer box', () => {
@@ -989,30 +1035,28 @@ describe('the box is sized from the pack', () => {
     near(longer.frame.params.boxDepth, D + g.stackCellCount);
   });
 
-  test('a shorter stack leaves it as it is, centred in its pocket, the end plates taking up the rest', () => {
+  test('a shorter stack leaves it as it is, its end plates, pockets and rods where they were, the shims taking up the rest', () => {
     // The thinnest cells EVE's tolerance allows.
     const thin = design({ cellThickness: 71 });
     near(thin.frame.params.boxDepth, D);
     near(thin.frame.params.boxWidth, W);
     for (const [q, r] of [
       [thin.channelRect, b.channelRect],
+      [thin.bottomPocket.channel, b.bottomPocket.channel],
       ...thin.slotRects.map((rect, i) => [rect, b.slotRects[i]!] as const),
-      ...thin.legSlots.map((rect, i) => [rect, b.legSlots[i]!] as const),
+      ...thin.bottomPocket.slots.map((rect, i) => [rect, b.bottomPocket.slots[i]!] as const),
+      [thin.packAt, b.packAt],
     ]) {
       q.forEach((v, i) => near(v, r[i]!));
     }
-    // Its end plates reach as far as the built pack's, pad to pad, and the whole pack sits in the built box's pockets.
-    const ends = (parts: readonly BatteryBoxPart[]) => getBounds(all(parts.filter((part) => part.kind === 'plate').map((part) => part.shape)));
+    near(thin.pack.rodLen, b.pack.rodLen);
+    near(thin.pack.takeUp, b.pack.takeUp + g.stackCellCount / 2);
+    // Its end plates where the built pack's are, and the whole pack in the built box's pockets.
+    const ends = (parts: readonly BatteryBoxPart[]) => getBounds(all(parts.filter((part) => part.name.startsWith('end-plate-')).map((part) => part.shape)));
     const [q, r] = [ends(thin.seatedPack()), ends(seated)];
     for (const k of ['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'] as const) near(q[k], r[k]);
     const pack = all(thin.seatedPack().map((part) => part.shape));
     for (const plate of plates) empty(shared(plate.shape, pack), `${plate.name} into the shorter stack's pack`);
-    // Its first end plate, stepped back beside the cells, still held by the built box's step.
-    const first = thin.seatedPack().find((part) => part.name === 'end-plate-0')!.shape;
-    const bottom = plates.find((part) => part.name === 'bottom-plate')!.shape;
-    const c = g.packPocketClearance;
-    empty(shared(translate(first, [0, c - 0.05, 0]), bottom), "the shorter stack's end plate slid short of the clearance");
-    assert.ok(shared(translate(first, [0, c + 0.05, 0]), bottom) > EMPTY, "the shorter stack's end plate slid past the step");
   });
 });
 
@@ -1027,15 +1071,43 @@ describe('the bill of materials', () => {
   });
 
   test('counts the pack', () => {
+    const [n, nRod] = [g.stackCellCount, b.pack.rodCentres.length];
     assert.equal(qty('end-plate'), 2);
-    assert.equal(qty('top-rail'), 2);
-    assert.equal(qty('plain-rail'), 4);
-    assert.equal(qty('cell'), g.stackCellCount);
-    assert.equal(qty('separator'), g.stackCellCount + 1);
-    assert.equal(qty('rod'), b.pack.rodCentres.length);
-    assert.equal(qty('rod-nut'), 2 * b.pack.rodCentres.length);
-    assert.equal(qty('busbar'), g.stackCellCount - 1);
-    assert.equal(qty('busbar-bolt'), 2 * (g.stackCellCount - 1));
+    assert.equal(qty('aluminium-end-plate'), undefined);
+    assert.equal(qty('end-plate-cap'), undefined);
+    assert.equal(qty('cassette'), n);
+    assert.equal(qty('cell'), n);
+    assert.equal(qty('separator'), n + 1);
+    assert.ok(b.pack.takeUp > 0);
+    assert.equal(qty('shim'), 2);
+    assert.equal(qty('rod'), nRod);
+    assert.equal(qty('rod-nut'), 2 * nRod);
+    assert.equal(qty('disc-spring'), 2 * nRod * g.rodDiscCount);
+    assert.equal(qty('cassette-pad'), 2 * n);
+    assert.equal(qty('end-plate-pad'), 2);
+    assert.equal(qty('busbar'), n - 1);
+    assert.equal(qty('busbar-bolt'), 2 * (n - 1));
+  });
+
+  test('lists no shims where the stack is as long as it may be', () => {
+    // Cells as thick as stackLenMax allows.
+    const full = design({ cellThickness: g.cellThickness + (2 * b.pack.takeUp) / g.stackCellCount });
+    assert.equal(full.pack.takeUp, 0);
+    assert.equal(full.bom().find((row) => row.part === 'shim'), undefined);
+  });
+
+  test('lists aluminium end plates and their caps in place of the printed ones, the flat plate the better buy, the machined one stiffer', () => {
+    for (const [v, note] of [
+      [design({ epAluminium: true }), /the better buy/],
+      [design({ epAluminium: true, epAluminiumThickness: 12 }), /stiffer than a flat plate, for the cost of the machining/],
+    ] as const) {
+      const vRows = v.bom();
+      const vQty = (part: string) => vRows.find((row) => row.part === part)?.qty;
+      assert.equal(vQty('end-plate'), undefined);
+      assert.equal(vQty('aluminium-end-plate'), 2);
+      assert.equal(vQty('end-plate-cap'), 2);
+      assert.ok(note.test(vRows.find((row) => row.part === 'aluminium-end-plate')!.note), `${note}`);
+    }
   });
 
   test('counts the frame from its layout', () => {
@@ -1060,7 +1132,8 @@ describe('the bill of materials', () => {
 
   test('measures the rods and the column hardware from the geometry', () => {
     const length = (part: string) => rows.find((row) => row.part === part)!.length!;
-    near(length('rod'), b.pack.assemblyLen + 2 * g.rodProtrusion);
+    near(length('rod'), b.pack.rodLen);
+    near(b.pack.rodLen, g.stackLenMax + 2 * b.pack.rodReach);
     // Each column, head seat to head seat: the bolts' tips apart, each a nut's thickness into the joiner.
     // The heads seat where the counterbore's full width stops, on its bridging layers.
     const run = b.boxHeight - 2 * (p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight);

@@ -2,23 +2,19 @@
  * The battery's printed parts in closed form: each one's volume worked out from its
  * parameters, apart from the geometry — what each model's `expected` block and the
  * fit tests hold the built part to. Exact areas throughout: a hole is a circle, a
- * corner a quarter circle, a nut landing's bite out of a rib a circle's band.
+ * corner a quarter circle, the hand slot a stadium.
  *
  * Every figure assumes the cuts it subtracts do not meet, which the battery's own
- * placement checks hold; and on the end plate, as the rod layout holds as built, that
- * no nut landing reaches a vertical rib or a rib crossing, and that each horizontal
- * rib either clears a landing or ends wholly on it. The pads, as the pack's checks
- * hold, clear every landing and rib but the vertical ribs' lower ends, which the
- * bottom pad buries; the steps beside the cells clear the pads and every hole, and
- * take in the plate's whole corner chamfer.
+ * placement checks hold: on the end plates, that each rod's pocket lies within its side band and
+ * the hand slot within the head band, and in the cassette that its sleeves clear its foot, each
+ * other and its lips.
  */
-import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
+import { chamferedSlabVolume, type Rect } from 'rigframe';
 
 import type { BatteryBox } from './battery-box.js';
 import { btLayout, type BtSpec } from './bluetooth.js';
 import { ribBack, type GrabSpec } from './grab.js';
-import { EPS, ribRects, type PackDims, type PackParams } from './pack.js';
-import { railLayout } from './rail.js';
+import { EPS, slotArea, type PackDims, type PackParams } from './pack.js';
 
 const circle = (d: number) => (Math.PI * d * d) / 4;
 const hex = (af: number) => (Math.sqrt(3) / 2) * af * af;
@@ -97,13 +93,6 @@ export function btCoverVolume(s: BtSpec): number {
   return (roundedRectArea(L.outline, L.cornerR) - circle(s.windowD)) * s.coverT - 2 * hole;
 }
 
-/** A disc of radius `r` across the band `a <= u <= b` of its diameter: ∫ 2√(r² − u²) du. */
-export function discBand(r: number, a: number, b: number): number {
-  const clamp = (u: number) => Math.min(r, Math.max(-r, u));
-  const f = (u: number) => u * Math.sqrt(r * r - u * u) + r * r * Math.asin(u / r);
-  return f(clamp(b)) - f(clamp(a));
-}
-
 /** The plan area of bridging step `i` of `layers`, as the library cuts it: the slot clipped by the recess, then polygons on the hole. */
 export function stepArea(i: number, layers: number, cboreD: number, holeD: number): number {
   const r = cboreD / 2;
@@ -121,136 +110,59 @@ export function counterboreVolume(cboreD: number, holeD: number, depth: number, 
 }
 
 /**
- * A corner where a rib's side meets the nut landing it ends on, rounded to `r`: the
- * landing's centre at the origin, its radius `R`, the side the line y = `a` with the
- * rib at y >= a and x > 0. What the round takes off in plan, where its arc leaves the
- * side (x), its arc's angle, and the landing's angle where the arc meets it.
+ * The printed end plate (./pack.ts): its slab, its outline less the rod holes and the hand slot,
+ * run epThickness; out from it to epRibHeight, its side bands, head band and rib grid, each
+ * vertical rib crossing each horizontal one, less each rod's pocket in its side band, a half disc
+ * and the rectangle out to the edge, and the hand slot through the head band; and its top band,
+ * the outline above the ribs, its two rounded corners, run epCapThickness.
  */
-export function landingCorner(R: number, r: number, a: number) {
-  const px = Math.sqrt(R * R - a * a);
-  const cx = Math.sqrt((R + r) ** 2 - (a + r) ** 2);
-  const [tx, ty] = [(cx * R) / (R + r), ((a + r) * R) / (R + r)];
-  // The round's centre, where it leaves the side, where it meets the landing, and the corner.
-  const quad: Vec2[] = [
-    [px, a],
-    [cx, a],
-    [cx, a + r],
-    [tx, ty],
-  ];
-  const polygon = Math.abs(quad.reduce((sum, [x, y], i) => sum + x * quad[(i + 1) % 4]![1] - quad[(i + 1) % 4]![0] * y, 0)) / 2;
-  const arc = Math.acos((a + r) / (R + r));
-  const sweep = Math.atan2(ty, tx) - Math.atan2(a, px);
-  const segment = ((R * R) / 2) * (sweep - Math.sin(sweep));
-  return { area: polygon - (r * r * arc) / 2 - segment, x: cx, arc, at: Math.atan2(ty, tx) };
+export function endPlateVolume(g: PackParams, d: PackDims): number {
+  const [w, s, t] = [d.epWidth, d.sideBand, g.epRibThickness];
+  const holes = d.rodCentres.length * circle(d.rodHoleD);
+  const corner = (1 - Math.PI / 4) * g.epCornerRadius ** 2;
+  const slab = (w * d.top - 4 * corner - holes - slotArea(g)) * g.epThickness;
+  const r = g.epPocketD / 2;
+  const pockets = d.rodCentres.length * (2 * r * d.rodInset + (Math.PI * r * r) / 2);
+  const ribs =
+    2 * s * (d.bodyZ - d.footZ) +
+    (w - 2 * s) * (d.bodyZ - d.headZ + g.epRibCountH * t) +
+    g.epRibCountV * t * (d.headZ - d.footZ - g.epRibCountH * t);
+  const topBand = (w * (d.top - d.bodyZ) - 2 * corner) * g.epCapThickness;
+  return slab + (ribs - pockets - slotArea(g)) * g.epRibHeight + topBand;
 }
 
 /**
- * What an edge chamfer of size e takes at each of the end plate's corners in plan, beyond
- * e²/2 per unit length of its outline: each corner chamfer turns the outline through two
- * 135° corners, where the chamfers either side mitre, and each gives back e³/3 · tan(π/8).
+ * The aluminium end plate (./pack.ts): its outline, epHeight tall, less the rod holes and the
+ * hand slot, run epThickness; and, thicker than that, its middle, between its side bands and from
+ * over the bottom pocket to the cells' tops, standing on to epAluminiumThickness.
  */
-const mitre = (e: number) => (e ** 3 / 3) * (Math.SQRT2 - 1);
-
-/**
- * The end plate's slab less its rod holes: its outline in plan, `epCornerChamfer` off each
- * corner, run its thickness; less the edge chamfer round both faces.
- */
-export function epSlab(g: PackParams, d: PackDims): number {
-  const [w, h, c, e] = [d.epWidth, d.epHeight, g.epCornerChamfer, g.epEdgeChamfer];
-  const plan = w * h - 2 * c * c;
-  const perimeter = 2 * (w + h) - 8 * c + 4 * Math.SQRT2 * c;
-  const face = ((e * e) / 2) * perimeter - 8 * mitre(e);
-  return plan * g.epThickness - 2 * face - d.rodCentres.length * circle(d.rodHoleD) * g.epThickness;
+export function aluminiumEndPlateVolume(g: PackParams, d: PackDims): number {
+  const plan = d.epWidth * d.epHeight - 4 * (1 - Math.PI / 4) * g.epCornerRadius ** 2 - d.rodCentres.length * circle(d.rodHoleD) - slotArea(g);
+  const middle = (d.epWidth - 2 * d.aluminiumSide) * (d.cellTop - d.footZ) * (g.epAluminiumThickness - g.epThickness);
+  return plan * g.epThickness + middle;
 }
 
 /**
- * The end plate's two pads: each the plate's outline across `padSpan`, run `padHeight`
- * off the outer face, and the edge chamfer it fills — e²/2 per unit length along the
- * edge, across both corner chamfers and up each side to `padSpan`, less four mitres.
+ * The cap over the aluminium end plate's top band (./pack.ts): a block over the band, less the
+ * band, and less the hand slot's notch through both its walls: the slot's top half, and below it
+ * the slot's length down to the cap's edge.
  */
-export function padPair(g: PackParams, d: PackDims): number {
-  if (!(d.padHeight > 0)) return 0;
-  const [w, c, e, s] = [d.epWidth, g.epCornerChamfer, g.epEdgeChamfer, d.padSpan];
-  const plan = w * s - c * c;
-  const fill = ((e * e) / 2) * (w - 2 * c + 2 * Math.SQRT2 * c + 2 * (s - c)) - 4 * mitre(e);
-  return 2 * (plan * d.padHeight + fill);
+export function capVolume(g: PackParams, d: PackDims): number {
+  const [w, T, c, h] = [d.epWidth, g.epThickness, g.epCapThickness, g.epSlotHeight];
+  const notch = g.epSlotWidth * (d.slotZ - d.cellTop) + ((g.epSlotWidth - h) * h) / 2 + (Math.PI * h * h) / 8;
+  return w * (d.top - d.cellTop) * (T + 2 * c) - w * (d.epHeight - d.cellTop) * T - 2 * c * notch;
 }
 
 /**
- * What stepping the end plate's inner face back by `takeUp` takes, at each corner: the
- * slab `epMargin` wide and `padSpan` deep, `takeUp` into it. Under the inner face's
- * chamfer the slab at depth z is its outline inset by i = e − z: the corner chamfer moves
- * in by i√2, and the triangle it cuts off has legs c − (2 − √2)i.
+ * The cassette (./pack.ts): its section, run its length, less its rods' holes. The section, each
+ * side: the wall beside the cell, up to its lip; the foot and each sleeve outside it; and the block
+ * over the cell's shoulder, from its lip up to the pack's top; and the floor between the walls.
  */
-export function steps(g: PackParams, d: PackDims): number {
-  const [m, s, c, e, u] = [d.epMargin, d.padSpan, g.epCornerChamfer, g.epEdgeChamfer, d.takeUp];
-  if (!(u > 0)) return 0;
-  const q = 2 - Math.SQRT2;
-  // ∫ (m − i)(s − i) − (c − qi)²/2 di, the inset i running from e back to e − u, or 0.
-  const F = (i: number) => m * s * i - ((m + s) * i * i) / 2 + i ** 3 / 3 + (c - q * i) ** 3 / (6 * q);
-  const under = F(e) - F(e - Math.min(u, e));
-  const past = Math.max(0, u - e) * (m * s - (c * c) / 2);
-  return 4 * (under + past);
-}
-
-/**
- * The end plate's rib grid, as `endPlate` finishes it, clear of the bottom pad that
- * buries the vertical ribs' lower ends: its plan, each rib's ends rounded to
- * `epRibEndRadius` (cut plain at the pad), run its height; less the chamfer along its
- * top edges.
- * A chamfer of size c takes c²/2 per unit length of a straight edge, and round an arc
- * the same triangle swept about the arc's axis (Pappus): its centroid c/3 inside a
- * rounded end, c/3 outside a landing's arc. Where two ribs cross, each inside corner
- * takes a further c³/3, the four-sided pyramid the two chamfers' mitre leaves.
- */
-export function ribGrid(g: PackParams, d: PackDims): number {
-  const rects = ribRects(g, d);
-  const vertical = rects.slice(0, g.epRibCountV);
-  const horizontal = rects.slice(g.epRibCountV);
-  const [w, h, r, c, R] = [g.epRibThickness, g.epRibHeight, g.epRibEndRadius, g.epRibChamfer, d.keepoutR];
-  const round = (1 - Math.PI / 4) * r * r;
-  let plan = 0;
-  /** The top edge: its straight run, the rounded ends' angle, and the landings' angle. */
-  let straight = 0;
-  let rounded = 0;
-  let landing = 0;
-
-  for (const [, , , y1] of vertical) {
-    // From the bottom pad, its one rounded end at the top.
-    const y0 = d.padSpan;
-    plan += w * (y1 - y0) - 2 * round;
-    straight += 2 * (y1 - y0 - r) + (w - 2 * r);
-    rounded += Math.PI;
-  }
-  for (const [x0, y0, x1, y1] of horizontal) {
-    plan += w * (x1 - x0);
-    let sides = 2 * (x1 - x0);
-    // Each end at a rod column, either square or on the landing there.
-    for (const x of [x0, x1]) {
-      const rod = d.rodCentres.find(([rx, ry]) => Math.abs(rx - x) < 1e-9 && Math.abs(ry - (y0 + y1) / 2) < R + w / 2);
-      if (!rod) {
-        plan -= 2 * round;
-        sides -= 2 * r;
-        straight += w - 2 * r;
-        rounded += Math.PI;
-        continue;
-      }
-      const below = landingCorner(R, r, y0 - rod[1]);
-      const above = landingCorner(R, r, rod[1] - y1);
-      plan -= discBand(R, y0 - rod[1], y1 - rod[1]) / 2 + below.area + above.area;
-      sides -= below.x + above.x;
-      rounded += below.arc + above.arc;
-      landing += -above.at - below.at;
-    }
-    straight += sides;
-  }
-  const crossings = vertical.flatMap((v) => horizontal.map((hz) => overlap(v, hz))).filter((a) => a > 0);
-  plan -= crossings.reduce((sum, a) => sum + a, 0);
-  straight -= crossings.length * 4 * w;
-
-  const chamfer =
-    (c * c) / 2 * (straight + (r - c / 3) * rounded + (R + c / 3) * landing) + crossings.length * 4 * (c ** 3 / 3);
-  return plan * h - chamfer;
+export function cassetteVolume(g: PackParams, d: PackDims): number {
+  const c = d.cassette;
+  const side = (c.inner - c.outer) * c.lipZ + (c.outer - c.flange) * (c.footZ + 6 * c.sleeve) + (c.lip - c.flange) * (d.top - c.lipZ);
+  const section = 2 * side + (d.epWidth - 2 * c.inner) * g.cassetteFloor;
+  return (section - d.rodCentres.length * circle(d.rodHoleD)) * c.len;
 }
 
 export function volumes(b: BatteryBox) {
@@ -261,22 +173,6 @@ export function volumes(b: BatteryBox) {
   const t = p.plateThickness;
   const s = p.postSize;
 
-  // --- the end plate: the slab less its rod holes, and the rib grid's plan run its height ---
-  const ribs = ribGrid(g, d);
-  const endPlate = epSlab(g, d) - steps(g, d) + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
-  // --- the rails: each one's section run its length, less its rod's hole ---
-  const rl = railLayout(g, d);
-  const wide = rl.cellIn - rl.out;
-  // The hole: its round, and past the chord through the 45° flanks' feet the trapezoid out to the
-  // flat in place of the round's segment there.
-  const [r, k] = [rl.r, rl.r / Math.SQRT2];
-  const rodHole = Math.PI * r * r + (r - k) * (k + r * (Math.SQRT2 - 1)) - segment(r, k);
-  // The top rail: its body round its rod, beside the cells up to its lip's top; its lip; its leg
-  // over that, up to the end plates' tops; and the body's 45° from the lip up to the leg.
-  const leg = rl.legIn - rl.out;
-  const slope = rl.cellIn - rl.legIn;
-  const topRail = rl.len * (wide * (rl.lipTop - rl.topFoot) + (rl.lipIn - rl.cellIn) * g.railTopLip + leg * (rl.legTop - rl.lipTop) + (slope * slope) / 2 - rodHole);
-  const plainRail = rl.len * (wide * 2 * rl.plain - rodHole);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,
@@ -304,13 +200,13 @@ export function volumes(b: BatteryBox) {
   const hole = circle(frame.dims.boltHoleD) * t;
   const cbore = counterboreVolume(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth, p.bridgeLayers, p.bridgeLayerHeight);
   const grooves = frame.wallRects.reduce((sum, r) => sum + area(r), 0) * p.panelGrooveDepth;
-  // Both slots and the channel between them.
-  const pocket = [...b.slotRects, b.channelRect].reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
+  // Each pocket's two slots and the channel between them.
+  const pocketOf = (slots: readonly Rect[], channel: Rect) => [...slots, channel].reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
+  const bottomPocket = pocketOf(b.bottomPocket.slots, b.bottomPocket.channel);
+  const pocket = pocketOf(b.slotRects, b.channelRect);
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
-  const bottomPlate = slab + onTop - nCol * (hole + cbore) - grooves - pocket;
-  // The middle plate's pocket takes the top rails' legs too, each in a slot of its own.
-  const legSlots = b.legSlots.reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
+  const bottomPlate = slab + onTop - nCol * (hole + cbore) - grooves - bottomPocket;
   const middlePlate =
     slab +
     onTop +
@@ -318,7 +214,6 @@ export function volumes(b: BatteryBox) {
     nCol * hex(frame.dims.joinerHexAf) * t -
     2 * grooves -
     pocket -
-    legSlots -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
   const topPlate =
     slab + onBottom - nCol * (hole + cbore) - grooves - b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0);
@@ -349,9 +244,10 @@ export function volumes(b: BatteryBox) {
   const bmsSb175Panel = panel(1, true) - (g.sb175BodyW + 2 * g.sb175PanelClearance) * sb175Tongue.size[1] * notchDepth;
 
   return {
-    endPlate,
-    topRail,
-    plainRail,
+    endPlate: endPlateVolume(g, d),
+    aluminiumEndPlate: aluminiumEndPlateVolume(g, d),
+    endPlateCap: capVolume(g, d),
+    cassette: cassetteVolume(g, d),
     bottomPlate,
     middlePlate,
     topPlate,
@@ -380,7 +276,7 @@ export function volumes(b: BatteryBox) {
     bmsSidePanel: panel(1, false) + grabVolume(b.grab),
     btCover: btCoverVolume(b.btSpec),
     // the pieces, for the fit tests
-    endPlateRibs: ribs,
+    bottomPocket,
     pocket,
   };
 }

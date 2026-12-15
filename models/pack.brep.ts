@@ -1,18 +1,16 @@
 /**
- * The pack, assembled: four cells and five separators clamped between the two end plates
- * by six M6 rods, a washer and a nut on each rod at each plate, the rod flush with the
- * nut; a rail along the stack on each rod keeps the rods off the cells, the top ones over the
- * cells' shoulders holding them down, their legs flush with the end plates' tops; and a busbar
- * bolted across each joint, terminal to terminal. Not a printed part. See ../src/pack.ts and
- * ../src/rail.ts.
+ * The pack, assembled: four cells, each in its cassette, five separators and a shim at each end,
+ * clamped between the two printed end plates by six M6 rods, a washer, disc springs and a nut on
+ * each rod at each end, the rod flush with the nut; a looped busbar bolted across each joint,
+ * terminal to terminal; and the rubber pads on its top that the middle plate bears on. Not a
+ * printed part. See ../src/pack.ts.
  */
 import { asCompound, batteryBox } from '../src/battery-box.js';
 
 const { params: g, pack: d } = batteryBox;
-const beyond = Math.max(d.padHeight, g.rodProtrusion);
 
 export const expected = {
-  bounds: { xMin: 0, xMax: d.epWidth, yMin: -beyond, yMax: d.assemblyLen + beyond, zMin: 0, zMax: d.epHeight },
+  bounds: { xMin: 0, xMax: d.epWidth, yMin: -d.reach, yMax: g.stackLenMax + d.reach, zMin: 0, zMax: d.top + d.padT },
   tolerancePct: 0.01,
 };
 

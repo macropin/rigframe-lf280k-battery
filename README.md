@@ -1,9 +1,9 @@
 # Rigframe LF280K battery
 
 **A rugged 4S LiFePO4 battery built on [Rigframe](https://github.com/macropin/rigframe): four EVE
-LF280K cells clamped between two ribbed end plates by six M6 rods and held down by printed rails
-on the rods, locked in the middle plate, seated in pockets in a two-bay box, with a Daly smart BMS in the bay above them, an Anderson
-SB175 hung under the lid and a hand grab in each long side to lift it by.**
+LF280K cells, each in a printed cassette, clamped between two end plates, printed or aluminium, by
+six M6 rods on disc springs, seated in pockets in a two-bay box, with a Daly smart BMS in the bay
+above them, an Anderson SB175 hung under the lid and a hand grab in each long side to lift it by.**
 
 A whole build, with Rigframe used as a library: every part, a check on every placement, fit cases
 and a bill of materials. [Open it in the browser](https://macropin.github.io/rigframe-lf280k-battery/)
@@ -17,8 +17,7 @@ print.
 | ![The battery assembled: the pack seated in the bottom plate's pocket, six posts up to the middle plate, the BMS on the middle plate in a shorter bay above, the SB175 hung under the top plate and its cables running from it over the BMS, the column bolts' heads in the outer plates' counterbores](media/assembled.png) | ![The battery exploded: the plates and both bays' posts spread apart, the column bolts home in the outer plates and up into the posts, the BMS riding with the middle plate, the SB175 hung under the top plate, and the twelve wall panels slid out of their grooves, one notched for the SB175's nose and lettered with its polarity, the one under it with the rating plate, and the BMS bay's four side panels each with a hand grab](media/exploded.png) |
 
 Everything is built from the parameters in [`battery-box.ts`](src/battery-box.ts); the pack —
-cells, separators, end plates and rods — is in [`pack.ts`](src/pack.ts), and the rails that hold
-the cells down, and the rods off them, in [`rail.ts`](src/rail.ts).
+cells, cassettes, separators, end plates and rods — is in [`pack.ts`](src/pack.ts).
 
 <details>
 <summary><b>Contents</b></summary>
@@ -55,10 +54,11 @@ something, take the tougher one, unless it costs much more in weight, print time
 build and take apart.
 
 - **Everything inside is held.** The pack is captive in its pockets on every axis, each end plate
-  in a slot of its own ([The pack pocket](#the-pack-pocket)); the cells stand on the bottom plate,
-  the top rails hold them down, locked in the middle plate, and every rail keeps its rod off them
-  ([The pack](#the-pack)). The BMS is bolted to the middle plate, the SB175 to the
-  top plate, and the Bluetooth adapter is held in its pocket by its cover.
+  in a slot of its own, the middle plate bearing down on it through rubber pads
+  ([The pack pocket](#the-pack-pocket)); each cell stands in a cassette on the rods, which holds it
+  down and keeps the rods off it, and disc springs under the nuts keep the preload on
+  ([The pack](#the-pack)). The BMS is bolted to the middle plate, the SB175 to the top plate, and
+  the Bluetooth adapter is held in its pocket by its cover.
 - **The frame carries the load.** Each column is screwed together end to end through its joiner
   ([Fastening](#fastening)), with a mid-span post each long side for the pack's weight. A hand grab
   bears on the top plate, which takes the lift into the columns, and each panel's lips hold its
@@ -69,8 +69,9 @@ build and take apart.
 - **Every cable has a route**, clear of everything round it and bent no tighter than it may
   ([The wiring](#the-wiring)).
 
-**Its weak spots**: each rail's wall between its rod and the cells is thin, `rodBatteryClearance`
-less the hole's play and `railClearance`; and a printed end plate creeps under the preload
+**Its weak spots**: each cassette's wall between a rod and its cell is thin, `rodBatteryClearance`
+less the hole's play and `cassetteClearance`; and a printed end plate creeps under the preload,
+which the springs follow but do not stop: aluminium end plates are the fix
 ([The pack](#the-pack)).
 
 ## The parts
@@ -81,11 +82,11 @@ the longest, are kept to it by `packMarginLow` and `packMarginHigh`.
 
 | Model | Qty | What it is |
 | --- | ---: | --- |
-| [`end-plate`](models/end-plate.brep.ts) | 2 | The pack's compression plate, ribbed on its outer face — print ribs up |
-| [`top-rail`](models/top-rail.brep.ts) | 2 | Holds the cells down: along the stack on a top rod, its lip over the cells' shoulder, its leg up into a slot in the middle plate — the same part each side, turned end for end; print it on its outboard face |
-| [`plain-rail`](models/plain-rail.brep.ts) | 4 | Keeps a middle or bottom rod off the cells: along the stack on it — print it on its outboard face |
+| [`end-plate`](models/end-plate.brep.ts) | 2 | The pack's compression plate, ribbed on its outer face, a pocket round each rod's springs and nut — print ribs up. Not with aluminium end plates |
+| [`end-plate-cap`](models/end-plate-cap.brep.ts) | 2 | Only with aluminium end plates (`epAluminium`): over each one's top band, where the middle plate's pocket holds it — print it on its top |
+| [`cassette`](models/cassette.brep.ts) | 4 | Holds a cell on the rods: its floor under the cell, a lip over each shoulder, a sleeve round each rod — print it on its end |
 | [`bottom-plate`](models/bottom-plate.brep.ts) | 1 | The pack pocket in its top face; the column heads counterbored underneath |
-| [`middle-plate`](models/middle-plate.brep.ts) | 1 | The pack pocket underneath, a slot in it for each top rail's leg; a hex hole at each column for its joiner to pass; the BMS's mounting and cable holes — print it turned over, pocket up |
+| [`middle-plate`](models/middle-plate.brep.ts) | 1 | The pack pocket underneath; a hex hole at each column for its joiner to pass; the BMS's mounting and cable holes — print it turned over, pocket up |
 | [`top-plate`](models/top-plate.brep.ts) | 1 | The column heads counterbored on top; the two holes the SB175 hangs from |
 | [`post`](models/post.brep.ts), [`mid-post`](models/mid-post.brep.ts) | 4, 2 | The pack bay's rounded corner posts and its mid-span posts, one each long side |
 | [`bms-post`](models/bms-post.brep.ts), [`bms-mid-post`](models/bms-mid-post.brep.ts) | 4, 2 | The same two posts at the BMS bay's height |
@@ -93,8 +94,9 @@ the longest, are kept to it by `packMarginLow` and `packMarginHigh`.
 | [`bms-end-panel`](models/bms-end-panel.brep.ts), [`bms-sb175-panel`](models/bms-sb175-panel.brep.ts), [`bms-side-panel`](models/bms-side-panel.brep.ts) | 1, 1, 4 | The BMS bay's wall panels: the end panel at the connector end notched for the SB175's nose and pocketed for its marks, the one at the far end with a pocket for the Bluetooth adapter — print it pocket down — and each side panel with a hand grab, ribbed up to the top plate |
 | [`pack-rating-lettering`](models/pack-rating-lettering.brep.ts), [`bms-sb175-lettering`](models/bms-sb175-lettering.brep.ts) | 1, 1 | The rating plate and the SB175's marks, each filling its pocket in its panel flush — print each with its panel, in a second colour ([The lettering](#the-lettering)) |
 | [`bt-cover`](models/bt-cover.brep.ts) | 1 | Screwed over the Bluetooth adapter's pocket, a window in it to press its button through — print it countersinks up |
+| [`aluminium-end-plate`](models/aluminium-end-plate.brep.ts), [`machined-end-plate`](models/machined-end-plate.brep.ts) | — | Cut, not printed: the optional aluminium end plates, flat from 8 mm sheet (preferred) or machined from 12 mm plate ([The end plates](#the-end-plates)) |
 | [`bms`](models/bms.brep.ts) | — | Bought in: the BMS, modelled to place it and its cables |
-| [`pack`](models/pack.brep.ts), [`pack-exploded`](models/pack-exploded.brep.ts) | — | Views: the pack, and the pack spread along its length |
+| [`pack`](models/pack.brep.ts), [`pack-aluminium`](models/pack-aluminium.brep.ts), [`pack-exploded`](models/pack-exploded.brep.ts) | — | Views: the pack, with printed end plates and with flat aluminium ones, and the pack spread along its length |
 | [`assembled`](models/assembled.brep.ts), [`exploded`](models/exploded.brep.ts) | — | Views: the battery, panels left out so the frame shows; and spread apart, panels, bolts and joiners and all |
 
 ## The viewer
@@ -171,86 +173,91 @@ plates clamp.
 
 ## The pack
 
-| End plate | The pack | Spread along its length |
+| The pack | With aluminium end plates | Spread along its length |
 | --- | --- | --- |
-| ![The end plate: a slab with chamfered corners and a rib grid on its outer face, three vertical ribs and seven horizontal, their tops chamfered and their ends rounded, the vertical ribs running down into a pad along its bottom edge, a second pad along its top edge, the horizontal ribs stopped short of six flat landings round the rod holes down its two sides, the band across its top otherwise flat](media/end-plate.png) | ![The pack: four cells and five separators between the two end plates, six rods through both plates, a washer and a nut on each rod at each plate, the rod flush with the nut, a rail along the stack on each rod down each side, the top ones' lips over the cells' shoulders, and a copper busbar across each joint, terminal to terminal, a bolt head on each terminal](media/pack.png) | ![The pack spread along its length: an end plate, the cells and separators, the other end plate, the rods between them, the washers and nuts pulled off the rods' ends, the rails slid out sideways off the rods, and the busbars and their bolt heads lifted off the terminals](media/pack-exploded.png) |
-
-| Top rail | Plain rail |
-| --- | --- |
-| ![The top rail, as it prints, on its outboard face: a bar the stack's length round the top rod's hole, its leg lying flat along one edge, the bar leaving it at 45°, and its lip standing up along the other](media/top-rail.png) | ![The plain rail, as it prints, on its outboard face: a square bar the stack's length, a rod's hole through it](media/plain-rail.png) |
+| ![The pack: four cells in their cassettes between two ribbed printed end plates, six rods through both plates and every cassette, a nut on each rod's end in a pocket in the plate's side band, a hand slot through each end plate's top band, a looped copper busbar across each joint, a bolt head on each terminal, and black rubber pads on the cassettes' lips and along the end plates' tops](media/pack.png) | ![The same pack with flat aluminium end plates, each under a grey printed cap over its top band, the nuts on the plates' flat outer faces](media/pack-aluminium.png) | ![The pack spread along its length: an end plate, the cells, separators and cassettes, the other end plate, the rods between them, each rod's washer, disc springs and nut pulled off its ends, and the busbars, their bolt heads and the pads lifted off the top](media/pack-exploded.png) |
 
 EVE's datasheet clamps a cell at 300 ± 20 kgf to measure its thickness: that is the pack's
 target preload. It is carried through the stack in series and shared by six rods, about 490 N
-each, well inside an M6's capacity — so the end plate's stiffness, not the rods' strength, is
-what the design is driven by.
+each, well inside an M6's capacity — so the end plates' stiffness, not the rods' strength, is what
+the design is driven by. Each rod carries a washer, `rodDiscCount` disc springs stacked
+alternately and a nut at each end (`rodWasherD`, `rodDiscD`, `rodNutAf`, all drawn), so the
+preload holds as the cells breathe and anything creeps, and stands `rodProtrusion` proud of its
+landing, so it reaches through the nut. Every rod hole is a plain clearance hole.
 
-**The end plates take up what the cells leave.** The box and its pocket are sized for the longest
-stack between the end plates (`stackLenMax`), and a shorter one sits centred in the pocket. Each
-end plate has a pad along its bottom and top edges, where it seats in the pockets, as deep as they
-are (`packPocketDepth`). A pad stands off the outer face by the rib grid's height and half what the
-stack is short; in the same bands, beside the cells, the inner face is stepped back by as much. So
-in the pockets each end plate is the same whatever the cells, pad face to stepped face, and the
-pocket holds it at both (see [the pack pocket](#the-pack-pocket)). The slab, the ribs and the box
-are the same whatever the cells; the rods are cut to the stack. The box can be printed before the cells are in
-hand; the end plates wait until they are measured. To leave room for a cell that swells, or a
-thicker replacement, set `cellThickness` a little over what you measure and make up the difference
-with a spare separator at each end.
+**The stack is always made up to its longest.** The box, its pockets and the rods are sized for
+the longest stack between the end plates (`stackLenMax`). A shorter one is made up to it by a shim
+at each end, a spare separator or as many as it takes: the bill of materials gives the thickness.
+So the end plates stand in the same place, and the rods are the same length, whatever the cells:
+the box can be printed and the rods cut before the cells are in hand. To leave room for a cell
+that swells, or a thicker replacement, set `cellThickness` a little over what you measure.
 
-**The end plate is as wide as the rods need, and the cell stands on its bottom edge.** Across
-the plate, from the cell's edge outwards: `rodBatteryClearance` of air, the rod, then the nut's
-landing — its across-corners radius from `rodNutAf` and a `rodNutWall` round it — to the plate's
-edge. The plate's margin and the rods' inset are both worked out from that one sum, so they
-cannot drift apart. Up the plate, the cell sits flush with its bottom edge, and the plate runs
-`epTerminalClearance` above the cell's terminals for the busbars to clear.
+**Each cell stands in a cassette on the rods.** A printed tray round the cell's sides and
+underside: its floor under the cell (`cassetteFloor`), a lip over each shoulder (`cassetteLip`),
+short of the terminals, and a sleeve round each rod, so no rod can rub through a cell's wrap. The
+cell has `cassetteClearance` beside its walls and under its lips. Each cassette is `cassetteEnd`
+short of its cell's faces at each end, so it never takes the preload: the end plates bear on the
+cells, through the separators and shims, never on the cassettes. In the box the cassettes stand
+in the bottom plate's pocket and the middle plate bears down on a rubber pad over each lip: the
+plates hold the cells up and down, and the cassettes hold them across, off the rods. Print each
+on its end, as modelled.
+
+| Cassette | Cap, for an aluminium end plate |
+| --- | --- |
+| ![The cassette as it prints, on its end: a floor and two walls, a sleeve round each of the three rods down each wall, and a lip standing out over each of the cell's shoulders at the walls' far edges](media/cassette.png) | ![The cap as it prints, on its top: a channel the end plate's width, its two walls standing up, cut down between them where the end plate's hand slot passes](media/end-plate-cap.png) |
+
+**The end plate is as wide as the rods need.** Across the plate, from the cell's edge outwards:
+`rodBatteryClearance` of air, the rod, then the nut's landing — its across-corners radius from
+`rodNutAf` and a `rodNutWall` round it — to the plate's edge. The plate's margin and the rods'
+inset are both worked out from that one sum, so they cannot drift apart. Up the plate, the cell
+stands on its cassette's floor, and the plate runs `epTerminalClearance` above the cell's
+terminals for the busbars to clear. A hand slot through its top band (`epSlotWidth`,
+`epSlotHeight`) lifts the pack by.
 
 **The rods run down the plate's two sides**, three a side, `rodSpacing` apart and centred on the
-cell's height (`rodLayout` in [`pack.ts`](src/pack.ts)): the top and bottom ones near the cells'
-top and bottom, where their rails hold the cells. Each rod's inset fixes it
-clear of the cells along the whole stack, whatever its height. Every rod hole is a plain
-clearance hole: the nut and its washer sit on the flat outer face, with no pocket. Both are drawn
-(`rodWasherD`, `rodWasherT`, `rodNutT`, the nut `rodNutAf` across the flats), and each rod stands
-`rodProtrusion` proud of its plate: at least its washer and nut, so it reaches through the nut.
+cell's height (`rodLayout` in [`pack.ts`](src/pack.ts)). Each lands `epThickness` out from its
+plate's inner face, printed or aluminium alike: that is what lets the end plates swap on the same
+rods.
 
-**The rib grid** is `epRibCountV` vertical and `epRibCountH` horizontal ribs on the outer face,
-plain walls off a flat face, so it prints without support. It covers the cells' height and stops
-short of the terminal band, and every rib stops short of each rod's nut landing, whatever the
-counts, so a nut always seats flat. Each rib's top edges carry an `epRibChamfer`, mitred where
-two ribs cross, and its ends are rounded in plan to `epRibEndRadius`, the chamfer running round
-them. The vertical ribs run down into the bottom pad, which fills the plate edge's chamfer
-(`epEdgeChamfer`) under it, so there is no gap beneath them.
+**Flexible busbars** are bolted across the joints, a cell's terminal to the next's, each standing
+up in a loop over its joint (`stackBusbarLoopR`) so it gives as the cells breathe, and no taller
+over the terminals than the cables are routed over (`stackBusbarHeight`).
 
-**Six rails hold the cells down, and the rods off them** ([`rail.ts`](src/rail.ts)): the rods
-clamp the stack along its length, but nothing else stops a cell rising; and a bare rod beside the
-cells could rub through their wrap and short them. A rail runs along the stack on each rod,
-between the end plates, its rod through it, `railClearance` off the cells and `railEndClearance`
-off the end plates: the end plates bear on the cells, never on the rails, even if the stack clamps
-shorter than modelled, the end plates bend in at the rods or a rail prints long. The top
-rail lies on the cells' shoulder, its lip `railTopLip` thick over their top edge and short of
-their terminals, and bears up on its rod through `railJaw` under it. Its leg, `railLeg` thick,
-stands up its outboard face to the end plates' tops, the body leaving it at 45°, into a slot in
-the middle plate (see [the pack pocket](#the-pack-pocket)): a cell can rise only as far as the hole
-is wider than the rod, and the rail no further than the middle plate, which holds it across the
-box. The middle and bottom rails are one plain rail, `railWall` over and under its rod, that only
-covers it: the cells stand on the bottom plate, so the box's plates, not the rods, hold them up and
-down.
+### The end plates
 
-**Each rod's hole is closed toward the cells**: round, but flat on their side, where 45° flanks off
-the round reach the hole's radius. Between the rod and the cells the wall is `rodBatteryClearance`
-less the hole's play and `railClearance`; to leave it as thick as it can be, the rods stand as far
-out as their nuts allow beside the posts (`rodNutWall`, `postNutGap`). Print the rails with walls
-enough to come out solid.
+| Printed | Flat aluminium, 8 mm (preferred) | Machined aluminium, 12 mm |
+| --- | --- | --- |
+| ![The printed end plate, ribs up: a slab with a band down each side, three pockets in each open to its side edge, a grid of ribs between the bands, and a thicker band across its top with the hand slot through it](media/end-plate.png) | ![The flat aluminium end plate: a plain rounded rectangle with six rod holes down its sides and the hand slot near its top](media/aluminium-end-plate.png) | ![The machined aluminium end plate: the same outline, a raised panel over the cells' face, milled back round its edges and across its top band](media/machined-end-plate.png) |
 
-**A rail and its twin across the pack are one part**, turned end for end: print two top rails and
-four plain ones. Each prints on its outboard face, the top rail's leg flat on the bed and its lip
-standing up from it. None needs supports: only over its hole does anything bridge, no wider than
-the hole's flat. Stack the
-cells between the end plates, hold each rail in its place beside them, and push its rod through
-the end plates and the rail.
+**The printed end plate is the default**, so the whole pack prints. Its slab is `epThickness`;
+on its outer face a band down each side with a pocket round each rod's washer, springs and nut
+(`epPocketD`), open to the side edge so a socket fits; between the bands `epRibCountV` vertical
+and `epRibCountH` horizontal ribs, `epRibHeight` off the slab, as far out as the box leaves room.
+Its top band stands `epCapThickness` further out than the slab, as thick as an aluminium plate
+under its cap, so the two seat in the middle plate's pocket alike. Plain walls off a flat face:
+it prints ribs up without supports.
 
-⚠ **A printed end plate is a prototype**: reacting the preload for the pack's life is marginal
-for FDM plastic, which creeps under a sustained load and is weakest across its layers. A
-machined or laser-cut plate — aluminium or plywood — is a change of parameters: set
-`epRibCountV` and `epRibCountH` to 0 and thin `epThickness`.
+⚠ **A printed end plate is a starting point**: FDM plastic creeps under a sustained load and is
+weakest across its layers. The disc springs keep the preload on as it creeps, but check the nuts
+now and then, and move to aluminium end plates for a pack in service.
+
+**Aluminium end plates are the upgrade** (`epAluminium`), each under a printed cap
+(`end-plate-cap`) over its top band, where the middle plate's pocket holds it. They take the
+same box, the same pockets and the same rods, springs and nuts: start with a fully printed pack
+and swap only the end plates later. Two are modelled, by `epAluminiumThickness`:
+
+- **The flat plate, 8 mm, is the preferred one: the better buy for what it does.** Cut from 6061
+  or 6082 sheet, laser, waterjet or router: its outline, its rod holes and its hand slot, nothing
+  machined across its faces. It is already far stiffer than the printed plate.
+- **The machined plate, 12 mm, is stiffer, for the cost of the machining.** Cut from 12 mm plate
+  and milled back to 8 mm round its edges, for its rods' landings, the pockets and its cap, its
+  middle left thick: set `epAluminiumThickness` to 12.
+
+Stiffness goes as the cube of thickness, so the machined plate's middle is over three times as
+stiff. By a rough beam estimate, under the full preload the flat plate bows about 0.35 mm across
+its middle and the machined one about 0.1 mm: both small beside the cells' own ±1 mm in thickness,
+so the machining buys little for what it costs. `make export MODEL=aluminium-end-plate`, or
+`machined-end-plate`, writes the plate as STEP and STL for the cutter.
 
 ## The box
 
@@ -264,15 +271,16 @@ it. Its size is the pack's, worked out in [`design()`](src/battery-box.ts) rathe
 - **`boxWidth`** is the end plate's width and, either side, a post and `postPackGap`. The pack
   clears every post across the box, the corner posts included. `postPackGap` is the least the
   pocket allows, its edge at the posts' faces. Pushed against its pocket wall, the pack keeps each
-  rod `postRodGap` off the posts, and its nuts and washers `postNutGap`.
-- **`boxDepth`** is the pack from rod tip to rod tip, with its longest stack, and `packMarginLow` /
-  `packMarginHigh` at its ends. Since the pack clears every post across the box, a post's place along it does not matter:
+  rod `postRodGap` off the posts, and its nuts, washers and disc springs `postNutGap`.
+- **`boxDepth`** is the pack as far as it reaches past each end plate, the printed plate's ribs or
+  the rods' tips, with its longest stack, and `packMarginLow` / `packMarginHigh` at its ends. It is
+  the same for either end plates. Since the pack clears every post across the box, a post's place along it does not matter:
   the end plates stand right beside the corner posts, and the depth takes no post at all.
 - **`boxHeight`** is the bottom plate, the pack bay, the middle plate, the BMS bay
-  (`bmsBayHeight`) and the top plate. The pack bay is the end plate's height less the two pocket
-  depths, plus the pocket clearance top and bottom.
+  (`bmsBayHeight`) and the top plate. The pack bay is the pack's height and its pads
+  (`packPocketPadT`), less the two pocket depths.
 
-As built, the box is 250.4 × 338.5 × 323.5 mm, with a 217.5 mm pack bay and a 58 mm BMS bay.
+As built, the box is 250.4 × 338.5 × 328.5 mm, with a 222.5 mm pack bay and a 58 mm BMS bay.
 
 The plates are the stock 8 mm and the pocket's depth again (`plateThickness`), so a full 8 mm
 stays under each pocket's floor. There is a mid-span post on each long side (`postsAlongDepth`):
@@ -308,27 +316,25 @@ plate is the library's `middle` plate, its column holes cut hex here.
 
 | Bottom plate | Middle plate, from beneath |
 | --- | --- |
-| ![The bottom plate: the pack pocket in its top face, a slot across each end for the end plates and a narrower channel between them for the cells, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate from beneath: the same stepped pocket in its underside, a slot either side of its channel for the top rails' legs, a hex hole at each column, the BMS's four mounting holes, the B+ hole, the B−'s slot and the balance hole opening into it](media/middle-plate.png) |
+| ![The bottom plate: the pack pocket in its top face, a slot across each end for an end plate's foot and a channel between them for the cassettes, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate from beneath: the same pocket in its underside, its slots wider for the end plates' top bands, a hex hole at each column, the BMS's four mounting holes, the B+ hole, the B−'s slot and the balance hole opening into it](media/middle-plate.png) |
 
-**The pack is captive, with nothing fastened to it.** A pocket the pack's footprint is cut
-`packPocketDepth` into the bottom plate's top face and the middle plate's underside; the pack
-drops into the one and the other comes down over it. It is held on every axis, and needs no
+**The pack is captive, with nothing fastened to it.** A pocket is cut `packPocketDepth` into the
+bottom plate's top face and the middle plate's underside. The pack drops into the one and stands
+on its floor; the other comes down over it and bears on it through rubber pads, `packPocketPadT`
+thick as it squeezes them, on each cassette's lips and along each end plate's top. The pads take
+up what the prints are out by; were they crushed flat, the printed end plates' ribs would stop the
+pack `packPocketClearance` short of the middle plate. It is held on every axis, and needs no
 cradle.
 
 **Each end plate is captive in a slot of its own.** The pocket is as wide as the end plates only
-where they land, at each end, and narrows between them to a channel as wide as the cells, the same
-on both plates. Each slot's end wall bears on the end plate's pad across its width, and the step
-to the channel on its inner face beside the cells, so each end plate is held both ways along the
-pack, not only the pack as a whole. The slots are sized for the longest stack; a shorter stack's
-end plates are stepped back beside the cells to meet them. A `packPocketClearance` runs all round,
-top and bottom included: the pack drops in without force, and floats that far off each pocket's
-floor.
-
-**The top rails are locked in the middle plate.** Its pocket has a slot either side of the
-channel for a top rail's leg, which stands up flush with the end plates' tops, `packPocketClearance`
-all round: from one end plate's slot to the other's, so it is the same whatever the stack. The
-middle plate bears on the legs as it does on the end plates, and holds each rail across the box;
-the plate left between a slot and the channel keeps the step each end plate is held by.
+where they land, at each end, and narrows between them to a channel as wide as the cassettes, so
+each end plate is held both ways along the pack, by the slot's end wall and the step to the
+channel, not only the pack as a whole. The bottom plate's slots take the end plates' feet,
+`epThickness` thick; the middle plate's take their top bands, as thick as an aluminium plate under
+its cap, its step `epCapThickness` further in where the cap wraps the plate's inner face. The pack
+is the same length, its end plates in the same place, whatever its cells or end plates, so the
+pockets are the same. A `packPocketClearance` runs round every wall: the pack drops in without
+force.
 
 ## The BMS bay
 
@@ -550,15 +556,15 @@ for it, 38 across, is a tight fit. Its plug is measured off that holder.
 - ⚠ **`columnBoltLength`, `bmsColumnBoltLength` and `joinerLength` are what you buy**: set them to
   the screws and joiners in hand, and the box checks they meet in the joiner.
 - ⚠ **Measure the cells clamped**, at the state of charge they will be assembled at, and set
-  `cellThickness` before printing the end plates: their pads are sized from it. The box is not.
-- ⚠ **Print an end plate first**, and check the rods and their spacing against the cells.
-- ⚠ **Check the busbars clear the top rails' lips**: each lip stops a millimetre short of the
-  terminals' bosses, `railTopLip` over the cells' tops, so a busbar more than a millimetre wider
-  than the bosses each side would rest on it.
+  `cellThickness`: the shims are cut from it. The box, the end plates and the rods are not.
+- ⚠ **Measure the cells' width and height**, and print a cassette first: it is sized to the cell,
+  `cassetteClearance` all round, and check the rods and their spacing against it.
+- ⚠ **Check the busbars clear the cassettes' lips**: each lip stops short of the terminals'
+  bosses, so a busbar much wider than the bosses would rest on it.
 - ⚠ **Print the middle plate first**, and check the BMS on its holes and its cables through the
   pass-throughs.
 - ⚠ **Check the middle plate and an end plate together**: the end plate in the pocket, at its
-  clearance.
+  clearance, and the pads squeezed under it.
 - ⚠ **Set the ratings to the cells and BMS in hand** (`cellVoltage`, `cellCapacityAh`,
   `cellChargeVoltage`, `cellCutoffVoltage`, `cellChargeTempMin`, `bmsCurrent`) before printing the
   lettered panels: the rating plate says what they are, and the BMS's settings must agree with it.
@@ -575,10 +581,14 @@ for it, 38 across, is a tight fit. Its plug is measured off that holder.
 ## Checks and tests
 
 `design(overrides, frameOverrides)` builds the battery from its parameters and checks every
-placement first: the cells and their stack, the rods and their landings, the rib grid; the
-rails round their rods, the holes closed beside the cells and outboard, clear of each other, the
-lips short of the terminals, the top ones' 45° under the middle plate and their legs' slots apart
-from the channel, the bottom ones over the bottom plate; the pocket clear of the posts, the grooves and the plate's edge; the hand grabs clear of the posts, their
+placement first: the cells and their stack, made up to `stackLenMax`, and each busbar's loop clear
+of the terminals; the rods and their landings, each rod's washer, disc springs and nut inside its
+pocket; the printed end plate's bands, ribs, corners and hand slot; the aluminium plate no thinner
+than the landings; the cassettes round their cells and rods, their sleeves clear of each other,
+their feet and their lips, their lips short of the terminals, and each short of its cell's faces
+and clear of the end plates' caps; the pack and its pocket
+clear of the posts, the grooves and the plate's edge, and each rod's hardware clear of the posts;
+the hand grabs clear of the posts, their
 ribs with room under the top plate, and their cups over the middle plate and clear of the BMS, the
 SB175 and the Bluetooth adapter's cup; the BMS's case, brackets, holes,
 cables, studs and socket on the unit, the BMS clear of the posts and in its bay; every hole in the
@@ -591,7 +601,7 @@ pocket deeper than its panel, the cover's window narrower than the adapter, its 
 the pocket and the window and with room to bite, and the cup in the bay, on its panel, clear of
 the posts, the lips and the BMS; the cells' ratings in order, and the lettering no deeper than
 half its panel; the pack's two ends on the BMS's P−
-side; the busbars and their bolt heads no taller than `stackBusbarHeight`; each heavy cable's route, as long as its lead or cut to it, bent no tighter than it may and
+side; the busbars, their loops and their bolt heads no taller than `stackBusbarHeight`; each heavy cable's route, as long as its lead or cut to it, bent no tighter than it may and
 clear of everything round it. A change that breaks one throws a `DesignError` naming the parameter
 to change. The lettering's lines are checked when it is first set, as that needs its fonts.
 
@@ -599,8 +609,8 @@ to change. The lettering's lines are checked when it is first set, as that needs
 
 | File | Checks |
 | --- | --- |
-| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, through both end plates; the landings flat and on the plate; the terminal band flat; the slab's corner chamfers and each rib's chamfer and rounded ends, probed from both sides; the pads `padHeight` off the face and `padSpan` deep, the edge chamfer filled under them, and the inner face stepped back `takeUp` beside the cells, probed from both sides; the end plate's closed form, whatever its ribs, pads, corners and edges; a washer and a nut on each rod's end, on its landing, the rod flush with the nut; the stack between the plates, nothing running into anything; a shorter stack raising the pads by half what it leaves, the pack as long pad to pad; a rail on each rod each side, between the end plates and `railEndClearance` off them, `railClearance` off the cells, probed from both sides, its hole on its rod and closed toward the cells; the top rails on the cells' tops, their lips `railTopLip` thick and a millimetre short of the terminals, clear of the busbars; each top rail lifted past its play meeting its rod; their legs `railLeg` thick up to the end plates' tops, the body leaving each at 45°, probed along it; the middle and bottom rails the one plain rail, `railWall` over and under its rod; each, laid as it prints, standing layer on layer, only over its hole anything bridging or standing out, no wider than the hole's flat; a rail and its twin one part; each rail's closed form; a busbar across each joint on its two terminals, `stackBusbarThickness` thick, the sides alternating and the pack's two ends left free, a bolt head on each terminal over it; every pack check, passing and failing with its own message |
-| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts and washers `postNutGap`, the pack pushed against either pocket wall; the pack floating `packPocketClearance` off each pocket floor and wall, each end plate off the step to the channel and the cells off the channel's sides, probed both ways; the top rails' legs in their slots in the middle plate, `packPocketClearance` off their walls and ceiling, pushed up or across the box, each slot from one end plate's slot to the other's, apart from the channel; a bolt clean up every column; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner centred between them, the joiner able to pass the whole column and through the middle plate, all clear of the plates and posts, fitted and exploded; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts down through its brackets and the middle plate, their nuts clear of the pack; the B+ hole past its connector end, two bends to -x of the SB175's +, the B−'s slot beside its case in line with its B−, both at -x; its balance hole in line with its socket; its cables dropping clear of the end plates; no two holes in the middle plate meeting; the heavy cables: the pack's ends on the P− side, each cell's terminals taken once, the busbars drawn inside the blocks the cables are routed round, each lead leaving its boot turned round and as long as it is, the B− at most `bmsCableSlack` shorter, each bent no tighter than it may, its lug on what it is bolted to, the SB175's two out of its housing's rear onto the BMS, and each, as a solid, clear of the plates, posts, panels, pack, busbars, the BMS, its nuts, the SB175 and the others but where two lugs are bolted together, riding with the middle plate; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; a hand grab in the middle of each of the BMS bay's side panels, its pocket probed to its size, its floor, its roof and its edge's chamfer at 45°, floor and roof meeting at a ridge, only its cup's ridge past the posts, over the middle plate and clear of the BMS, the SB175, the Bluetooth adapter and the cables, its ribs bearing on the top plate as the panel's top edge does on its groove's floor; the SB175 hung under the top plate, flush with the box's end, clear of the posts, the panels and the BMS, its nose through the notched end panel and the far one plain, its bolts through the plate into it, the longest short of its underside; the Bluetooth adapter in its pocket in the far end panel, clear of it and its cover, held by its seat, the cover and the pocket's wall each past its fit, its button under the window, its plug, end on, through the exit, the seat at 45° and open through the cup's back, the cover's screws through countersunk holes into pilot holes the cup's depth, the cover flush with the box's end, and it and its cover clear of all else; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it, its pocket and its legs' slots as they are, its end plates held in the same slots; the bill of materials, the SB175's bolts and the Bluetooth adapter's cover screws measured and the SB175's cables measured along their routes |
+| [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, clean through both end plates, printed or aluminium, and every cassette; a washer on each landing `epThickness` out from the end plate's inner face, `rodDiscCount` disc springs bearing on each other and a nut, the rod flush with the nut and the same rod whichever end plates; the printed end plate's pockets open to its side edge, its bands and ribs `epRibHeight` off the slab, its top band, rounded corners and hand slot, probed from both sides; the aluminium end plate flat, or machined back round its edges to `epThickness`, and the cap over its top band; the cassette, one to each cell, short of its faces, its cell on its floor, `cassetteClearance` off its walls and under its lips, its wall between each rod and the cell, its foot and its top, probed from both sides; the end plates, the cap and the cassette each printing without supports; the stack made up to `stackLenMax` by its shims, thinner cells leaving the pack and its rods as they are; nothing in the pack running into anything else, whichever its end plates; a looped busbar across each joint on its two terminals, the sides alternating and the pack's two ends left free, a bolt head on each terminal over it; the pads on the cassettes' lips and the end plates' tops; each part's closed form, as built and otherwise; every pack check, passing and failing with its own message |
+| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts, washers and disc springs `postNutGap`, the pack pushed against either pocket wall; the pack standing on the bottom pocket's floor, its pads on the middle pocket's ceiling, `packPocketClearance` off each pocket wall, each end plate off the step to the channel and the cassettes off the channel's sides, probed both ways; a pack of aluminium end plates, flat or machined, in the same box, pockets and rods, as captive; a bolt clean up every column; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner centred between them, the joiner able to pass the whole column and through the middle plate, all clear of the plates and posts, fitted and exploded; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts down through its brackets and the middle plate, their nuts clear of the pack; the B+ hole past its connector end, two bends to -x of the SB175's +, the B−'s slot beside its case in line with its B−, both at -x; its balance hole in line with its socket; its cables dropping clear of the end plates; no two holes in the middle plate meeting; the heavy cables: the pack's ends on the P− side, each cell's terminals taken once, the busbars drawn inside the blocks the cables are routed round, each lead leaving its boot turned round and as long as it is, the B− at most `bmsCableSlack` shorter, each bent no tighter than it may, its lug on what it is bolted to, the SB175's two out of its housing's rear onto the BMS, and each, as a solid, clear of the plates, posts, panels, pack, busbars, the BMS, its nuts, the SB175 and the others but where two lugs are bolted together, riding with the middle plate; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; a hand grab in the middle of each of the BMS bay's side panels, its pocket probed to its size, its floor, its roof and its edge's chamfer at 45°, floor and roof meeting at a ridge, only its cup's ridge past the posts, over the middle plate and clear of the BMS, the SB175, the Bluetooth adapter and the cables, its ribs bearing on the top plate as the panel's top edge does on its groove's floor; the SB175 hung under the top plate, flush with the box's end, clear of the posts, the panels and the BMS, its nose through the notched end panel and the far one plain, its bolts through the plate into it, the longest short of its underside; the Bluetooth adapter in its pocket in the far end panel, clear of it and its cover, held by its seat, the cover and the pocket's wall each past its fit, its button under the window, its plug, end on, through the exit, the seat at 45° and open through the cup's back, the cover's screws through countersunk holes into pilot holes the cup's depth, the cover flush with the box's end, and it and its cover clear of all else; each part's closed form ([`volumes.ts`](src/volumes.ts)); every box check; the box sized for the longest stack, a shorter one leaving it, its pockets, its end plates and its rods as they are; the bill of materials, the printed or the aluminium end plates, the shims only where the stack is short, the SB175's bolts and the Bluetooth adapter's cover screws measured and the SB175's cables measured along their routes |
 | [`bms.test.ts`](tests/bms.test.ts) | The BMS ([`bms.ts`](src/bms.ts)): its size; on its brackets, off the plate between them; its mounting holes through its brackets beside its case, `bmsHoleSpacingW` by `bmsHoleSpacingL`, `bmsHoleEndOffset` in from its connector end; its B− and P− cables turned round, out of its boots' cut-off far corners towards its far end, `bmsCableXOff` either side; its balance socket at -x; its leads on its B− side; the stud each cable is bolted to, its two reaches the one lead, and its length either way; without its cables' roots, they stop at its boots, and nothing past its near bracket; its blocks holding all of it but its thin leads; its fins |
 | [`sb175.test.ts`](tests/sb175.test.ts) | The SB175's housing ([`sb175.ts`](src/sb175.ts)): the datasheet's size; its nose clear of its base, flush with its top; its mounting holes right through it, `sb175RearOffset` from its rear, an M6 nut dropping into the pocket over each; a contact cavity and a cable entry in each lobe; the ribs; + on the lobe at -x |
 | [`lettering.test.ts`](tests/lettering.test.ts) | The lettering ([`lettering.ts`](src/lettering.ts), [`typeset.ts`](src/typeset.ts)): an outline's area, worked from its curves, the kernel's; a glyph the font lacks, a line too long for its window and one on a keep-out each refused by name; the figures the parameters make, the current the lesser of the BMS's and the SB175's; each lettering filling its pocket flush, `letteringDepth` deep, inside its window, the SB175's clear of its notch and its + on the side its + cable leaves from; as each prints, its panel's first layers; `letteringDepth` up to half the panel and no further |
@@ -618,9 +628,9 @@ shows:
    panels and their lips (`panelBoxes`, `lipBoxes`, `frame.panelPart`), which the notched panel,
    the side panels' hand grabs and the Bluetooth adapter's holder are built on, and the plates the pocketed and drilled ones are
    cut from (`frame.plate(role)`).
-3. **The end plate is a slab of its own**, its corners chamfered (`epCornerChamfer`) where the
-   library's `plate()` would round them, drilled on the pack's own rod layout, with its rib grid
-   added.
+3. **The pack's parts are its own**: the end plates and the cassettes are drawn from the pack's
+   rod layout, not the library's `plate()`, and the pockets they seat in are cut from the stock
+   plates.
 4. **Every cut is placed against the frame's own layout** — `frame.fastenerCenters`,
    `frame.placements`, `frame.wallRects` — and checked clear of it before anything is built.
 5. **Each part declares `expected`** — its bounds, and its volume in closed form — so
@@ -630,7 +640,7 @@ shows:
 
 | Path | Contents |
 | --- | --- |
-| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`bms.ts`](src/bms.ts) (the BMS), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`grab.ts`](src/grab.ts) (the side panels' hand grabs), [`bluetooth.ts`](src/bluetooth.ts) (the Bluetooth adapter's holder and its cover), [`column.ts`](src/column.ts) (the column bolts and joiners), [`pack.ts`](src/pack.ts) (the cells, the end plates and the rods), [`rail.ts`](src/rail.ts) (the rails that hold the cells up and down, and the rods off them), [`wiring.ts`](src/wiring.ts) (the pack's ends, its busbars and the heavy cables' routes), [`cables.ts`](src/cables.ts) (a cable's route: its length, its bends, what it clears, its solid), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views), [`lettering.ts`](src/lettering.ts) (the rating plate and the SB175's marks), [`typeset.ts`](src/typeset.ts) (text set in its font and measured), [`fonts.ts`](src/fonts.ts) and [`fonts-node.ts`](src/fonts-node.ts) (the fonts, and loading them in Node) |
+| `src/` | The battery: [`battery-box.ts`](src/battery-box.ts) (the frame, the pocket, the BMS and the SB175, the views, the bill of materials), [`bms.ts`](src/bms.ts) (the BMS), [`sb175.ts`](src/sb175.ts) (the SB175's housing), [`grab.ts`](src/grab.ts) (the side panels' hand grabs), [`bluetooth.ts`](src/bluetooth.ts) (the Bluetooth adapter's holder and its cover), [`column.ts`](src/column.ts) (the column bolts and joiners), [`pack.ts`](src/pack.ts) (the cells, the cassettes, the end plates, printed or aluminium, and the rods), [`wiring.ts`](src/wiring.ts) (the pack's ends, its busbars and the heavy cables' routes), [`cables.ts`](src/cables.ts) (a cable's route: its length, its bends, what it clears, its solid), [`volumes.ts`](src/volumes.ts) (each part's closed form), [`parts.ts`](src/parts.ts) (the printed parts and the views), [`lettering.ts`](src/lettering.ts) (the rating plate and the SB175's marks), [`typeset.ts`](src/typeset.ts) (text set in its font and measured), [`fonts.ts`](src/fonts.ts) and [`fonts-node.ts`](src/fonts-node.ts) (the fonts, and loading them in Node) |
 | `fonts/` | D-DIN Bold and Condensed Bold, for the lettering, under the [SIL Open Font License](fonts/OFL.txt) |
 | `models/` | Each printed part and view, and the BMS, for the `brep` CLI |
 | `media/` | The previews, rendered from the models, and the picture of the battery as built |

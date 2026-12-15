@@ -1,19 +1,20 @@
 /**
- * The end plate (the pack takes two), as it prints: a slab chamfered across its corners and
- * along its edges, with a plain hole for each of the six rods, the stiffening rib grid
- * standing on its outer face, cut back round every nut landing and stopping short of the
- * terminal band, and a pad along its bottom and top edges, as tall as its stack needs.
- * Print it as modelled, ribs up. See ../src/pack.ts.
+ * The printed end plate (the pack takes two, unless it has aluminium ones), as it prints, inner
+ * face down: a slab with rounded corners and a plain hole for each of the six rods; on its outer
+ * face, between the bottom plate's pocket and the middle plate, a solid band down each side edge,
+ * a pocket in it round each rod's landing, open to the edge, a solid head band across its top
+ * round the hand slot, and between them a grid of ribs; above, in the middle plate's pocket, a top
+ * band as thick as an aluminium plate's cap. Print it as modelled, ribs up. See ../src/pack.ts.
  *
  *   npx brep export models/end-plate.brep.ts --stl --step
  */
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';
 
-const { params: g, pack: d } = batteryBox;
+const { pack: d } = batteryBox;
 
 export const expected = {
-  bounds: { xMin: 0, xMax: d.epWidth, yMin: 0, yMax: d.epHeight, zMin: 0, zMax: g.epThickness + d.padHeight },
+  bounds: { xMin: 0, xMax: d.epWidth, yMin: 0, yMax: d.top, zMin: 0, zMax: d.epDepth },
   volume: volumes(batteryBox).endPlate,
   tolerancePct: 0.01,
 };

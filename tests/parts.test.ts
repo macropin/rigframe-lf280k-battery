@@ -1,7 +1,7 @@
 /**
- * The printed parts and the views the viewer shows (src/parts.ts): each printed part is
- * its model's, counted as the bill of materials counts it; each view places what it
- * should; and a part exports as the viewer downloads it.
+ * The printed parts and the views the viewer shows (src/parts.ts): each printed part, with
+ * either end plates, is its model's, counted as the bill of materials counts it; each view
+ * places what it should; and a part exports as the viewer downloads it.
  */
 import './kernel.js';
 
@@ -11,15 +11,18 @@ import { describe, test } from 'node:test';
 
 import { exportSTEP, exportSTL, getBounds, unwrap, type Shape3D } from 'brepjs';
 
-import { batteryBox } from '../src/battery-box.js';
+import { batteryBox, design } from '../src/battery-box.js';
 import { bed, printables, viewNames, viewParts, viewSpread, type View } from '../src/parts.js';
 import { shared, vol } from './metrics.js';
 
 const EMPTY = 1e-6;
 const parts = printables(batteryBox);
-const VIEWS = ['pack', 'pack-exploded', 'assembled', 'exploded'];
-/** Bought in, modelled to place: the BMS. */
-const BOUGHT_IN = ['bms'];
+/** With aluminium end plates, the printed parts they take. */
+const aluminium = design({ epAluminium: true });
+const either = [...parts, ...printables(aluminium).filter((part) => !parts.some((p) => p.name === part.name))];
+const VIEWS = ['pack', 'pack-aluminium', 'pack-exploded', 'assembled', 'exploded'];
+/** Not printed: the BMS, bought in and modelled to place, and the aluminium end plates, cut or machined. */
+const NOT_PRINTED = ['bms', 'aluminium-end-plate', 'machined-end-plate'];
 const models = readdirSync(new URL('../models/', import.meta.url))
   .filter((f) => f.endsWith('.brep.ts'))
   .map((f) => f.slice(0, -'.brep.ts'.length));
@@ -28,12 +31,18 @@ const model = async (name: string): Promise<{ default: () => Shape3D }> => impor
 const names = (view: View) => viewParts(batteryBox, view).map((p) => p.name);
 
 describe('the printed parts', () => {
-  test('are the models, less the views and what is bought in', () => {
-    assert.deepEqual(parts.map((p) => p.name).sort(), models.filter((m) => !VIEWS.includes(m) && !BOUGHT_IN.includes(m)).sort());
+  test('are the models, with either end plates, less the views and what is not printed', () => {
+    assert.deepEqual(either.map((p) => p.name).sort(), models.filter((m) => !VIEWS.includes(m) && !NOT_PRINTED.includes(m)).sort());
+  });
+
+  test('take the printed end plates, or the aluminium ones’ caps', () => {
+    assert.ok(parts.some((p) => p.name === 'end-plate') && !parts.some((p) => p.name === 'end-plate-cap'));
+    const capped = printables(aluminium).map((p) => p.name);
+    assert.ok(capped.includes('end-plate-cap') && !capped.includes('end-plate'));
   });
 
   test('each is its model, as it prints', async () => {
-    for (const part of parts) {
+    for (const part of either) {
       const own = vol(part.shape());
       const exported = vol((await model(part.name)).default());
       assert.ok(Math.abs(own - exported) <= 1e-9 * exported, `${part.name}: ${own} mm³ against its model's ${exported}`);
@@ -41,16 +50,19 @@ describe('the printed parts', () => {
   });
 
   test('count what the bill of materials does, and every one is printed', () => {
-    for (const part of parts) assert.ok(part.count > 0, `${part.name} is not in the bill of materials`);
-    for (const row of batteryBox.bom()) {
-      const printed = parts.filter((p) => p.name === row.part);
-      if (printed.length === 0) continue; // hardware, or a part bought in
-      assert.equal(printed[0]!.count, row.qty, row.part);
+    for (const box of [batteryBox, aluminium]) {
+      const printed = printables(box);
+      for (const part of printed) assert.ok(part.count > 0, `${part.name} is not in the bill of materials`);
+      for (const row of box.bom()) {
+        const part = printed.find((p) => p.name === row.part);
+        if (!part) continue; // hardware, or a part bought in
+        assert.equal(part.count, row.qty, row.part);
+      }
     }
   });
 
   test('lie flat on the bed, at the origin', () => {
-    for (const part of parts) {
+    for (const part of either) {
       const b = getBounds(part.shape());
       assert.ok(Math.abs(b.zMin) < 1e-6, `${part.name} starts at z ${b.zMin}`);
       assert.ok(b.xMin > -1e-6 && b.yMin > -1e-6, `${part.name} runs below the origin`);
@@ -58,7 +70,7 @@ describe('the printed parts', () => {
   });
 
   test('fit the bed, turned on it if they must be', () => {
-    for (const part of parts) {
+    for (const part of either) {
       const b = getBounds(part.shape());
       const [x, y, z] = [b.xMax - b.xMin, b.yMax - b.yMin, b.zMax - b.zMin];
       const flat = (x <= bed[0] && y <= bed[1]) || (y <= bed[0] && x <= bed[1]);
@@ -124,7 +136,7 @@ describe('the views', () => {
     for (const part of [...panels, ...lettering]) for (const into of held) assert.ok(shared(part.shape, into.shape) < EMPTY, `${part.name} into ${into.name}`);
   });
 
-  test('explode as the models spread them: the pack along its length, its rails out a gap and its busbars up one, the box up a level a gap', () => {
+  test('explode as the models spread them: the pack along its length, its rods’ hardware out off its end plates, its busbars and pads up a gap, the box up a level a gap', () => {
     const spread = (view: View) => {
       const by = viewSpread(batteryBox, view);
       return new Map(viewParts(batteryBox, view).map((p, i) => [p.name, by[i]!]));
@@ -133,19 +145,21 @@ describe('the views', () => {
     assert.deepEqual(pack.get('end-plate-0'), [0, 0, 0]);
     assert.deepEqual(pack.get('cell-0'), [0, 1, 0]);
     assert.deepEqual(pack.get('end-plate-1'), [0, 2, 0]);
-    // Each rail with the stack, and a gap out across the pack off its rod; each busbar a gap up off
-    // its terminals, its bolts' heads two.
-    for (const which of ['top', 'middle', 'bottom']) {
-      assert.deepEqual(pack.get(`${which}-rail-0`), [-1, 1, 0]);
-      assert.deepEqual(pack.get(`${which}-rail-1`), [1, 1, 0]);
-    }
+    // Each cassette, separator and rod with the stack; each busbar and each pad a gap up off what
+    // it lies on, the busbars' bolts' heads two.
+    for (const name of ['cassette-0', 'separator-0', 'shim-0', 'rod-0', 'pad-0-0']) assert.deepEqual(pack.get(name)?.slice(0, 2), [0, 1], name);
     assert.deepEqual(pack.get('busbar-0'), [0, 1, 1]);
     assert.deepEqual(pack.get('busbar-bolt-0-0'), [0, 1, 2]);
-    // Each washer a gap off its plate, each nut two.
+    assert.deepEqual(pack.get('pad-0-0'), [0, 1, 1]);
+    assert.deepEqual(pack.get('end-pad-0'), [0, 0, 1]);
+    assert.deepEqual(pack.get('end-pad-1'), [0, 2, 1]);
+    // Each washer a gap off its plate, its disc springs two, its nut three.
     assert.deepEqual(pack.get('washer-0-0'), [0, -1, 0]);
-    assert.deepEqual(pack.get('nut-0-0'), [0, -2, 0]);
+    assert.deepEqual(pack.get('disc-0-0-0'), [0, -2, 0]);
+    assert.deepEqual(pack.get('nut-0-0'), [0, -3, 0]);
     assert.deepEqual(pack.get('washer-1-0'), [0, 3, 0]);
-    assert.deepEqual(pack.get('nut-1-0'), [0, 4, 0]);
+    assert.deepEqual(pack.get('disc-1-0-0'), [0, 4, 0]);
+    assert.deepEqual(pack.get('nut-1-0'), [0, 5, 0]);
     const box = spread('box');
     assert.deepEqual(box.get('bottom-plate'), [0, 0, 0]);
     assert.deepEqual(box.get('middle-plate'), [0, 0, 2]);

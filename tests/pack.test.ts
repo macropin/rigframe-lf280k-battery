@@ -1,63 +1,73 @@
 /**
  * The pack's own cases:
  *
- *   - every rod runs exactly `rodBatteryClearance` off the cells, probed from both sides,
- *     and clean through both end plates, a washer and a nut on each end, the rod reaching
- *     through the nut;
- *   - the ribs stop short of every nut landing, and every landing is on the plate;
- *   - each corner of the slab chamfered across in plan, probed from both sides;
- *   - each rib's top edges are chamfered and its ends rounded, probed from both sides;
- *   - a pad along the plate's bottom and top edges, `padHeight` off its face and
- *     `padSpan` deep, the edge chamfer filled under it, probed from both sides;
- *   - beside the cells, in the same bands, the inner face stepped back by `takeUp`,
- *     probed from both sides;
- *   - the end plates stand where the pack puts them, the stack between them;
- *   - a shorter stack raises the pads by half what it leaves each, the pack as long pad
- *     to pad;
- *   - nothing in the pack runs into anything else;
- *   - a rail on each rod, between the end plates and `railEndClearance` off them, `railClearance`
- *     off the cells, probed from both sides; each wraps its rod, its hole on it and closed toward the
- *     cells; the top rails on the cells' tops, their lips `railTopLip` thick, their legs
- *     `railLeg` thick up to the end plates' tops, the body leaving each at 45°; lifted past its
- *     hole's play, each top rail meets its rod; the middle and bottom rails the one plain rail,
- *     `railWall` over and under its rod; and each, laid as it prints, needs no supports;
- *   - a busbar across each joint, on its two terminals, the sides alternating so the pack's
- *     two ends are left at +x, a bolt head on each terminal over it;
- *   - the end plate and the rails are their closed forms;
- *   - every pack check passes as built, and catches the change it is there for, with its
- *     own message.
+ *   - every rod runs exactly `rodBatteryClearance` off the cells, probed from both sides, and
+ *     clean through both end plates, printed or aluminium, and every cassette, each hole on its
+ *     rod; at each end a washer on its landing `epThickness` out from the end plate's inner face,
+ *     `rodDiscCount` disc springs bearing on each other and a nut, the rod flush with the nut and
+ *     the same rod whichever end plates;
+ *   - the printed end plate: each rod's pocket, open to the side edge; its bands and ribs
+ *     `epRibHeight` off the slab, its top band `epCapThickness`; its rounded corners and its hand
+ *     slot, probed from both sides; it prints without supports;
+ *   - the aluminium end plate, flat or machined back round its edges to `epThickness`, probed
+ *     from both sides, and the cap over its top band, which prints without supports;
+ *   - the cassette: one to each cell, short of its faces, its cell on its floor,
+ *     `cassetteClearance` off its walls and under its lips, probed from both sides, its wall
+ *     between the rods and the cell, its foot and its top; it prints without supports;
+ *   - the stack fills the space between the end plates, shims making it up to `stackLenMax`, so
+ *     thinner cells leave the pack and its rods as they are;
+ *   - nothing in the pack runs into anything else, whichever its end plates;
+ *   - a looped busbar across each joint, on its two terminals, the sides alternating so the
+ *     pack's two ends are left at +x, a bolt head on each terminal over it;
+ *   - a pad on each cassette's blocks and along each end plate's top;
+ *   - every part is its closed form, as built and otherwise;
+ *   - every pack check passes as built, and catches the change it is there for, with its own
+ *     message.
  */
 import './kernel.js';
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { compound, cylinder, getBounds, rotate, translate, type Shape3D } from 'brepjs';
+import { compound, cylinder, getBounds, translate, type Shape3D } from 'brepjs';
 import { boxBetween, DesignError, isoScrew } from 'rigframe';
 
-import { batteryBox, design, type BatteryBoxParams } from '../src/battery-box.js';
-import { stackLayout } from '../src/pack.js';
-import { railLayout } from '../src/rail.js';
+import { batteryBox, design, type BatteryBox, type BatteryBoxParams } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';
 import { shared, vol } from './metrics.js';
-import { loose } from './print.js';
+import { overhangs } from './print.js';
 
 const EMPTY = 1e-6;
 const near = (a: number, b: number, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
 const empty = (v: number, what: string) => assert.ok(v < EMPTY, `${what}: ${v} mm³, expected none`);
 const all = (shapes: readonly Shape3D[]) => compound([...shapes]);
+const moved = (shape: Shape3D, by: readonly [number, number, number]) => translate(shape, [...by]);
 
 const g = batteryBox.params;
 const d = batteryBox.pack;
+/** The same pack with flat aluminium end plates, and with machined ones. */
+const aluminium = design({ epAluminium: true });
+const machined = design({ epAluminium: true, epAluminiumThickness: 12 });
+const variants: [string, BatteryBox][] = [
+  ['printed', batteryBox],
+  ['flat aluminium', aluminium],
+  ['machined aluminium', machined],
+];
 /** The cells that make the longest stack the pack is sized for. */
 const longest = (g.stackLenMax - (g.stackCellCount + 1) * g.stackSeparatorT) / g.stackCellCount;
 const pack = batteryBox.packParts();
-const named = (prefix: string) => pack.filter((p) => p.name.startsWith(prefix)).map((p) => p.shape);
+const partsOf = (box: BatteryBox) => box.packParts();
+const named = (prefix: string, parts = pack) => parts.filter((p) => p.name.startsWith(prefix)).map((p) => p.shape);
+const one = (name: string, parts = pack) => parts.find((p) => p.name === name)!.shape;
 const cells = all(named('cell-'));
-const endPlates = named('end-plate-');
-/** A rod `grow` fatter than nominal, along the whole pack, in the pack's frame. */
+/** How far the rods' holes are wider than the rods, all round. */
+const play = (d.rodHoleD - g.rodDiameter) / 2;
+/** A rod `grow` fatter than nominal, tip to tip, in the pack's frame. */
 const rods = (grow: number) =>
-  all(d.rodCentres.map(([x, z]) => cylinder(g.rodDiameter / 2 + grow, d.totalLen, { at: [x, -g.rodProtrusion, z], axis: [0, 1, 0] })));
+  all(d.rodCentres.map(([x, z]) => cylinder(g.rodDiameter / 2 + grow, d.rodLen, { at: [x, -d.rodReach, z], axis: [0, 1, 0] })));
+/** A probe 0.1 mm square across, centred on (x, y, z) in the frame it is shared in, `h` tall. */
+const probe = (shape: Shape3D, x: number, y: number, z: number, h = 0.1) =>
+  shared(boxBetween(x - 0.05, y - 0.05, z - h / 2, x + 0.05, y + 0.05, z + h / 2), shape);
 
 describe('the rods', () => {
   test('run exactly rodBatteryClearance off the cells, probed from both sides', () => {
@@ -65,451 +75,398 @@ describe('the rods', () => {
     assert.ok(shared(rods(g.rodBatteryClearance + 0.05), cells) > EMPTY, 'a rod grown past the clearance misses the cells');
   });
 
-  test('pass clean through both end plates, the holes centred on them', () => {
-    for (const [i, plate] of endPlates.entries()) {
-      empty(shared(rods(0), plate), `the rods into end plate ${i}`);
-      // A rod as fat as the hole plus a hair touches every hole's wall: the holes are on the rods.
-      const over = (d.rodHoleD - g.rodDiameter) / 2 + 0.05;
-      const bite = shared(rods(over), plate);
-      assert.ok(bite > EMPTY, `end plate ${i}: a rod past its hole misses the plate`);
+  test('pass clean through both end plates, printed or aluminium, and every cassette, each hole on its rod', () => {
+    for (const [what, box] of variants) {
+      const parts = partsOf(box);
+      for (const { name, shape } of parts.filter((p) => /^(end-plate|cassette)-/.test(p.name))) {
+        empty(shared(rods(0), shape), `${what}: the rods into ${name}`);
+        // A rod as fat as the hole plus a hair touches every hole's wall: the holes are on the rods.
+        assert.ok(shared(rods(play + 0.05), shape) > EMPTY, `${what}: a rod past its hole misses ${name}`);
+      }
     }
   });
 
-  test('carry a washer and a nut at each end plate, on its landing, the rod flush with the nut', () => {
-    const qty = batteryBox.bom().find((row) => row.part === 'rod-nut')!.qty;
-    assert.equal(named('washer-').length, qty);
-    assert.equal(named('nut-').length, qty);
-    const [tw, tn] = [g.rodWasherT, g.rodNutT];
+  test('carry at each end a washer on the landing epThickness out from the end plate’s inner face, rodDiscCount disc springs and a nut, the rod flush with the nut', () => {
+    const rows = batteryBox.bom();
+    const qty = (part: string) => rows.find((row) => row.part === part)!.qty;
+    assert.equal(named('washer-').length, qty('rod-nut'));
+    assert.equal(named('nut-').length, qty('rod-nut'));
+    assert.equal(named('disc-').length, qty('disc-spring'));
+    assert.equal(qty('disc-spring'), 2 * d.rodCentres.length * g.rodDiscCount);
     d.rodCentres.forEach(([x, z], i) => {
       for (const end of [0, 1]) {
-        const washer = getBounds(pack.find((p) => p.name === `washer-${end}-${i}`)!.shape);
-        const nut = getBounds(pack.find((p) => p.name === `nut-${end}-${i}`)!.shape);
-        // Out from the plate's outer face: the washer on it, the nut on the washer.
-        const [face, out] = end === 0 ? [0, -1] : [d.assemblyLen, 1];
-        const span = (b: typeof washer) => (out < 0 ? [-b.yMax, -b.yMin] : [b.yMin, b.yMax]).map((y) => y - out * face);
-        const [w0, w1] = span(washer);
-        const [n0, n1] = span(nut);
-        near(w0!, 0);
-        near(w1!, tw);
-        near(n0!, tw);
-        near(n1!, tw + tn);
-        // Centred on its rod, and as wide as its landing allows.
-        for (const b of [washer, nut]) {
-          near((b.xMin + b.xMax) / 2, x);
-          near((b.zMin + b.zMax) / 2, z);
+        /** A part's span out from the end plate's inner face. */
+        const span = (name: string) => {
+          const b = getBounds(one(name));
+          return end === 0 ? [-b.yMax, -b.yMin] : [b.yMin - g.stackLenMax, b.yMax - g.stackLenMax];
+        };
+        let at = g.epThickness;
+        const along: [string, number, number][] = [
+          [`washer-${end}-${i}`, g.rodWasherT, g.rodWasherD],
+          ...Array.from({ length: g.rodDiscCount }, (_, k): [string, number, number] => [`disc-${end}-${i}-${k}`, g.rodDiscHeight, g.rodDiscD]),
+          [`nut-${end}-${i}`, g.rodNutT, 0],
+        ];
+        for (const [name, t, across] of along) {
+          const [a, b] = span(name);
+          near(a!, at);
+          near(b!, at + t);
+          at += t;
+          const q = getBounds(one(name));
+          near((q.xMin + q.xMax) / 2, x);
+          near((q.zMin + q.zMax) / 2, z);
+          if (across > 0) near(q.xMax - q.xMin, across);
         }
-        near(washer.xMax - washer.xMin, g.rodWasherD);
-        assert.ok(g.rodWasherD / 2 <= d.keepoutR && (nut.xMax - nut.xMin) / 2 <= d.keepoutR, `${end}-${i} runs off its landing`);
-        // The rod's end flush with the nut's outer face, as built.
-        near(tw + tn, g.rodProtrusion);
+        // The rod's end flush with the nut's outer face.
+        near(at, d.rodReach);
       }
     });
   });
 
-  test('stand rodProtrusion proud of each end plate', () => {
-    for (const r of named('rod-')) {
-      const b = getBounds(r);
-      near(b.yMin, -g.rodProtrusion);
-      near(b.yMax, d.assemblyLen + g.rodProtrusion);
+  test('each disc spring bears on the next: moved a hair toward it, it runs into it', () => {
+    for (const end of [0, 1]) {
+      const out = end === 0 ? -1 : 1;
+      for (let k = 1; k < g.rodDiscCount; k++) {
+        const [a, b] = [one(`disc-${end}-0-${k - 1}`), one(`disc-${end}-0-${k}`)];
+        empty(shared(a, b), `disc ${k} into the one under it`);
+        assert.ok(shared(a, moved(b, [0, -out * 0.05, 0])) > EMPTY, `disc ${k} is not on the one under it`);
+      }
+    }
+  });
+
+  test('stand rodReach past each end plate’s inner face: the same rods whichever end plates', () => {
+    for (const [what, box] of variants) {
+      near(box.pack.rodLen, d.rodLen);
+      near(box.bom().find((row) => row.part === 'rod')!.length!, d.rodLen);
+      for (const r of named('rod-', partsOf(box))) {
+        const b = getBounds(r);
+        near(b.yMin, -d.rodReach);
+        near(b.yMax, g.stackLenMax + d.rodReach);
+        assert.ok(b.yMax - b.yMin > 0, what);
+      }
     }
   });
 });
 
-describe('the end plate', () => {
+describe('the printed end plate', () => {
   const plate = batteryBox.endPlate();
-  const t = g.epThickness;
+  const [w, T, D] = [d.epWidth, g.epThickness, d.epDepth];
+  const r = g.epPocketD / 2;
 
-  test('leaves every nut landing flat: no rib reaches one', () => {
+  test('lands each rod epThickness out from its inner face, in a pocket epPocketD across, open to the side edge, probed from both sides', () => {
     for (const [x, y] of d.rodCentres) {
-      const landing = cylinder(d.keepoutR - 1e-3, g.epRibHeight, { at: [x, y, t + 1e-3] });
-      empty(shared(landing, plate), `a rib on the landing at ${x}, ${y}`);
+      empty(shared(cylinder(r - 0.05, D - T, { at: [x, y, T + 1e-3] }), plate), `the pocket at ${x}, ${y}`);
+      assert.ok(shared(cylinder(r + 0.05, D - T - 0.1, { at: [x, y, T + 0.05] }), plate) > EMPTY, `the pocket at ${x}, ${y} is wider than epPocketD`);
+      // Its landing: the slab under the pocket, whole round the rod's hole out to the plate's edge.
+      const under = cylinder(r, T - 0.05, { at: [x, y, 0] });
+      near(shared(under, plate), shared(under, boxBetween(0, 0, 0, w, d.top, T)) - Math.PI * (d.rodHoleD / 2) ** 2 * (T - 0.05), 1e-6);
+      // Open to the edge.
+      const toEdge = x < w / 2 ? boxBetween(-1, y - r + 0.05, T + 1e-3, x, y + r - 0.05, D + 1) : boxBetween(x, y - r + 0.05, T + 1e-3, w + 1, y + r - 0.05, D + 1);
+      empty(shared(toEdge, plate), `the pocket at ${x}, ${y} closed toward the edge`);
     }
   });
 
-  test('keeps every nut landing on the plate', () => {
-    for (const [x, y] of d.rodCentres) {
-      assert.ok(x - d.keepoutR >= -1e-9 && x + d.keepoutR <= d.epWidth + 1e-9, `landing at ${x} runs off the side`);
-      assert.ok(y - d.keepoutR >= -1e-9 && y + d.keepoutR <= d.epHeight + 1e-9, `landing at ${y} runs off the end`);
-    }
+  test('stands its side bands, head band and ribs epRibHeight off the slab, from packPocketClearance over the bottom pocket to as far under the middle plate, its top band epCapThickness', () => {
+    // A side band, between its bottom two pockets.
+    const [x, y] = [d.sideBand - 1, (d.rodCentres[0]![1] + d.rodCentres[1]![1]) / 2];
+    assert.ok(probe(plate, x, y, D - 0.1) > EMPTY, 'the side band short of epRibHeight');
+    near(getBounds(plate).zMax, D);
+    // Its foot and its top band: over the pockets they seat in, no thicker than they are.
+    assert.ok(probe(plate, x, d.footZ + 0.1, T + 1) > EMPTY, 'the side band stops short of the bottom pocket');
+    empty(probe(plate, x, d.footZ - 0.1, T + 0.1), 'the side band down in the bottom pocket');
+    assert.ok(probe(plate, x, d.bodyZ - 0.1, D - 0.1) > EMPTY, 'the side band stops short of the middle plate');
+    empty(probe(plate, x, d.bodyZ + 0.1, T + g.epCapThickness + 0.1), 'the top band thicker than the cap');
+    assert.ok(probe(plate, x, d.bodyZ + 0.1, T + g.epCapThickness - 0.1) > EMPTY, 'the top band thinner than the cap');
+    // A horizontal rib on the foot, a vertical rib crossing the grid, and the head band.
+    const mid = w / 2 + (w / 2 - d.sideBand) / (g.epRibCountV + 1);
+    assert.ok(probe(plate, mid, d.footZ + g.epRibThickness / 2, D - 0.1) > EMPTY, 'no rib on the foot');
+    assert.ok(probe(plate, w / 2, (d.footZ + d.headZ) / 2, D - 0.1) > EMPTY || g.epRibCountV % 2 === 0, 'no vertical rib in the middle');
+    assert.ok(probe(plate, w / 2, d.headZ + 1, D - 0.1) > EMPTY, 'no head band');
   });
 
-  test('ribs the cell band only, leaving the terminal band flat', () => {
-    const top = d.epHeight - g.epTerminalClearance;
-    near(getBounds(plate).zMax, t + d.padHeight);
-    // Nothing of the plate stands above its slab over the terminal band, short of the top pad...
-    const band = boxBetween(0, top + 1e-3, t + 1e-3, d.epWidth, d.epHeight - d.padSpan - 1e-3, t + g.epRibHeight);
-    empty(shared(band, plate), 'a rib in the terminal band');
-    // ...and the ribs reach its edge.
-    assert.ok(shared(boxBetween(0, top - 1, t + 1e-3, d.epWidth, top, t + g.epRibHeight), plate) > EMPTY, 'the ribs stop short of the band');
-  });
-
-  test('chamfers each corner of its slab epCornerChamfer along both edges, probed from both sides', () => {
-    const c = g.epCornerChamfer;
-    // Through the slab's thickness, clear of the edge chamfers and the steps.
-    const [z0, z1] = [Math.max(g.epEdgeChamfer, d.takeUp) + 0.1, t - g.epEdgeChamfer - 0.1];
+  test('rounds each corner to epCornerRadius, probed from both sides', () => {
+    const k = g.epCornerRadius * (1 - Math.SQRT1_2);
     for (const [x, sx] of [
       [0, 1],
-      [d.epWidth, -1],
+      [w, -1],
     ] as const) {
       for (const [y, sy] of [
         [0, 1],
-        [d.epHeight, -1],
+        [d.top, -1],
       ] as const) {
-        // The corner's square holds half of it, plate: the chamfer's straight line, not a round.
-        const square = boxBetween(Math.min(x, x + sx * c), Math.min(y, y + sy * c), z0, Math.max(x, x + sx * c), Math.max(y, y + sy * c), z1);
-        near(shared(square, plate), vol(square) / 2);
-        // Across the chamfer, midway along it.
-        const probe = (from: number) => {
-          const [px, py] = [x + sx * (c / 2 + from), y + sy * (c / 2 + from)];
-          return shared(boxBetween(px - 0.01, py - 0.01, z0, px + 0.01, py + 0.01, z1), plate);
-        };
-        empty(probe(-0.05), `the plate outside the chamfer at ${x}, ${y}`);
-        assert.ok(probe(0.05) > EMPTY, `the chamfer at ${x}, ${y} cuts past its size`);
+        const at = (u: number) => probe(plate, x + sx * u, y + sy * u, 1);
+        empty(at(k - 0.05), `the plate outside its round at ${x}, ${y}`);
+        assert.ok(at(k + 0.05) > EMPTY, `the round at ${x}, ${y} cuts past epCornerRadius`);
       }
     }
   });
 
-  test('chamfers each rib along its top edges, probed from both sides', () => {
-    // Along a vertical rib's side, clear of its ends and the crossings.
-    const x1 = d.epWidth / (g.epRibCountV + 1) + g.epRibThickness / 2;
-    const y = d.ribSpan / (g.epRibCountH + 1) / 2;
-    const top = t + g.epRibHeight;
-    const probe = (inset: number) =>
-      shared(boxBetween(x1 - inset - 0.01, y - 0.5, top - inset - 0.01, x1 - inset + 0.01, y + 0.5, top - inset + 0.01), plate);
-    empty(probe(g.epRibChamfer / 2 - 0.05), 'the plate inside the chamfer');
-    assert.ok(probe(g.epRibChamfer / 2 + 0.05) > EMPTY, 'the chamfer cuts past its size');
-  });
-
-  test('rounds each rib’s end in plan to epRibEndRadius, probed from both sides', () => {
-    // A vertical rib's top end, at half its height: below the chamfer.
-    const r = g.epRibEndRadius;
-    const [cx, cy] = [d.epWidth / (g.epRibCountV + 1) + g.epRibThickness / 2 - r, d.ribSpan - r];
-    const z = t + g.epRibHeight / 2;
-    const probe = (from: number) => {
-      const [x, y] = [cx + from / Math.SQRT2, cy + from / Math.SQRT2];
-      return shared(boxBetween(x - 0.01, y - 0.01, z - 0.5, x + 0.01, y + 0.01, z + 0.5), plate);
-    };
-    assert.ok(probe(r - 0.05) > EMPTY, 'the round cuts past its radius');
-    empty(probe(r + 0.05), 'the plate outside the round');
-  });
-
-  test('stands a pad padHeight off its face along its bottom and top edges, padSpan deep, probed from both sides', () => {
-    // Beside the first vertical rib, clear of every landing and rib.
-    const x = d.epWidth / (g.epRibCountV + 1) / 2;
-    const probe = (y: number, z: number) => shared(boxBetween(x - 0.5, y - 0.01, z - 0.01, x + 0.5, y + 0.01, z + 0.01), plate);
-    const h = d.padHeight;
-    for (const [edge, inward] of [
-      [0, 1],
-      [d.epHeight, -1],
-    ] as const) {
-      const y = edge + (inward * d.padSpan) / 2;
-      assert.ok(probe(y, t + h - 0.05) > EMPTY, `the pad at ${edge} stops short of padHeight`);
-      empty(probe(y, t + h + 0.05), `the pad at ${edge} past padHeight`);
-      assert.ok(probe(edge + inward * (d.padSpan - 0.05), t + h / 2) > EMPTY, `the pad at ${edge} stops short of padSpan`);
-      empty(probe(edge + inward * (d.padSpan + 0.05), t + h / 2), `the pad at ${edge} past padSpan`);
+  test('has the hand slot through it, epSlotWidth by epSlotHeight, halfway between the cells’ tops and the middle plate, probed from both sides', () => {
+    near(d.slotZ, (d.cellTop + d.midUnder) / 2);
+    const through = (x: number, y: number) => probe(plate, x, y, D / 2, D - 0.2);
+    for (const side of [-1, 1]) {
+      empty(through(w / 2 + side * (g.epSlotWidth / 2 - 0.1), d.slotZ), 'the slot short of epSlotWidth');
+      assert.ok(through(w / 2 + side * (g.epSlotWidth / 2 + 0.1), d.slotZ) > EMPTY, 'the slot past epSlotWidth');
+      empty(through(w / 2, d.slotZ + side * (g.epSlotHeight / 2 - 0.1)), 'the slot short of epSlotHeight');
+      assert.ok(through(w / 2, d.slotZ + side * (g.epSlotHeight / 2 + 0.1)) > EMPTY, 'the slot past epSlotHeight');
     }
   });
 
-  test('fills the edge chamfer under each pad, and leaves it past the pad', () => {
-    const e = g.epEdgeChamfer;
-    const c = g.epCornerChamfer;
-    // The chamfer's whole wedge along the bottom and top edges is plate.
-    for (const [y0, y1] of [
-      [1e-3, e - 1e-3],
-      [d.epHeight - e + 1e-3, d.epHeight - 1e-3],
-    ] as const) {
-      const wedge = boxBetween(c, y0, t - e + 1e-3, d.epWidth - c, y1, t - 1e-3);
-      near(shared(wedge, plate), vol(wedge), 1e-9);
-    }
-    // Up each side, filled to the pad's span and cut past it.
-    const side = (x: number, y: number) => shared(boxBetween(x, y - 0.01, t - 0.1, x + 0.1, y + 0.01, t), plate);
-    for (const x of [0, d.epWidth - 0.1]) {
-      assert.ok(side(x, d.padSpan - 0.05) > EMPTY, 'the side chamfer cut under the pad');
-      empty(side(x, d.padSpan + 0.05), 'the side chamfer filled past the pad');
+  test('prints as modelled, ribs up, without supports', () => {
+    near(overhangs(plate), 0);
+  });
+
+  test('stands in the pack with its inner face on the stack’s end, its pockets and ribs beyond', () => {
+    const [first, second] = named('end-plate-').map((p) => getBounds(p));
+    near(first!.yMin, -D);
+    near(first!.yMax, 0);
+    near(second!.yMin, g.stackLenMax);
+    near(second!.yMax, g.stackLenMax + D);
+    for (const b of [first!, second!]) {
+      near(b.zMin, 0);
+      near(b.zMax, d.top);
     }
   });
 
-  test('steps its inner face back by takeUp beside the cells in each band, probed from both sides', () => {
-    const u = d.takeUp;
-    const probe = (x: number, y: number, z: number) => shared(boxBetween(x - 0.5, y - 0.5, z - 0.01, x + 0.5, y + 0.5, z + 0.01), plate);
-    for (const y of [d.padSpan / 2, d.epHeight - d.padSpan / 2]) {
-      for (const x of [d.epMargin / 2, d.epWidth - d.epMargin / 2]) {
-        empty(probe(x, y, u - 0.05), `the plate inside the step at ${x}, ${y}`);
-        assert.ok(probe(x, y, u + 0.05) > EMPTY, `the step at ${x}, ${y} cuts past takeUp`);
-      }
-      // Against the cells, the face is whole.
-      assert.ok(probe(d.epMargin + 1, y, 0.05) > EMPTY, `the step at ${y} runs in under the cells`);
-    }
-    // And past the band.
-    assert.ok(probe(d.epMargin / 2, d.padSpan + 1, 0.05) > EMPTY, 'the step runs past its band');
-  });
-
-  test('is its closed form', () => {
+  test('is its closed form, as built and otherwise', () => {
     near(vol(plate), volumes(batteryBox).endPlate, 1e-9);
-  });
-
-  test('is its closed form whatever its ribs, its pads, its corners and its edge: square or on a landing at the ends, crossed or not', () => {
-    for (const ribs of [
-      { epRibChamfer: 0 },
+    for (const overrides of [
       { epRibCountV: 0, epRibCountH: 1 },
-      { epRibCountV: 1, epRibCountH: 2 },
-      { epRibEndRadius: 1.9, epRibChamfer: 0.4 },
-      // The edge chamfer filled under the pads: shallower, deeper, and none; and a wider corner chamfer.
-      { epEdgeChamfer: 0.5 },
-      { epEdgeChamfer: 3, epCornerChamfer: 3 },
-      { epEdgeChamfer: 0 },
-      { epCornerChamfer: 6 },
-      // Pads raised and steps cut past the inner chamfer for the thinnest cells, neither for the
-      // longest stack; deeper for a deeper pocket, which shortens the pack bay and so takes a
-      // shorter column bolt; and on a plate with no ribs.
-      { cellThickness: 71 },
-      { stackLenMax: 290.5 },
-      { packPocketDepth: 12, columnBoltLength: 155 },
-      { epRibHeight: 0 },
-    ]) {
-      const b = design(ribs);
+      { epRibCountV: 2, epRibCountH: 5, epRibThickness: 3 },
+      { epPocketD: 15, epCornerRadius: 6 },
+      { epSlotWidth: 70, epSlotHeight: 12 },
+      { epThickness: 7, epRibHeight: 11 },
+      // A longer stack, and its longer box.
+      { stackLenMax: 295.5 },
+    ] satisfies Partial<BatteryBoxParams>[]) {
+      const b = design(overrides);
       near(vol(b.endPlate()), volumes(b).endPlate, 1e-9);
     }
   });
+});
 
-  test('stands in the pack with its outer face on the stack end, its ribs and pads beyond', () => {
-    const [first, second] = endPlates.map((p) => getBounds(p));
-    near(first!.yMin, -d.padHeight);
-    near(first!.yMax, t);
-    near(second!.yMin, d.assemblyLen - t);
-    near(second!.yMax, d.assemblyLen + d.padHeight);
-    for (const b of [first!, second!]) {
-      near(b.zMin, 0);
-      near(b.zMax, d.epHeight);
+describe('the aluminium end plate', () => {
+  test('flat: epThickness thick all over, its outline, rod holes and hand slot cut from sheet', () => {
+    const plate = aluminium.aluminiumEndPlate();
+    const b = getBounds(plate);
+    near(b.zMax - b.zMin, g.epThickness);
+    near(b.yMax, d.epHeight);
+    near(vol(plate), volumes(aluminium).aluminiumEndPlate, 1e-9);
+  });
+
+  test('machined: epAluminiumThickness in its middle, milled back to epThickness round its edges, under the bottom pocket and its cap, probed from both sides', () => {
+    const plate = machined.aluminiumEndPlate();
+    const [A, T] = [machined.params.epAluminiumThickness, g.epThickness];
+    near(getBounds(plate).zMax, A);
+    const z = (T + A) / 2;
+    const y = (d.footZ + d.cellTop) / 2;
+    // Along each side, as far in as the printed plate's pockets.
+    for (const [edge, inward] of [
+      [0, 1],
+      [d.epWidth, -1],
+    ] as const) {
+      empty(probe(plate, edge + inward * (d.aluminiumSide - 0.1), y, z), 'thick past its side');
+      assert.ok(probe(plate, edge + inward * (d.aluminiumSide + 0.1), y, z) > EMPTY, 'milled back past its side');
+    }
+    empty(probe(plate, d.epWidth / 2, d.footZ - 0.1, z), 'thick down into the bottom pocket');
+    assert.ok(probe(plate, d.epWidth / 2, d.footZ + 0.1, z) > EMPTY, 'milled back over the bottom pocket');
+    empty(probe(plate, d.epWidth / 4, d.cellTop + 0.1, z), 'thick under its cap');
+    assert.ok(probe(plate, d.epWidth / 4, d.cellTop - 0.1, z) > EMPTY, 'milled back below the cells’ tops');
+  });
+
+  test('is its closed form, as built and otherwise', () => {
+    for (const b of [batteryBox, aluminium, machined, design({ epAluminiumThickness: 10, epPocketD: 15 })]) {
+      near(vol(b.aluminiumEndPlate()), volumes(b).aluminiumEndPlate, 1e-9);
+    }
+  });
+
+  test('stands in the pack where the printed one does, its cap over its top band', () => {
+    for (const box of [aluminium, machined]) {
+      const parts = partsOf(box);
+      const A = box.params.epAluminiumThickness;
+      assert.ok(parts.filter((p) => p.name.startsWith('end-plate-')).every((p) => p.kind === 'aluminium'));
+      const [first, second] = named('end-plate-', parts).map((p) => getBounds(p));
+      near(first!.yMin, -A);
+      near(first!.yMax, 0);
+      near(second!.yMin, g.stackLenMax);
+      near(second!.yMax, g.stackLenMax + A);
+      near(first!.zMax, d.epHeight);
     }
   });
 });
 
-describe('the stack', () => {
-  test('fills the space between the end plates', () => {
-    const b = getBounds(all([...named('cell-'), ...named('separator-')]));
-    near(b.yMin, g.epThickness);
-    near(b.yMax, g.epThickness + d.stackLen);
-    near(b.xMin, d.epMargin);
-    near(b.xMax, d.epMargin + g.cellWidth);
-    // Bottom-aligned on the end plates, the terminals reaching cellHeightTotal.
-    near(b.zMin, 0);
-    near(b.zMax, g.cellHeightTotal);
-  });
+describe('the cap', () => {
+  const parts = partsOf(aluminium);
+  const [plate, cap] = [one('end-plate-0', parts), one('cap-0', parts)];
+  const c = g.epCapThickness;
 
-  test('shorter, raises each end plate’s pads by half what it leaves, the pack as long pad to pad', () => {
-    // From the longest stack the box is sized for to the thinnest cells EVE's tolerance allows.
-    for (const c of [longest, g.cellThickness, 71.3, 71]) {
-      const bd = design({ cellThickness: c }).pack;
-      near(bd.padHeight, g.epRibHeight + (g.stackLenMax - bd.stackLen) / 2);
-      near(bd.assemblyLen + 2 * bd.padHeight, d.assemblyLen + 2 * d.padHeight);
+  test('fits over the aluminium end plate’s top band, epCapThickness over both its faces and its top edge, down to the cells’ tops', () => {
+    const b = getBounds(cap);
+    near(b.yMin, -g.epThickness - c);
+    near(b.yMax, c);
+    near(b.zMin, d.cellTop);
+    near(b.zMax, d.top);
+    empty(shared(cap, plate), 'the cap into its plate');
+    // Moved a hair, it runs into the plate: down onto its top edge, and toward either face.
+    for (const by of [
+      [0, 0, -0.05],
+      [0, 0.05, 0],
+      [0, -0.05, 0],
+    ] as const) {
+      assert.ok(shared(moved(cap, by), plate) > EMPTY, `the cap moved ${by.join(', ')} misses its plate`);
     }
   });
 
-  test('of the thinnest cells is clamped between the slabs, the pads out where the built pack’s are', () => {
-    const b = design({ cellThickness: 71 });
-    const parts = b.packParts();
-    const of = (name: string) => getBounds(parts.find((p) => p.name === name)!.shape);
-    const stack = getBounds(all(parts.filter((p) => /^(cell|separator)-/.test(p.name)).map((p) => p.shape)));
-    const [first, second] = [of('end-plate-0'), of('end-plate-1')];
-    near(first.yMax, g.epThickness);
-    near(stack.yMin, first.yMax);
-    near(stack.yMax, second.yMin);
-    near(second.yMin, b.pack.assemblyLen - g.epThickness);
-    near(first.yMin, -b.pack.padHeight);
-    near(second.yMax - first.yMin, d.assemblyLen + 2 * d.padHeight);
+  test('leaves the plate’s hand slot clear', () => {
+    const slot = boxBetween(d.epWidth / 2 - g.epSlotWidth / 2 + g.epSlotHeight / 2, -20, d.slotZ - g.epSlotHeight / 2 + 0.1, d.epWidth / 2 + g.epSlotWidth / 2 - g.epSlotHeight / 2, 20, d.slotZ + g.epSlotHeight / 2 - 0.1);
+    empty(shared(slot, cap), 'the cap over the hand slot');
+    empty(shared(slot, plate), 'the plate over the hand slot');
   });
 
-  test('nothing in the pack runs into anything else', () => {
-    pack.forEach((a, i) =>
-      pack.slice(i + 1).forEach((b) => {
-        const p = getBounds(a.shape);
-        const q = getBounds(b.shape);
-        const apart =
-          p.xMax <= q.xMin || q.xMax <= p.xMin || p.yMax <= q.yMin || q.yMax <= p.yMin || p.zMax <= q.zMin || q.zMax <= p.zMin;
-        if (!apart) empty(shared(a.shape, b.shape), `${a.name} into ${b.name}`);
-      }),
-    );
+  test('prints on its top, its walls up, without supports', () => {
+    near(overhangs(batteryBox.endPlateCap()), 0);
+  });
+
+  test('is its closed form, as built and otherwise', () => {
+    near(vol(batteryBox.endPlateCap()), volumes(batteryBox).endPlateCap, 1e-9);
+    const b = design({ epCapThickness: 1.2, epSlotWidth: 80, epSlotHeight: 12 });
+    near(vol(b.endPlateCap()), volumes(b).endPlateCap, 1e-9);
   });
 });
 
-describe('the rails', () => {
-  const rails = pack.filter((p) => /-rail-/.test(p.name));
-  const rail = (name: string) => rails.find((p) => p.name === name)!.shape;
-  const moved = (shape: Shape3D, [x, y, z]: readonly [number, number, number]) => translate(shape, [x, y, z]);
-  const r = railLayout(g, d);
-  /** How far the rods' holes are wider than the rods, all round. */
-  const play = (d.rodHoleD - g.rodDiameter) / 2;
-  /** Each rail's side: its inward direction across the pack. */
-  const inward = (name: string) => (name.endsWith('-0') ? 1 : -1);
+describe('the cassette', () => {
+  const cassettes = pack.filter((p) => p.name.startsWith('cassette-'));
+  const c = d.cassette;
+  const cellOf = (i: number) => one(`cell-${i}`);
 
-  test('one on each rod each side, between the end plates and railEndClearance off each, probed from both sides', () => {
-    assert.deepEqual(
-      rails.map((p) => p.name),
-      ['top', 'middle', 'bottom'].flatMap((which) => [0, 1].map((side) => `${which}-rail-${side}`)),
-    );
-    const plates = all(endPlates);
-    for (const { name, shape } of rails) {
-      const q = getBounds(shape);
-      near(q.yMin, g.epThickness + g.railEndClearance);
-      near(q.yMax, d.assemblyLen - g.epThickness - g.railEndClearance);
-      for (const dir of [1, -1]) {
-        empty(shared(moved(shape, [0, dir * (g.railEndClearance - 0.05), 0]), plates), `${name} slid along short of its clearance`);
-        assert.ok(shared(moved(shape, [0, dir * (g.railEndClearance + 0.05), 0]), plates) > EMPTY, `${name} slid past its clearance misses an end plate`);
-      }
+  test('one to each cell, short of its faces by cassetteEnd at each end', () => {
+    assert.equal(cassettes.length, g.stackCellCount);
+    assert.equal(batteryBox.bom().find((row) => row.part === 'cassette')!.qty, g.stackCellCount);
+    cassettes.forEach(({ shape }, i) => {
+      const [q, cell] = [getBounds(shape), getBounds(cellOf(i))];
+      near(q.yMin, cell.yMin + g.cassetteEnd);
+      near(q.yMax, cell.yMax - g.cassetteEnd);
+    });
+  });
+
+  test('stands its cell on its floor, cassetteFloor thick, on the pack’s underside: lowered, the cell runs into it', () => {
+    cassettes.forEach(({ shape }, i) => {
+      near(getBounds(shape).zMin, 0);
+      near(getBounds(cellOf(i)).zMin, g.cassetteFloor);
+      assert.ok(shared(moved(cellOf(i), [0, 0, -0.05]), shape) > EMPTY, `cell-${i} is not on its floor`);
+    });
+  });
+
+  test('holds its cell cassetteClearance off its walls and under its lips, probed from both sides', () => {
+    const [shape, cell] = [cassettes[0]!.shape, cellOf(0)];
+    for (const by of [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 0, -1],
+    ] as const) {
+      const at = (k: number) => shared(moved(shape, [by[0] * k, by[1] * k, by[2] * k]), cell);
+      empty(at(g.cassetteClearance - 0.05), `moved ${by.join(', ')} short of its clearance`);
+      assert.ok(at(g.cassetteClearance + 0.05) > EMPTY, `moved ${by.join(', ')} past its clearance, it misses its cell`);
     }
   });
 
-  test('each wraps its rod: a rod as fat as the hole plus a hair touches its wall', () => {
-    for (const { name, shape } of rails) {
-      empty(shared(rods(play - 0.05), shape), `the rods into ${name}`);
-      assert.ok(shared(rods(play + 0.05), shape) > EMPTY, `${name}'s hole is not on its rod`);
+  test('reaches cassetteLip in over each of the cell’s shoulders, short of its terminals, probed from both sides', () => {
+    const shape = cassettes[0]!.shape;
+    const y = (getBounds(shape).yMin + getBounds(shape).yMax) / 2;
+    for (const [edge, inward] of [
+      [d.epMargin, 1],
+      [d.epMargin + g.cellWidth, -1],
+    ] as const) {
+      assert.ok(probe(shape, edge + inward * (g.cassetteLip - 0.1), y, c.lipZ + 1) > EMPTY, 'its lip short of cassetteLip');
+      empty(probe(shape, edge + inward * (g.cassetteLip + 0.1), y, c.lipZ + 1), 'its lip past cassetteLip');
     }
+    assert.ok(g.cassetteLip < (g.cellWidth - g.cellTabDistance - g.cellTerminalD) / 2, 'its lips reach the terminals');
   });
 
-  test('each hole is closed toward the cells: between it and them, the rail all along, rodBatteryClearance less the play and railClearance thick', () => {
-    near(r.cellIn - (r.rodX + r.r), g.rodBatteryClearance - play - g.railClearance);
-    for (const { name, shape } of rails) {
-      const q = getBounds(shape);
-      const z = Object.entries(r.rodZ).find(([which]) => name.startsWith(which))![1];
-      const [x0, x1] = inward(name) > 0 ? [r.rodX + r.r, r.cellIn] : [d.epWidth - r.cellIn, d.epWidth - r.rodX - r.r];
+  test('keeps the rods off the cell: a wall rodBatteryClearance less the play and cassetteClearance thick between each rod’s hole and the cell, all along', () => {
+    near(c.inner - c.outer, g.rodBatteryClearance - play - g.cassetteClearance);
+    const shape = cassettes[0]!.shape;
+    const q = getBounds(shape);
+    for (const [x, z] of d.rodCentres) {
+      const [x0, x1] = x < d.epWidth / 2 ? [c.outer, c.inner] : [d.epWidth - c.inner, d.epWidth - c.outer];
       const wall = boxBetween(x0 + 1e-3, q.yMin, z - 1, x1 - 1e-3, q.yMax, z + 1);
       near(shared(shape, wall), vol(wall), 1e-6);
     }
   });
 
-  test('each is railClearance off the cells beside it, probed from both sides', () => {
-    for (const { name, shape } of rails) {
-      const across = (k: number) => shared(moved(shape, [inward(name) * k, 0, 0]), cells);
-      empty(across(g.railClearance - 0.05), `${name} moved toward the cells short of its clearance`);
-      assert.ok(across(g.railClearance + 0.05) > EMPTY, `${name} is not railClearance off the cells`);
+  test('stands its foot packPocketDepth into the bottom pocket, and its top flush with the end plates’', () => {
+    const shape = cassettes[0]!.shape;
+    const y = (getBounds(shape).yMin + getBounds(shape).yMax) / 2;
+    assert.ok(probe(shape, c.flange + 0.1, y, c.footZ - 0.1) > EMPTY, 'its foot short of packPocketDepth');
+    empty(probe(shape, c.flange + 0.1, y, c.footZ + 0.1), 'its foot past packPocketDepth');
+    near(getBounds(shape).zMax, d.top);
+    near(getBounds(shape).xMin, c.flange);
+  });
+
+  test('prints on its end, as modelled, without supports', () => {
+    const printed = batteryBox.cassette();
+    near(overhangs(printed), 0);
+    near(getBounds(printed).zMax, c.len, 1e-5);
+  });
+
+  test('is its closed form, as built and otherwise', () => {
+    near(vol(batteryBox.cassette()), volumes(batteryBox).cassette, 1e-9);
+    for (const overrides of [
+      { cassetteLip: 5, cassetteFloor: 3 },
+      { cassetteClearance: 0.3, cassetteEnd: 3 },
+      { rodSpacing: 70 },
+    ] satisfies Partial<BatteryBoxParams>[]) {
+      const b = design(overrides);
+      near(vol(b.cassette()), volumes(b).cassette, 1e-9);
+    }
+  });
+});
+
+describe('the stack', () => {
+  test('fills the space between the end plates, a shim at each end making it up to stackLenMax', () => {
+    assert.equal(named('shim-').length, d.takeUp > 0 ? 2 : 0);
+    const b = getBounds(all([...named('cell-'), ...named('separator-'), ...named('shim-')]));
+    near(b.yMin, 0);
+    near(b.yMax, g.stackLenMax);
+    near(b.xMin, d.epMargin);
+    near(b.xMax, d.epMargin + g.cellWidth);
+    near(b.zMin, d.cellZ);
+    near(b.zMax, d.cellTop);
+    for (const shim of named('shim-')) near(getBounds(shim).yMax - getBounds(shim).yMin, d.takeUp);
+  });
+
+  test('of thinner cells takes thicker shims, the pack and its rods as they are; of the longest, none', () => {
+    for (const c of [longest, g.cellThickness, 71.3, 71]) {
+      const b = design({ cellThickness: c });
+      near(b.pack.takeUp, (g.stackLenMax - b.pack.stackLen) / 2);
+      near(b.pack.packLen, d.packLen);
+      near(b.pack.rodLen, d.rodLen);
+      assert.equal(named('shim-', b.packParts()).length, b.pack.takeUp > 1e-9 ? 2 : 0);
+      assert.equal(b.bom().some((row) => row.part === 'shim'), b.pack.takeUp > 1e-9);
     }
   });
 
-  /** A 0.1 mm square across the rail at u in from its outboard side and z up, run its length. */
-  const probe = (name: string, u: number, z: number) => {
-    const x = inward(name) > 0 ? u : d.epWidth - u;
-    const q = getBounds(rail(name));
-    return shared(boxBetween(x - 0.05, q.yMin, z - 0.05, x + 0.05, q.yMax, z + 0.05), rail(name));
-  };
-
-  test('the top rails lie on the cells’ tops, their lips railTopLip thick: moved onto them, each meets them, and probed through the lip, it is that thick', () => {
-    for (const side of [0, 1]) {
-      const name = `top-rail-${side}`;
-      assert.ok(shared(moved(rail(name), [0, 0, -0.05]), cells) > EMPTY, `${name} moved onto the cells misses them`);
-      const u = (r.cellIn + r.lipIn) / 2;
-      empty(probe(name, u, g.cellHeightBody - 0.1), `${name}: under its lip`);
-      assert.ok(probe(name, u, g.cellHeightBody + 0.1) > EMPTY, `${name}: its lip's underside`);
-      assert.ok(probe(name, u, g.cellHeightBody + g.railTopLip - 0.1) > EMPTY, `${name}: its lip's top`);
-      empty(probe(name, u, g.cellHeightBody + g.railTopLip + 0.1), `${name}: over its lip`);
-    }
-  });
-
-  test('the top rails’ lips stop short of the terminals, clear of the busbars, a millimetre past the terminals’ bosses, probed from both sides', () => {
-    const mid = d.epMargin + g.cellWidth / 2;
-    const boss = g.cellHeightTotal - g.cellHeightBody;
-    const terminals = all(
-      stackLayout(g).cells.flatMap((y) =>
-        [-1, 1].map((side) =>
-          cylinder(g.cellTerminalD / 2, boss, { at: [mid + (side * g.cellTabDistance) / 2, y + g.cellThickness / 2, g.cellHeightBody] }),
-        ),
-      ),
-    );
-    const busbars = all(named('busbar-'));
-    for (const side of [0, 1]) {
-      const name = `top-rail-${side}`;
-      empty(shared(rail(name), busbars), `${name} into the busbars`);
-      const toward = (k: number) => shared(moved(rail(name), [inward(name) * k, 0, 0]), terminals);
-      empty(toward(1 - 0.05), `${name} moved toward the terminals short of a millimetre`);
-      assert.ok(toward(1 + 0.05) > EMPTY, `${name} is not a millimetre short of the terminals`);
-    }
-  });
-
-  test('the top rails hold the cells down: lifted past their holes’ play, each meets its rod; within it, not', () => {
-    for (const { name, shape } of rails.filter((p) => p.name.startsWith('top'))) {
-      empty(shared(moved(shape, [0, 0, play - 0.05]), rods(0)), `${name} lifted inside its play`);
-      assert.ok(shared(moved(shape, [0, 0, play + 0.05]), rods(0)) > EMPTY, `${name} lifts off its rod`);
-    }
-  });
-
-  test('the top rails’ legs are railLeg thick up their outboard faces, flush with the end plates’ tops, each rail’s body leaving its leg at 45° from its lip, probed along it', () => {
-    for (const side of [0, 1]) {
-      const name = `top-rail-${side}`;
-      near(getBounds(rail(name)).zMax, d.epHeight);
-      // The leg, over the 45°.
-      const z = (r.knee + r.legTop) / 2;
-      assert.ok(probe(name, r.legIn - 0.1, z) > EMPTY, `${name}: its leg`);
-      empty(probe(name, r.legIn + 0.1, z), `${name}: in from its leg`);
-      // The 45°, from the lip's top beside the cells up to the leg.
-      const slope = (u: number) => r.knee - (u - r.legIn);
-      for (const k of [1 / 4, 1 / 2, 3 / 4]) {
-        const u = r.legIn + k * (r.cellIn - r.legIn);
-        empty(probe(name, u, slope(u) + 0.15), `${name}: past its 45°, ${u} mm in`);
-        assert.ok(probe(name, u, slope(u) - 0.15) > EMPTY, `${name}: its 45°, ${u} mm in`);
-      }
-    }
-  });
-
-  test('the middle and bottom rails are the one plain rail, railWall over and under its rod', () => {
-    for (const side of [0, 1]) {
-      const [middle, bottom] = [rail(`middle-rail-${side}`), rail(`bottom-rail-${side}`)];
-      for (const [which, shape] of [
-        ['middle', middle],
-        ['bottom', bottom],
-      ] as const) {
-        const q = getBounds(shape);
-        near(q.zMin, r.rodZ[which] - r.r - g.railWall);
-        near(q.zMax, r.rodZ[which] + r.r + g.railWall);
-      }
-      const lowered = moved(middle, [0, 0, r.rodZ.bottom - r.rodZ.middle]);
-      near(shared(lowered, bottom), vol(bottom), 1e-9);
-    }
-  });
-
-  test('laid as it prints, each stands layer on layer without supports: only over its rod’s hole does anything bridge or stand out, no further than the hole’s flat is wide', () => {
-    const flat = 2 * r.r * (Math.SQRT2 - 1);
-    // How high each hole's top stands off the bed, each rail on its outboard face: its flat.
-    const crown = r.rodX + r.r - r.out;
-    for (const [which, shape] of [
-      ['top', batteryBox.topRail()],
-      ['plain', batteryBox.plainRail()],
-    ] as const) {
-      const out = loose(shape);
-      assert.ok(out.length > 0, `${which}: nothing stands out, not even over its hole`);
-      for (const l of out) {
-        assert.ok(l.kind !== 'island' && l.len <= flat && l.z > crown - r.r && l.z < crown + 0.4, `${which}: a ${l.len} mm ${l.kind} ${l.z} mm up`);
-      }
-    }
-  });
-
-  test('a rail and its twin are one part, turned end for end', () => {
-    for (const which of ['top', 'middle', 'bottom']) {
-      const turned = rotate(rail(`${which}-rail-0`), 180, { at: [d.epWidth / 2, d.assemblyLen / 2, 0], axis: [0, 0, 1] });
-      near(shared(turned, rail(`${which}-rail-1`)), vol(rail(`${which}-rail-1`)), 1e-9);
-    }
-  });
-
-  test('each is its closed form, as built and otherwise', () => {
-    const v = volumes(batteryBox);
-    near(vol(batteryBox.topRail()), v.topRail, 1e-9);
-    near(vol(batteryBox.plainRail()), v.plainRail, 1e-9);
-    // Thinner, and further off the cells.
-    for (const b of [design({ railJaw: 6, railWall: 2.5, railTopLip: 4, railLeg: 4, railClearance: 0.4, railEndClearance: 3 })]) {
-      const w = volumes(b);
-      near(vol(b.topRail()), w.topRail, 1e-9);
-      near(vol(b.plainRail()), w.plainRail, 1e-9);
+  test('nothing in the pack runs into anything else, whichever its end plates', () => {
+    for (const [what, box] of variants) {
+      const parts = partsOf(box);
+      parts.forEach((a, i) =>
+        parts.slice(i + 1).forEach((b) => {
+          const p = getBounds(a.shape);
+          const q = getBounds(b.shape);
+          const apart = p.xMax <= q.xMin || q.xMax <= p.xMin || p.yMax <= q.yMin || q.yMax <= p.yMin || p.zMax <= q.zMin || q.zMax <= p.zMin;
+          if (!apart) empty(shared(a.shape, b.shape), `${what}: ${a.name} into ${b.name}`);
+        }),
+      );
     }
   });
 });
 
 describe('the busbars', () => {
   const bars = pack.filter((p) => p.name.startsWith('busbar-') && p.kind === 'busbar');
-  const cell = (i: number) => pack.find((p) => p.name === `cell-${i}`)!.shape;
   const r = g.cellTerminalD / 2;
   const mid = d.epMargin + g.cellWidth / 2;
   /** A cell's middle along the stack, where its terminals are. */
   const cellY = (i: number) => {
-    const q = getBounds(cell(i));
+    const q = getBounds(one(`cell-${i}`));
     return (q.yMin + q.yMax) / 2;
   };
   const head = isoScrew(g.cellTerminalBolt);
@@ -526,20 +483,34 @@ describe('the busbars', () => {
       return Math.sign(x - mid);
     });
     sides.forEach((side, i) => i > 0 && assert.equal(side, -sides[i - 1]!, `busbar-${i} on the same side as the one before`));
-    // The pack's ends: the first cell's +x terminal and the last's, under no busbar.
-    const ends = [0, g.stackCellCount - 1].map((i) => cylinder(r - 0.1, 1, { at: [mid + g.cellTabDistance / 2, cellY(i), g.cellHeightTotal + 0.05] }));
+    const ends = [0, g.stackCellCount - 1].map((i) => cylinder(r - 0.1, 1, { at: [mid + g.cellTabDistance / 2, cellY(i), d.cellTop + 0.05] }));
     for (const end of ends) for (const bar of bars) empty(shared(end, bar.shape), `${bar.name} over one of the pack's ends`);
   });
 
-  test('each lies on its two terminals, stackBusbarThickness thick: lowered, it runs into both', () => {
+  test('each lies on its two terminals: lowered, it runs into both', () => {
+    for (const [i, bar] of bars.entries()) {
+      near(getBounds(bar.shape).zMin, d.cellTop);
+      for (const j of [i, i + 1]) {
+        empty(shared(bar.shape, one(`cell-${j}`)), `${bar.name} into cell-${j}`);
+        assert.ok(shared(moved(bar.shape, [0, 0, -0.05]), one(`cell-${j}`)) > EMPTY, `${bar.name} lowered misses cell-${j}'s terminal`);
+      }
+    }
+  });
+
+  test('each is stackBusbarThickness thick, standing up over its joint in a loop stackBusbarLoopR inside, probed from both sides', () => {
+    const [t, ri] = [g.stackBusbarThickness, g.stackBusbarLoopR];
     for (const [i, bar] of bars.entries()) {
       const q = getBounds(bar.shape);
-      near(q.zMin, g.cellHeightTotal);
-      near(q.zMax - q.zMin, g.stackBusbarThickness);
-      for (const j of [i, i + 1]) {
-        empty(shared(bar.shape, cell(j)), `${bar.name} into cell-${j}`);
-        assert.ok(shared(translate(bar.shape, [0, 0, -0.05]), cell(j)) > EMPTY, `${bar.name} lowered misses cell-${j}'s terminal`);
-      }
+      const x = (q.xMin + q.xMax) / 2;
+      near(q.zMax, d.cellTop + ri + t);
+      // On a terminal, flat.
+      assert.ok(probe(bar.shape, x, cellY(i), d.cellTop + t - 0.1) > EMPTY, `${bar.name} thinner than stackBusbarThickness`);
+      empty(probe(bar.shape, x, cellY(i), d.cellTop + t + 0.1), `${bar.name} thicker than stackBusbarThickness`);
+      // Over the joint, the loop's crown.
+      const yj = (cellY(i) + cellY(i + 1)) / 2;
+      empty(probe(bar.shape, x, yj, d.cellTop + ri - 0.1), `${bar.name}'s loop tighter than stackBusbarLoopR`);
+      assert.ok(probe(bar.shape, x, yj, d.cellTop + ri + 0.1) > EMPTY, `${bar.name}'s loop looser than stackBusbarLoopR`);
+      assert.ok(probe(bar.shape, x, yj, d.cellTop + ri + t - 0.1) > EMPTY, `${bar.name}'s loop thinner than stackBusbarThickness`);
     }
   });
 
@@ -555,7 +526,24 @@ describe('the busbars', () => {
         near(q.xMax - q.xMin, head.headDiameter);
         near(q.zMax - q.zMin, head.headHeight);
         empty(shared(bolt.shape, bar.shape), `${bolt.name} into ${bar.name}`);
-        assert.ok(shared(translate(bolt.shape, [0, 0, -0.05]), bar.shape) > EMPTY, `${bolt.name} is not on ${bar.name}`);
+        assert.ok(shared(moved(bolt.shape, [0, 0, -0.05]), bar.shape) > EMPTY, `${bolt.name} is not on ${bar.name}`);
+      }
+    }
+  });
+});
+
+describe('the pads', () => {
+  test('one on each cassette’s block over each shoulder and one along each end plate’s top, packPocketPadT thick: lowered, each runs into what it lies on', () => {
+    for (const [what, box] of variants) {
+      const parts = partsOf(box);
+      const pads = parts.filter((p) => p.kind === 'pad');
+      assert.equal(pads.length, 2 * g.stackCellCount + 2, what);
+      const under = all(parts.filter((p) => /^(cassette|end-plate|cap)-/.test(p.name)).map((p) => p.shape));
+      for (const pad of pads) {
+        const q = getBounds(pad.shape);
+        near(q.zMin, d.top);
+        near(q.zMax - q.zMin, box.params.packPocketPadT);
+        assert.ok(shared(moved(pad.shape, [0, 0, -0.05]), under) > EMPTY, `${what}: ${pad.name} lies on nothing`);
       }
     }
   });
@@ -570,66 +558,65 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['no cells', { stackCellCount: 0 }, /stackCellCount must be a whole number/],
   ['half a cell', { stackCellCount: 2.5 }, /stackCellCount must be a whole number/],
   ['a separator of negative thickness', { stackSeparatorT: -0.5 }, /stackSeparatorT must be non-negative/],
-  ['a busbar of no thickness', { stackBusbarThickness: 0 }, /stackBusbarThickness must be positive/],
+  ['a busbar of no thickness', { stackBusbarThickness: 0 }, /stackBusbarThickness and stackBusbarLoopR must be positive/],
+  ['a busbar with no loop', { stackBusbarLoopR: 0 }, /stackBusbarThickness and stackBusbarLoopR must be positive/],
+  ["a busbar's loop into the terminals", { stackBusbarLoopR: 21 }, /a busbar's loop runs into the terminals/],
   ['a terminal thread the ISO tables lack', { cellTerminalBolt: 7 }, /cellTerminalBolt must be a metric size the ISO tables carry/],
   ['a stack longer than the pack is sized for', { cellThickness: 72.5 }, /the stack is longer than the pack is sized for/],
   ['terminals below the cell body', { cellHeightTotal: 200 }, /cellHeightTotal must be at least cellHeightBody/],
   ['terminals off the cell', { cellTabDistance: 160 }, /the cell terminals must fit across its width/],
   ['a rod touching the cells', { rodBatteryClearance: 0 }, /rodBatteryClearance must be positive/],
+  ['no rod spacing', { rodSpacing: 0 }, /rodSpacing must be positive/],
   ['a nut smaller than its rod hole', { rodNutAf: 6 }, /the rod hole must be smaller than the nut/],
   ['a negative nut wall', { rodNutWall: -1 }, /rodNutWall must be non-negative/],
   ['a nut of no thickness', { rodNutT: 0 }, /the nut and washer must have a thickness/],
   ['a washer through its own hole', { rodWasherD: 6 }, /the washer must be wider than the rod hole/],
-  ['a washer off its landing', { rodWasherD: 18 }, /the washer runs off its nut landing/],
-  ['a rod short of its nut', { rodProtrusion: 6 }, /the rods stop short of their nuts/],
-  ['an end plate cut into the cell', { epTerminalClearance: -1 }, /epTerminalClearance must be non-negative/],
-  ['a nut landing off the plate', { rodNutWall: 50 }, /the bottom rod's nut landing runs off/],
+  ['half a disc spring', { rodDiscCount: 1.5 }, /rodDiscCount must be a whole number/],
+  ['a disc spring of no thickness', { rodDiscT: 0 }, /each disc spring taller than it is thick/],
+  ['a flat disc spring', { rodDiscHeight: 0.7 }, /each disc spring taller than it is thick/],
+  ['a disc spring bored to the rod', { rodDiscBoreD: 6 }, /its bore over the rod/],
+  ['a washer off its landing', { rodWasherD: 16 }, /a washer or a disc spring runs off its landing/],
+  ['a disc spring off its landing', { rodDiscD: 15 }, /a washer or a disc spring runs off its landing/],
+  ['a rod short of its nut', { rodProtrusion: 9 }, /the rods stop short of their nuts/],
+  ['a cassette with no floor', { cassetteFloor: 0 }, /cassetteFloor must be positive and cassetteClearance non-negative/],
+  ['a cassette into its cell', { cassetteClearance: -0.1 }, /cassetteFloor must be positive and cassetteClearance non-negative/],
+  ["rods too near the cells for a cassette's wall", { rodBatteryClearance: 0.6 }, /the cassettes have no wall between the rods and the cells/],
+  ["a cassette's sleeves out past the end plates' edges", { rodBatteryClearance: 5 }, /the cassettes' sleeves stand out past the end plates' side edges/],
+  ['a cassette with no lips', { cassetteLip: 0 }, /the cassettes' lips must reach over the cells and stop short of their terminals/],
+  ["a cassette's lips over the terminals", { cassetteLip: 12 }, /the cassettes' lips must reach over the cells and stop short of their terminals/],
+  ['a cassette as long as its cell', { cassetteEnd: 0 }, /cassetteEnd must be positive/],
+  ["the bottom rods' sleeves into the cassettes' feet", { rodSpacing: 95 }, /the bottom rods' sleeves run into the cassettes' feet/],
+  ['sleeves into each other', { rodSpacing: 10 }, /the cassettes' sleeves run into each other/],
+  ["the top rods' sleeves into the cassettes' lips", { cellHeightBody: 185 }, /the top rods' sleeves run into the cassettes' lips/],
   ['an end plate with no slab', { epThickness: 0 }, /epThickness must be positive/],
-  ['a square end plate', { epCornerChamfer: 0 }, /epCornerChamfer must be positive/],
-  ['a chamfer through the end plate', { epEdgeChamfer: 5 }, /epEdgeChamfer must be between 0 and half epThickness/],
-  ['an edge chamfer round a smaller corner chamfer', { epEdgeChamfer: 3, epCornerChamfer: 2 }, /epEdgeChamfer must not exceed epCornerChamfer/],
-  ['half a rib', { epRibCountV: 1.5 }, /must be non-negative whole numbers/],
-  ['a rib of no thickness', { epRibThickness: 0 }, /epRibThickness must be positive/],
+  ['an end plate cut into the cells', { epTerminalClearance: -1 }, /epTerminalClearance non-negative/],
+  ['no cap', { epCapThickness: 0 }, /epCapThickness must be positive/],
+  ['a square end plate', { epCornerRadius: 0 }, /the end plate's rounded corners run past its bottom and top bands/],
+  ['corners rounded past the foot', { epCornerRadius: 9 }, /the end plate's rounded corners run past its bottom and top bands/],
+  ['half a rib', { epRibCountV: 1.5 }, /epRibCountH a whole number, at least 1, and epRibCountV a whole number/],
+  ['no horizontal rib', { epRibCountH: 0 }, /epRibCountH a whole number, at least 1/],
+  ['a rib of no thickness', { epRibThickness: 0 }, /epRibThickness and epRibHeight must be positive/],
+  ['a pocket narrower than its nut', { epPocketD: 12 }, /a rod's pocket in the printed end plate is narrower than its nut/],
+  ['pockets run together', { epPocketD: 81 }, /the rods' pockets in the printed end plate run into each other/],
+  ['a pocket into the foot', { rodSpacing: 92 }, /a rod's pocket runs out of the printed end plate's side band/],
+  ['a round hand slot', { epSlotWidth: 14 }, /the hand slot must be longer than it is tall/],
+  ["a hand slot down past the cells' tops", { epSlotHeight: 22 }, /the hand slot runs down past the cells' tops/],
+  ['a hand slot into the side bands', { epSlotWidth: 165 }, /the printed end plate's side bands run into its hand slot/],
   ['vertical ribs run together', { epRibCountV: 60 }, /the vertical ribs would run into each other/],
   ['horizontal ribs run together', { epRibCountH: 60 }, /the horizontal ribs would run into each other/],
-  ['a square rib end', { epRibEndRadius: 0 }, /epRibEndRadius must be positive and less than half epRibThickness/],
-  ['a rib end rounded right across', { epRibEndRadius: 2 }, /epRibEndRadius must be positive and less than half epRibThickness/],
-  ['a negative rib chamfer', { epRibChamfer: -1 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
-  ['a rib chamfer past its rounded end', { epRibChamfer: 1.5 }, /epRibChamfer must be non-negative and less than epRibEndRadius/],
-  ['a rib chamfer down to the plate', { epRibHeight: 1 }, /epRibChamfer must be non-negative and less than epRibEndRadius and epRibHeight/],
-  ['corner chamfers, and the edge chamfer round them, in past the cells', { epCornerChamfer: 12 }, /the end plate's corner chamfers run in past the cells' edge/],
-  ['a stack too short to step back to', { cellThickness: 67 }, /the stack is too far short of stackLenMax/],
-  ['pads stopping inside the corner chamfers', { epCornerChamfer: 7 }, /the end plate's pads stop inside its corner chamfers/],
-  ['a bottom pad into the nut landings', { rodNutWall: 12 }, /the bottom pad runs into the bottom nut landings/],
-  ['a bottom pad into the lowest horizontal rib', { epRibCountH: 20 }, /the bottom pad runs into the bottom nut landings or the lowest horizontal rib/],
-  ['a top pad into the rib grid', { epTerminalClearance: 7 }, /the top pad runs into the rib grid/],
-  ['no rod spacing', { rodSpacing: 0 }, /rodSpacing must be positive/],
-  // The rails (src/rail.ts).
-  ['a rail of no jaw', { railJaw: 0 }, /railJaw, railWall, railTopLip, railLeg and railEndClearance must be positive, and railClearance non-negative/],
-  ['a top rail of no leg', { railLeg: 0 }, /railJaw, railWall, railTopLip, railLeg and railEndClearance must be positive, and railClearance non-negative/],
-  ['a rail against the end plates', { railEndClearance: 0 }, /railJaw, railWall, railTopLip, railLeg and railEndClearance must be positive, and railClearance non-negative/],
-  ['a rail into the cells', { railClearance: -0.1 }, /railJaw, railWall, railTopLip, railLeg and railEndClearance must be positive, and railClearance non-negative/],
-  ["a rod's hole through a rail beside the cells", { railClearance: 2.3 }, /the rods' holes break through the rails beside the cells/],
-  ["rods too near the cells for a rail's wall", { rodBatteryClearance: 0.5 }, /the rods' holes break through the rails beside the cells/],
-  ["a rod's hole through a rail's outboard face", { rodDiameter: 3, rodNutAf: 3.7, rodWasherD: 4, rodNutWall: 0 }, /the rods' holes break through the rails' outboard faces/],
-  ['a top rail leg as thick as the rail', { railLeg: 12.5 }, /the top rails' legs are as thick as the rails/],
-  ['terminals out to where the rails’ lips reach', { cellTabDistance: 146 }, /the rails' lips reach the terminals/],
-  ["cells so short the top rods' holes break out of the top rails", { cellHeightBody: 180 }, /the top rods' holes break out of the top rails' tops/],
-  ['rods so close the rails run into each other', { rodSpacing: 14 }, /the rails run into each other/],
-  ["a top rail lip so thick its 45° runs past the end plates' tops", { railTopLip: 21 }, /the top rails' 45° runs up past the end plates' tops/],
+  ['an aluminium end plate thinner than its landing', { epAluminiumThickness: 6 }, /the aluminium end plate must be at least epThickness thick/],
+  ["the end cassettes into the caps", { stackLenMax: 290.5, cassetteEnd: 0.5 }, /the end cassettes run into the aluminium end plates' caps/],
 ];
 
 describe('the pack checks', () => {
-  test('pass as built', () => {
+  test('pass as built, printed or aluminium, flat or machined', () => {
     assert.doesNotThrow(() => design());
+    assert.doesNotThrow(() => design({ epAluminium: true }));
+    assert.doesNotThrow(() => design({ epAluminium: true, epAluminiumThickness: 12 }));
   });
 
   test('take the longest stack the pack is sized for', () => {
     assert.doesNotThrow(() => design({ cellThickness: longest }));
-  });
-
-  test('take a plate with no ribs, whatever its rib chamfer', () => {
-    assert.doesNotThrow(() => design({ epRibHeight: 0 }));
   });
 
   for (const [what, overrides, message] of caught) {

@@ -25,15 +25,18 @@ export interface Printable {
   readonly shape: () => Shape3D;
 }
 
-/** Every printed part, in the bill of materials' order. */
+/**
+ * Every printed part the battery takes, in the bill of materials' order: with aluminium end plates
+ * (`epAluminium`), their caps in place of the printed end plates.
+ */
 export function printables(box: BatteryBox): Printable[] {
   const rows = box.bom();
   const qty = (part: string) => rows.find((row) => row.part === part)?.qty ?? 0;
   const part = (name: string, kind: PartKind, shape: () => Shape3D): Printable => ({ name, kind, count: qty(name), shape });
   return [
     part('end-plate', 'plate', box.endPlate),
-    part('top-rail', 'plate', box.topRail),
-    part('plain-rail', 'plate', box.plainRail),
+    part('end-plate-cap', 'plate', box.endPlateCap),
+    part('cassette', 'plate', box.cassette),
     part('bottom-plate', 'plate', box.bottomPlate),
     part('middle-plate', 'plate', box.middlePlate),
     part('top-plate', 'plate', box.topPlate),
@@ -50,7 +53,7 @@ export function printables(box: BatteryBox): Printable[] {
     part('bms-sb175-lettering', 'lettering', box.bmsSb175Lettering),
     part('bms-side-panel', 'panel', box.bmsSidePanel),
     part('bt-cover', 'panel', box.btCover),
-  ];
+  ].filter((p) => p.count > 0);
 }
 
 export type View = 'pack' | 'box' | 'fitted' | 'enclosed';
@@ -63,8 +66,8 @@ export const viewNames: Readonly<Record<View, string>> = {
 };
 
 /**
- * The parts a view shows, in place, spread `gap` apart: the pack on its own, its plates
- * and cells spread along the stack (as models/pack.brep.ts and pack-exploded.brep.ts);
+ * The parts a view shows, in place, spread `gap` apart: the pack on its own, its end plates,
+ * cassettes and cells spread along the stack (as models/pack.brep.ts and pack-exploded.brep.ts);
  * the box's frame, its plates and posts with the column hardware; that with the pack seated,
  * the BMS and the SB175 (as models/assembled.brep.ts); and that with every wall panel in its
  * groove, the panels slid out by the gap as well (as models/exploded.brep.ts slides them).

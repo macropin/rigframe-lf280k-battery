@@ -56,6 +56,8 @@ const FINISHES: Record<PartKind, Finish> = {
   rod: steel,
   fastener: steel,
   busbar: { colour: '#c9824f', roughness: 0.32, metalness: 1, env: 1.1 },
+  aluminium: { colour: '#d4d7db', roughness: 0.38, metalness: 1, env: 1.1 },
+  pad: { colour: '#232325', roughness: 0.85, metalness: 0 },
   device: { colour: '#1e1f22', roughness: 0.5, metalness: 0 },
   cable: { colour: '#1a1a1c', roughness: 0.62, metalness: 0 },
 };

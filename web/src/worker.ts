@@ -48,6 +48,8 @@ const COLOURS: Readonly<Record<PartKind, string>> = {
   rod: '#696969',
   fastener: '#a0a5ad',
   busbar: '#c87533',
+  aluminium: '#b9c4cf',
+  pad: '#333333',
   device: '#b22222',
   cable: '#3a3a3a',
 };
