@@ -58,39 +58,60 @@ export function segmentSwept(r: number, a: number): number {
   return (r ** 3 / 3) * Math.acos(a / r) - ((2 * a * r) / 3) * q + (a ** 3 / 3) * Math.log((r + q) / a);
 }
 
-/** A rectangle's area, its corners rounded to `r`. */
-const roundedRectArea = ([x0, y0, x1, y1]: Rect, r: number) => (x1 - x0) * (y1 - y0) - (4 - Math.PI) * r * r;
+/**
+ * The mean over a thread's profile, a pitch along it, of `f` of its radius: on its two flats, at
+ * `r0` and at `r1`, each `flat` long; and up and down its two 45° flanks between, over each of
+ * which the radius runs from one to the other as far as it runs along the thread, so that the
+ * flanks take twice `swept`, `f`'s integral from `r0` to `r1`. A thread's section turns a whole
+ * turn a pitch as it runs, so over whole turns its area within any region, `f` of its radius,
+ * averages to this.
+ */
+const threadMean = (pitch: number, flat: number, r0: number, r1: number, f: (r: number) => number, swept: number) =>
+  (flat * (f(r0) + f(r1)) + 2 * swept) / pitch;
 
 /**
- * What the Bluetooth adapter's holder adds to its panel (./bluetooth.ts): its cup beyond the
- * panel's inner face, less what is cut from the two. The pocket, its plan run as deep as the
- * adapter is thick: the round, the arm, less where they overlap, the round's segment past the
- * arm's start. The seat: a frustum round the adapter, and along the arm a trapezoid run from its
- * start to the exit, less where the two overlap, a slice of the frustum at each depth that is
- * the round's segment past the arm's start, within the arm's narrowing sides however deep, so
- * their overlap is the segment swept as the round narrows. The exit, the arm's width, through
- * the seat's depth; and the two pilot holes, through the panel and the cup.
+ * What the Bluetooth adapter's holder adds to its panel (./bluetooth.ts): its plan beyond the
+ * panel's inner face, the round of the cup and the slot's walls, less where they overlap, the
+ * round's segment past the walls' width; less what is cut from the two. At each height in the
+ * cup, the slot and the hole round its axis: within the slot's width, the hole is the slot, and
+ * outside it, half the hole's round and the segment of it past the slot's side. The hole is the
+ * thread, over whole turns its mean over its profile, then the lead-in. And the window through
+ * the panel, and its chamfer at 45°.
  */
 export function btVolume(s: BtSpec): number {
   const L = btLayout(s);
-  const { r, w, a0 } = L;
-  const { seat } = s;
-  const cup = roundedRectArea(L.outline, L.cornerR) * (L.back - s.panelT);
-  const pocket = (Math.PI * r * r + w * (L.end - a0) - segment(r, a0)) * L.seatAt;
-  const overlap = segmentSwept(r, a0) - segmentSwept(Math.max(a0, r - seat), a0);
-  const seated = frustum(seat, r, r - seat) + (L.exitAt - a0) * seat * (w - seat) - overlap;
-  const exit = w * (L.end - L.exitAt) * seat;
-  const pilots = 2 * circle(L.screw.pilotD) * L.back;
-  return cup - pocket - seated - exit - pilots;
+  const a = L.w / 2;
+  const hole = (r: number) => (Math.PI * r * r) / 2 + segment(r, a);
+  const swept = (r0: number, r1: number) => (Math.PI * (r1 ** 3 - r0 ** 3)) / 6 + segmentSwept(r1, a) - segmentSwept(r0, a);
+  const plan = (Math.PI * L.outR ** 2) / 2 + L.armW * L.end + segment(L.outR, L.armW / 2);
+  const slot = L.w * L.end;
+  const thread = threadMean(s.pitch, L.flat, L.r, L.root, hole, swept(L.r, L.root));
+  const [wr, ch] = [s.windowD / 2, L.windowChamfer];
+  const window = circle(s.windowD) * s.panelT + frustum(ch, wr + ch, wr) - circle(s.windowD) * ch;
+  return (
+    plan * (L.back - s.panelT) - (slot + thread) * (L.threadTo - s.panelT) - (slot + hole(L.leadR)) * (L.back - L.threadTo) - window
+  );
 }
 
-/** The Bluetooth adapter's cover: its plan, less its window and each screw's clearance hole and the countersink round it. */
-export function btCoverVolume(s: BtSpec): number {
+/**
+ * The Bluetooth adapter's cap: its thread, its section's mean over its profile all the way up;
+ * less, over its chamfer, what lies past it. The chamfer runs at 45° from capChamfer inside the
+ * thread's root at the cap's bottom face to past its crest; at each height the section is cut to
+ * its radius `c`, all round under the root, and over the profile where the thread stands past it:
+ * on the crest's flat, and up each flank from where it passes `c`. Then the grip across its top.
+ */
+export function btCapVolume(s: BtSpec): number {
   const L = btLayout(s);
-  const { clearD, sinkD } = L.screw;
-  const sink = (sinkD - clearD) / 2;
-  const hole = circle(clearD) * s.coverT + frustum(sink, sinkD / 2, clearD / 2) - circle(clearD) * sink;
-  return (roundedRectArea(L.outline, L.cornerR) - circle(s.windowD)) * s.coverT - 2 * hole;
+  const [r0, r1, flat] = [L.capRoot, L.capCrest, L.flat];
+  const c0 = r0 - L.capChamfer;
+  const section = Math.PI * threadMean(s.pitch, flat, r0, r1, (r) => r * r, (r1 ** 3 - r0 ** 3) / 3);
+  // Over the chamfer from the root to the crest, ∫ of the mean of min(radius, c)² over c: the
+  // root's flat a², the crest's c²; each flank ∫ r² from the root to c, then c² on to the crest.
+  const d = r1 - r0;
+  const flanks = (r1 ** 4 - r0 ** 4) / 12 - (r0 ** 3 * d) / 3 + (r1 * (r1 ** 3 - r0 ** 3)) / 3 - (r1 ** 4 - r0 ** 4) / 4;
+  const chamfered = Math.PI * ((r0 ** 3 - c0 ** 3) / 3 + (flat * (r0 * r0 * d + (r1 ** 3 - r0 ** 3) / 3) + 2 * flanks) / s.pitch);
+  const grip = L.grip.w * 2 * L.grip.half * L.grip.h;
+  return section * (s.capH - (r1 - c0)) + chamfered + grip;
 }
 
 /** The plan area of bridging step `i` of `layers`, as the library cuts it: the slot clipped by the recess, then polygons on the hole. */
@@ -274,7 +295,7 @@ export function volumes(b: BatteryBox) {
       return lettered('sb175');
     },
     bmsSidePanel: panel(1, false) + grabVolume(b.grab),
-    btCover: btCoverVolume(b.btSpec),
+    btCap: btCapVolume(b.btSpec),
     // the pieces, for the fit tests
     bottomPocket,
     pocket,

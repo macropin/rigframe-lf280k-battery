@@ -166,9 +166,10 @@ routes and the parameters that place them.
   It does not pass through the BMS.
 - **Balance leads and the temperature sensor**: down through the balance hole,
   past the far end, to the cells.
-- **Bluetooth adapter**: in its pocket in the BMS bay's end panel at the far
-  end, its button under the cover's window. Its lead runs to it along the
-  bay, in through the exit at the end of the plug's arm.
+- **Bluetooth adapter**: in its cup on the BMS bay's end panel at the far
+  end, its button under the window through the panel, its cap screwed down
+  onto it. Its lead runs to it along the bay, into the open end of the plug's
+  slot.
 
 No cable crosses another. `bmsCableBendR` is the leads' tightest bend at the
 cable's centreline: half their tightest loop measured across its outside, less

@@ -112,7 +112,7 @@ describe('the views', () => {
     assert.equal(box.length, 3 + 2 * batteryBox.frame.placements.length + batteryBox.columnHardware().length);
   });
 
-  test('the enclosed box adds every wall panel of both bays, their lettering, and the Bluetooth adapter and its cover, clear of what it holds', () => {
+  test('the enclosed box adds every wall panel of both bays, their lettering, and the Bluetooth adapter and its cap, clear of what it holds', () => {
     const fitted = names('fitted');
     const enclosed = viewParts(batteryBox, 'enclosed');
     assert.deepEqual(enclosed.slice(0, fitted.length).map((p) => p.name), fitted);
@@ -129,7 +129,7 @@ describe('the views', () => {
       added.slice(panels.length + lettering.length).map((p) => [p.name, p.kind]),
       [
         ['bt-adapter', 'device'],
-        ['bt-cover', 'panel'],
+        ['bt-cap', 'panel'],
       ],
     );
     const held = enclosed.filter((p) => p.kind === 'cell' || p.kind === 'device');
@@ -180,8 +180,8 @@ describe('the views', () => {
       assert.equal(Math.abs(x) + Math.abs(y), 1, name);
       assert.equal(z, name.startsWith('panel-0-') ? 1 : 3, name);
     }
-    // The Bluetooth adapter rides in its pocket in the BMS bay's far end panel; its cover a gap further out.
+    // The Bluetooth adapter rides in its cup on the BMS bay's far end panel; its cap is left a gap back, out of the cup.
     assert.deepEqual(enclosed.get('bt-adapter'), [0, 1, 3]);
-    assert.deepEqual(enclosed.get('bt-cover'), [0, 2, 3]);
+    assert.deepEqual(enclosed.get('bt-cap'), [0, 0, 3]);
   });
 });

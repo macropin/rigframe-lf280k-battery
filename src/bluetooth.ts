@@ -4,32 +4,33 @@
  * The adapter is a puck, `d` across and `t` thick, with the BMS's thin lead plugged into its
  * rim: the plug `plugW` wide and `plugT` thick, standing `plugLen` out from the rim, its cable
  * on out of its end. Daly lists the adapter as 37 × 6.5; the plug is measured off a holder made
- * for it that fits, which seats the adapter in a round pocket with the plug in a channel off it.
+ * for it that fits.
  *
- * The holder is a pocket in from the panel's outer face: round for the adapter, with an arm
- * off it for the plug. Behind the panel a cup stands off its inner face to take the pocket's
- * depth, its wall `wall` thick. At the pocket's back a seat narrows it by `seat` at 45°, all
- * round the adapter and along both sides of the arm, and the adapter rests on its rim: pressed,
- * it bears on the seat. Past the plug's end the arm opens right through the cup's back, as long
- * as the plug is thick: the cable turns in through it into the bay, and the plug, end on, passes
- * through it. A cover over the pocket holds the adapter in, a window in it over the adapter's
- * face to press its button through, and two countersunk screws in opposite corners hold the
- * cover on, each cutting its own thread in a pilot hole through the panel into the cup.
+ * It is fitted from inside the bay, and held without screws. A window through the panel lies
+ * over the adapter's face, to press its button through, and the adapter's face rests on the
+ * panel's inner face round it. Behind the panel a cup stands into the bay round the adapter,
+ * threaded inside, and a cap screws down into it onto the adapter's back. A push on the button
+ * bears on the cap's thread, whose lead is far under its friction angle, so the push cannot turn
+ * it. A slot through the cup's wall, between two walls out to the plug's end, takes the plug: the
+ * adapter, its lead plugged in, drops into the cup with its plug down the slot, which stops it
+ * turning as the cap is screwed down. Past the plug's end the slot is open, for the lead.
  *
- * Laid on its outer face to print, the panel's pocket opens on the bed, and its seat, at 45°,
- * leaves nothing to bridge. The cover prints on its inner face, its countersinks up.
+ * The thread's flanks are at 45° and its crest and root flat. The cup's thread runs from the
+ * panel's inner face, whole turns up, at least to the cap's top, so the cap screws down onto an
+ * adapter of any thickness; over it, a lead-in a little wider than the thread's root takes the
+ * cap before its thread starts. Laid on its outer face to print, the panel and its cup need no
+ * supports: whatever in them faces down is at 45°. The cap prints on its bottom face, its grip
+ * up, the edge round its bottom chamfered at 45°, so its thread starts from nothing.
  *
  * Built in the holder's own frame: the adapter's centre at the origin on the panel's outer
- * face, z in from it, the arm along +x and y up the panel. The cover lies outside it, from
- * z = -`coverT` to 0.
+ * face, z in from it, the slot along +x and y up the panel.
  */
-import { cone, cylinder, rotate, type Shape3D, type ValidSolid } from 'brepjs';
-import { boxBetween, check, cutTools, fuseSolids, Outline, prism, type Rect, type Vec2 } from 'rigframe';
+import { cone, cylinder, drawParametricFunction, type Shape3D, type ValidSolid } from 'brepjs';
+import { boxBetween, check, cutTools, fuseSolids, Outline, prism, type Rect } from 'rigframe';
 
 import { EPS } from './pack.js';
-import { roundedRect } from './sb175.js';
 
-/** The adapter, its plug, its pocket's fit and seat, the cup and the cover: the battery's `bt…` parameters. */
+/** The adapter, its plug and their fit, the window, the cup's wall, the thread and the cap: the battery's `bt…` parameters. */
 export interface BtSpec {
   /** The adapter: across, and thick. */
   readonly d: number;
@@ -38,156 +39,196 @@ export interface BtSpec {
   readonly plugW: number;
   readonly plugT: number;
   readonly plugLen: number;
-  /** The fit round the adapter and its plug, each side. */
+  /** The fit round the adapter, to the crest of the cup's thread, and round its plug in the slot, each side. */
   readonly c: number;
-  /** How far the seat narrows the pocket at its back, at 45°. */
-  readonly seat: number;
-  /** The cover: its thickness, and the window in it over the adapter's face. */
-  readonly coverT: number;
+  /** The window through the panel over the adapter's face. */
   readonly windowD: number;
-  /** The cup's wall round the pocket, and the cover's margin over it. */
+  /** The cup's wall outside its thread's root, and the walls either side of the slot. */
   readonly wall: number;
+  /** The thread: its pitch, its depth, and the clearance between the cap's and the cup's, each side. */
+  readonly pitch: number;
+  readonly depth: number;
+  readonly threadC: number;
+  /** The cap's thread's length. */
+  readonly capH: number;
   /** The panel's thickness. */
   readonly panelT: number;
 }
 
+/** The chamfer round the window's edge in the panel's outer face, at 45°. */
+const WINDOW_CHAMFER = 1;
+/** How far the lead-in over the cup's thread runs. */
+const LEAD_IN = 1;
+/** How far inside its thread's root the chamfer round the cap's bottom edge starts, at 45°. */
+const CAP_CHAMFER = 0.5;
+/** The bar across the cap's top to turn it by: wide, tall, and in from its thread's root at each end. */
+const GRIP = { w: 3, h: 4, inset: 3 } as const;
 /**
- * The cover's screws: M3 countersunk (ISO 10642), a 90° head. Each cuts its own thread in a pilot
- * hole, and bites at least `bite` into it; its hole in the cover is a clearance hole, countersunk
- * `sinkD` across at the cover's outer face.
+ * The least friction coefficient between the cap's thread and the cup's, printed plastic on
+ * plastic: on 45° flanks, the thread holds while its lead's tangent is under this over cos 45°.
  */
-const SCREW = { d: 3, pilotD: 2.5, clearD: 3.4, sinkD: 6.4, bite: 6 } as const;
-/** The cup's and the cover's corners, rounded about a screw's centre. */
-const CORNER_R = 4.5;
-/** The least plastic between a pilot hole and the pocket. */
-const PILOT_WALL = 1;
+const FRICTION = 0.2;
+/**
+ * The points the thread's section is drawn through, all round: enough that the panel's volume and
+ * the cap's come within 1e-6 of their closed forms. More only make their meshes larger.
+ */
+const SECTION_POINTS = 120;
+/** How far the spline through them may stray from the thread's profile, either way. */
+const THREAD_FIT = 0.01;
 
 /** The holder's layout, in its frame (see above). */
 export function btLayout(s: BtSpec) {
-  /** The pocket's radius, and its arm's width. */
+  /** The cup's thread: its crest, the adapter's fit; its root; and the lead-in, wider than the root by the thread's clearance. */
   const r = s.d / 2 + s.c;
+  const root = r + s.depth;
+  const leadR = root + s.threadC;
+  /** The cap's thread, the cup's less its clearance: its root and its crest. */
+  const capRoot = r - s.threadC;
+  const capCrest = root - s.threadC;
+  /** Along the thread, each of its flats: its flanks at 45° run as far along it as its depth. */
+  const flat = s.pitch / 2 - s.depth;
+  /** The thread's lead angle, at the middle of its flanks. */
+  const lead = Math.atan(s.pitch / (Math.PI * (r + root - s.threadC)));
+  /** The cup's outside; the slot, out to the plug's end and its fit; and the walls either side of it. */
+  const outR = root + s.wall;
   const w = s.plugW + 2 * s.c;
-  /** Along the arm: where its sides meet the round, where the plug ends and the exit starts, and the arm's end. */
-  const a0 = Math.sqrt(r * r - (w / 2) ** 2);
-  const exitAt = r + s.plugLen;
-  const end = exitAt + s.plugT + 2 * s.c;
-  /** In from the outer face: the seat, as deep as the adapter is thick; and the cup's back, where the seat ends. */
-  const seatAt = s.t;
-  const back = s.t + s.seat;
-  /** The cup's and the cover's plan, the pocket and `wall` round it. */
-  const outline: Rect = [-(r + s.wall), -(r + s.wall), end + s.wall, r + s.wall];
-  /** The screws, in opposite corners: over the round's end, and under the arm's. */
-  const screws: [Vec2, Vec2] = [
-    [outline[0] + CORNER_R, outline[3] - CORNER_R],
-    [outline[2] - CORNER_R, outline[1] + CORNER_R],
-  ];
-  return { r, w, a0, exitAt, end, seatAt, back, outline, screws, cornerR: CORNER_R, screw: SCREW };
+  const end = s.d / 2 + s.plugLen + s.c;
+  const armW = w + 2 * s.wall;
+  /**
+   * In from the outer face: the adapter's back; the cap's top; the cup's thread, from the panel's
+   * inner face up whole turns, at least to the cap's top; the cup's back, over the lead-in; and
+   * how far in the cap's grip stands.
+   */
+  const adapterBack = s.panelT + s.t;
+  const capTop = adapterBack + s.capH;
+  const turns = Math.ceil((capTop - s.panelT) / s.pitch - 1e-9);
+  const threadTo = s.panelT + turns * s.pitch;
+  const back = threadTo + LEAD_IN;
+  const reach = Math.max(back, capTop + GRIP.h);
+  /** The holder's plan behind the panel: round the cup, and out along the slot's walls. */
+  const outline: Rect = [-outR, -outR, end, outR];
+  /** The cap's grip, the bar across its top, and half the bar's length. */
+  const grip = { ...GRIP, half: capRoot - GRIP.inset };
+  return {
+    ...{ r, root, leadR, capRoot, capCrest, flat, lead, outR, w, end, armW },
+    ...{ adapterBack, capTop, turns, threadTo, back, reach, outline, grip },
+    ...{ windowChamfer: WINDOW_CHAMFER, capChamfer: CAP_CHAMFER, threadFit: THREAD_FIT },
+  };
 }
 
-/** The pocket's plan: round for the adapter, the arm off it for its plug, out to its end. */
-export function btPocketOutline(s: BtSpec): Outline {
-  const { w, a0, end } = btLayout(s);
-  return new Outline([a0, -w / 2])
-    .lineTo([end, -w / 2])
-    .lineTo([end, w / 2])
-    .lineTo([a0, w / 2])
-    .arcTo([0, 0], [a0, -w / 2], 'ccw')
-    .close();
-}
-
-/** Throws a `DesignError` if the adapter, its pocket, the cup or the cover do not fit together. */
+/** Throws a `DesignError` if the adapter, the cup, its thread and the cap do not fit together. */
 export function btChecks(s: BtSpec): void {
   check(
-    [s.d, s.t, s.plugW, s.plugT, s.plugLen, s.coverT, s.wall].every((v) => v > 0) && s.c >= 0,
-    "the Bluetooth adapter's sizes, its plug's, the cover's and the cup's wall must be positive, and its fit non-negative",
+    [s.d, s.t, s.plugW, s.plugT, s.plugLen, s.windowD, s.wall, s.pitch, s.depth, s.capH].every((v) => v > 0) && s.c >= 0 && s.threadC >= 0,
+    "the Bluetooth adapter's sizes, its plug's, the window, the cup's wall, its thread and the cap must be positive, and their fits non-negative",
   );
   check(s.plugW < s.d && s.plugT <= s.t, "the Bluetooth adapter's plug is wider or thicker than the adapter (btPlugWidth, btPlugThickness)");
   const L = btLayout(s);
+  check(L.flat > 0, "the Bluetooth adapter's thread is too deep for its pitch: its 45° flanks leave no flat (btThreadDepth, btThreadPitch)");
+  check(s.threadC < s.depth, "the Bluetooth adapter's cap's thread does not reach into the cup's (btThreadClearance, btThreadDepth)");
+  check(s.windowD < s.d, "the window over the Bluetooth adapter is not narrower than the adapter, so the panel would not hold it (btWindowD)");
   check(
-    s.seat > 0 && s.seat < L.w / 2,
-    "the Bluetooth adapter's seat must narrow its pocket, and leave the arm open behind its plug (btSeat)",
+    Math.tan(L.lead) < FRICTION / Math.SQRT1_2,
+    "the Bluetooth adapter's thread is too steep to hold: a push on its button could turn the cap (btThreadPitch)",
   );
-  check(L.back > s.panelT, "the Bluetooth adapter's pocket is no deeper than its panel is thick (btThickness, btSeat)");
-  check(
-    s.windowD > 0 && s.windowD < s.d,
-    "the window in the Bluetooth adapter's cover is not narrower than the adapter, so the cover would not hold it in (btWindowD)",
-  );
-  // Each pilot hole clear of the pocket: the one over the round's end, off the round; the one
-  // under the arm's end, off the arm.
-  const [over, under] = L.screws;
-  check(
-    Math.hypot(...over) - SCREW.pilotD / 2 - PILOT_WALL >= L.r && -under[1] - SCREW.pilotD / 2 - PILOT_WALL >= L.w / 2,
-    "the Bluetooth adapter's cover screws run into its pocket (btWall)",
-  );
-  check(
-    Math.hypot(...over) - SCREW.sinkD / 2 >= s.windowD / 2,
-    "a countersink for the Bluetooth adapter's cover screws runs into the cover's window (btWindowD, btWall)",
-  );
-  check(L.back >= SCREW.bite, "the Bluetooth adapter's cup is too shallow for the cover's screws to bite (btThickness, btSeat)");
-}
-
-/** An outline in the y-z plane (drawn as x-y), run along x from `x0` to `x1`. */
-const alongX = (outline: Outline, x0: number, x1: number): Shape3D =>
-  rotate(rotate(prism(outline.drawing(), x0, x1 - x0), 90, { axis: [1, 0, 0] }), 90, { axis: [0, 0, 1] });
-
-/**
- * The holder in its panel, in its frame: the cup it adds behind the panel, from halfway into
- * the panel so nothing meets it face to face; and what is cut from the two: the pocket, its
- * seat, the exit and the cover's pilot holes.
- */
-export function btTools(s: BtSpec): { body: Shape3D; cuts: Shape3D[] } {
-  const L = btLayout(s);
-  const [x0, y0, x1, y1] = L.outline;
-  const body = prism(roundedRect(x0, y0, x1, y1, CORNER_R).drawing(), s.panelT / 2, L.back - s.panelT / 2);
-  const pocket = prism(btPocketOutline(s).drawing(), -EPS, L.seatAt + EPS);
-  // The seat round the adapter, a cone at 45°, run on past the cup's back at the same slope.
-  const round = cone(L.r, L.r - s.seat - EPS, s.seat + EPS, { at: [0, 0, L.seatAt] });
-  // Along the arm, both its sides at 45° the same, from where it leaves the round to the exit.
-  const half = L.w / 2;
-  const inset = half - s.seat - EPS;
-  const arm = alongX(
-    Outline.polygon([
-      [-half, L.seatAt],
-      [half, L.seatAt],
-      [inset, L.back + EPS],
-      [-inset, L.back + EPS],
-    ]),
-    L.a0,
-    L.exitAt,
-  );
-  const exit = boxBetween(L.exitAt, -half, L.seatAt, L.end, half, L.back + EPS);
-  const pilots = L.screws.map(([x, y]) => cylinder(SCREW.pilotD / 2, L.back + 2 * EPS, { at: [x, y, -EPS] }));
-  return { body, cuts: [pocket, round, arm, exit, ...pilots] };
+  check(s.capH >= s.pitch, "the Bluetooth adapter's cap must take at least a turn of its thread (btCapHeight, btThreadPitch)");
+  check(L.end > L.outR, "the Bluetooth adapter's plug ends inside its cup's wall, so the slot does not open through it (btPlugLength, btWall)");
 }
 
 /**
- * The cover, in the holder's frame: outside the panel, its inner face on the panel's outer face;
- * the window over the adapter's face, and a countersunk hole for each screw.
+ * The thread's rise at `u` along it, over a pitch: 0 on the flat at the cup's crest and the cap's
+ * root, then up a 45° flank to 1 on the flat at the cup's root and the cap's crest, and down.
  */
-export function btCover(s: BtSpec): ValidSolid {
+function rise(s: BtSpec, u: number): number {
+  const flat = s.pitch / 2 - s.depth;
+  const v = ((u % s.pitch) + s.pitch) % s.pitch;
+  if (v < flat) return 0;
+  if (v < flat + s.depth) return (v - flat) / s.depth;
+  if (v < 2 * flat + s.depth) return 1;
+  return 1 - (v - 2 * flat - s.depth) / s.depth;
+}
+
+/**
+ * Everything inside the thread from `z0` up `h`, its radius `inner` where it rises 0: its section
+ * at `z0`, a spline through the thread's radius all round, twisted a turn a pitch as it runs up, so
+ * its radius at any height and angle is `inner` + depth × rise(z - pitch × angle / 360°), right-handed.
+ * The cap's thread is this; the cup's is cut with it. Both rise as one, so they mesh.
+ */
+function threaded(s: BtSpec, inner: number, z0: number, h: number): Shape3D {
+  const section = drawParametricFunction(
+    (k) => {
+      const a = 2 * Math.PI * k;
+      const r = inner + s.depth * rise(s, z0 - s.pitch * k);
+      return [r * Math.cos(a), r * Math.sin(a)];
+    },
+    { pointsCount: SECTION_POINTS, closeShape: true },
+    { tolerance: THREAD_FIT, degMax: 3 },
+  );
+  return section.sketchOnPlane('XY', z0).extrude(h, { twistAngle: (360 * h) / s.pitch });
+}
+
+/** An outline in r and z, turned about the z axis. */
+const turned = (pts: [number, number][]): Shape3D => Outline.polygon(pts).drawing().sketchOnPlane('XZ').revolve([0, 0, 1]);
+
+/**
+ * The holder, in its frame: the cup it adds behind the panel, and the slot's walls, from halfway
+ * into the panel so nothing meets it face to face, its thread, lead-in and slot cut; and what is
+ * cut from the panel once the cup is fused into it, the window and its chamfer. The cup is cut on
+ * its own, each tool in turn: cut from the panel, or together, the thread takes several times as long.
+ */
+export function btTools(s: BtSpec): { cup: ValidSolid; cuts: Shape3D[] } {
   const L = btLayout(s);
-  const [x0, y0, x1, y1] = L.outline;
-  const z0 = -s.coverT;
-  const plate = prism(roundedRect(x0, y0, x1, y1, CORNER_R).drawing(), z0, s.coverT);
-  const window = cylinder(s.windowD / 2, s.coverT + 2 * EPS, { at: [0, 0, z0 - EPS] });
-  // Each countersink at 90°, from the outer face in to the clearance hole, run on a little each
-  // way at the same slope so it breaks out of the face and ends inside the hole.
-  const sink = (SCREW.sinkD - SCREW.clearD) / 2;
-  const holes = L.screws.flatMap(([x, y]) => [
-    cylinder(SCREW.clearD / 2, s.coverT + 2 * EPS, { at: [x, y, z0 - EPS] }),
-    cone(SCREW.sinkD / 2 + EPS, SCREW.clearD / 2 - EPS, sink + 2 * EPS, { at: [x, y, z0 - EPS] }),
+  const half = L.armW / 2;
+  const meet = Math.sqrt(L.outR ** 2 - half ** 2);
+  const plan = new Outline([meet, -half])
+    .lineTo([L.end, -half])
+    .lineTo([L.end, half])
+    .lineTo([meet, half])
+    .arcTo([0, 0], [meet, -half], 'ccw')
+    .close();
+  const cup = [
+    // The thread from the panel's inner face, run on out through the lead-in.
+    threaded(s, L.r, s.panelT, L.back + 1 - s.panelT),
+    cylinder(L.leadR, L.back - L.threadTo + EPS, { at: [0, 0, L.threadTo] }),
+    boxBetween(0, -L.w / 2, s.panelT, L.end + EPS, L.w / 2, L.back + EPS),
+  ].reduce<ValidSolid>((solid, tool) => cutTools(solid, [tool]), prism(plan.drawing(), s.panelT / 2, L.back - s.panelT / 2));
+  const wr = s.windowD / 2;
+  const ch = WINDOW_CHAMFER;
+  const cuts = [
+    cylinder(wr, s.panelT + 2 * EPS, { at: [0, 0, -EPS] }),
+    // The chamfer at 45°, run on a little each way so it breaks out of the face and ends inside the window.
+    cone(wr + ch + EPS, wr - EPS, ch + 2 * EPS, { at: [0, 0, -EPS] }),
+  ];
+  return { cup, cuts };
+}
+
+/**
+ * The cap, in the holder's frame, screwed down onto the adapter's back: its thread, the chamfer
+ * round its bottom edge, and the grip across its top, along y.
+ */
+export function btCap(s: BtSpec): ValidSolid {
+  const L = btLayout(s);
+  const z0 = L.adapterBack;
+  const g = L.grip;
+  const grip = boxBetween(-g.w / 2, -g.half, L.capTop - EPS, g.w / 2, g.half, L.capTop + g.h);
+  // At 45°, through its root less CAP_CHAMFER at its bottom face, from under it to past its crest.
+  const c0 = L.capRoot - CAP_CHAMFER;
+  const to = L.capCrest + 1;
+  const chamfer = turned([
+    [c0 - 1, z0 - 1],
+    [to, z0 - 1],
+    [to, z0 + to - c0],
   ]);
-  return cutTools(plate, [window, ...holes]);
+  return cutTools(fuseSolids([threaded(s, L.capRoot, z0, s.capH), grip]), [chamfer]);
 }
 
 /**
- * The adapter and its plug, in the holder's frame, resting on the seat: its rim on the seat's
- * slope, its face `c` in from the panel's outer face. The plug is centred on its thickness.
+ * The adapter and its plug, in the holder's frame: its face on the panel's inner face, its plug
+ * along the slot, centred on its thickness.
  */
 export function btAdapter(s: BtSpec): ValidSolid {
-  const back = s.t + s.c;
-  const mid = back - s.t / 2;
-  const puck = cylinder(s.d / 2, s.t, { at: [0, 0, back - s.t] });
+  const mid = s.panelT + s.t / 2;
+  const puck = cylinder(s.d / 2, s.t, { at: [0, 0, s.panelT] });
   const plug = boxBetween(0, -s.plugW / 2, mid - s.plugT / 2, s.d / 2 + s.plugLen, s.plugW / 2, mid + s.plugT / 2);
   return fuseSolids([puck, plug]);
 }

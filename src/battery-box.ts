@@ -60,7 +60,7 @@ import {
 } from 'rigframe';
 
 import { bmsChecks, bmsFootprint, bmsHoleYs, bmsUnit, type BmsSpec } from './bms.js';
-import { btAdapter, btChecks, btCover, btLayout, btTools, type BtSpec } from './bluetooth.js';
+import { btAdapter, btCap, btChecks, btLayout, btTools, type BtSpec } from './bluetooth.js';
 import { cableLength, cableSolid, type Cable, type Obstacle, type Point } from './cables.js';
 import { capBolt, hexPrism, joiner } from './column.js';
 import { grabBack, grabBottom, grabTools, type GrabSpec } from './grab.js';
@@ -233,8 +233,8 @@ export interface BatteryBoxParams extends PackParams {
   readonly sb175LugLen: number;
 
   /**
-   * ⚠ The BMS's Bluetooth adapter, held in a pocket in the outer face of the BMS bay's end panel at
-   * the BMS's far end: a puck, across and thick. Daly lists it as 37 × 6.5.
+   * ⚠ The BMS's Bluetooth adapter, held in a cup behind the BMS bay's end panel at the BMS's far
+   * end, a cap screwed down onto it: a puck, across and thick. Daly lists it as 37 × 6.5.
    */
   readonly btDiameter: number;
   readonly btThickness: number;
@@ -242,19 +242,22 @@ export interface BatteryBoxParams extends PackParams {
   readonly btPlugWidth: number;
   readonly btPlugThickness: number;
   readonly btPlugLength: number;
-  /** The fit round the adapter and its plug in their pocket, each side. */
+  /** The fit round the adapter in its cup, to the crest of the cup's thread, and round its plug in the slot through the cup's wall, each side. */
   readonly btClearance: number;
-  /** The seat the adapter rests on at the pocket's back: how far it narrows the pocket, at 45°. */
-  readonly btSeat: number;
-  /** The cup behind the panel that takes the pocket's depth: its wall round the pocket, and the cover's margin over it. */
+  /** The cup's wall outside its thread's root, and the walls either side of the plug's slot. */
   readonly btWall: number;
-  /**
-   * The cover screwed over the pocket: its thickness, flush with the box's end at the frame's
-   * panelCover and its groove's clearance; and the window in it over the adapter's face, to press
-   * its button through.
-   */
-  readonly btCoverThickness: number;
+  /** The window through the panel over the adapter's face, to press its button through; the adapter's face rests on the panel round it. */
   readonly btWindowD: number;
+  /**
+   * The thread the cap screws into the cup on: its pitch and its depth, its flanks at 45° so it
+   * prints without supports, and its crest and root flat; and the clearance between the cap's
+   * thread and the cup's, each side.
+   */
+  readonly btThreadPitch: number;
+  readonly btThreadDepth: number;
+  readonly btThreadClearance: number;
+  /** The cap's thread's length, screwed down onto the adapter's back: a grip stands across its top to turn it by. */
+  readonly btCapHeight: number;
   /** The adapter's centre along its panel, off the panel's middle towards the BMS's B- side. */
   readonly btOffset: number;
 
@@ -356,10 +359,12 @@ export const defaults: BatteryBoxParams = {
   btPlugThickness: 5.5,
   btPlugLength: 15,
   btClearance: 0.3,
-  btSeat: 2.5,
-  btWall: 3,
-  btCoverThickness: 2.2,
+  btWall: 1.8,
   btWindowD: 31,
+  btThreadPitch: 3,
+  btThreadDepth: 1.1,
+  btThreadClearance: 0.35,
+  btCapHeight: 4.5,
   btOffset: 0,
   stackBusbarHeight: 10,
   columnBoltLength: 160,
@@ -768,9 +773,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the Bluetooth adapter, in the BMS bay's far end panel ----------------------------------
 
-  // Held in a pocket in the panel's outer face, its cup standing into the bay behind it, its
-  // cover screwed on over it (./bluetooth.ts). Its lead leaves the BMS's B- side near the far
-  // end, so its plug's arm runs that way, to -x, and the lead turns in through the exit there.
+  // Held in a cup standing into the bay behind the panel, a cap screwed down into the cup onto
+  // it, its button under a window through the panel (./bluetooth.ts). Its lead leaves the BMS's
+  // B- side near the far end, so its plug's slot runs that way, to -x, open at its end for the lead.
   const bt: BtSpec = {
     d: g.btDiameter,
     t: g.btThickness,
@@ -778,10 +783,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     plugT: g.btPlugThickness,
     plugLen: g.btPlugLength,
     c: g.btClearance,
-    seat: g.btSeat,
-    coverT: g.btCoverThickness,
     windowD: g.btWindowD,
     wall: g.btWall,
+    pitch: g.btThreadPitch,
+    depth: g.btThreadDepth,
+    threadC: g.btThreadClearance,
+    capH: g.btCapHeight,
     panelT: p.panelGrooveWidth - 2 * p.panelGrooveClearance,
   };
   btChecks(bt);
@@ -796,12 +803,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     btPanel.tongue.centre[1] + btPanel.tongue.size[1] / 2,
     bmsFloorZ + g.bmsBayHeight / 2,
   ];
-  /** The cup in plan, beyond the panel's inner face, and its bottom and top: the holder's frame turned, its arm to -x. */
-  const btCupRect: Rect = [btAt[0] - btLay.outline[2], btAt[1] - btLay.back, btAt[0] - btLay.outline[0], btAt[1] - bt.panelT];
+  /** The cup in plan, beyond the panel's inner face, its cap's grip with it, and its bottom and top: the holder's frame turned, its slot to -x. */
+  const btCupRect: Rect = [btAt[0] - btLay.outline[2], btAt[1] - btLay.reach, btAt[0] - btLay.outline[0], btAt[1] - bt.panelT];
   const btCupZ = [btAt[2] - btLay.outline[3], btAt[2] - btLay.outline[1]] as const;
   check(
     btCupZ[0] > bmsFloorZ && btCupZ[1] < topZ,
-    "the Bluetooth adapter's cup is taller than the BMS bay (btDiameter, btClearance, btWall, bmsBayHeight)",
+    "the Bluetooth adapter's cup is taller than the BMS bay (btDiameter, btClearance, btThreadDepth, btWall, bmsBayHeight)",
   );
   const [panelX0, panelX1] = [btPanel.tongue.centre[0] - btPanel.tongue.size[0] / 2, btPanel.tongue.centre[0] + btPanel.tongue.size[0] / 2];
   check(
@@ -810,7 +817,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       ![...postRects, ...frame.wallLipRects].some((q) => rectsOverlap(q, btCupRect)),
     "the Bluetooth adapter's cup runs into a post or a lip, or off its panel (btOffset)",
   );
-  check(!rectsOverlap(btCupRect, bmsRect), "the Bluetooth adapter's cup runs into the BMS (btThickness, btSeat)");
+  check(!rectsOverlap(btCupRect, bmsRect), "the Bluetooth adapter's cup or its cap runs into the BMS (btThickness, btCapHeight)");
   // The hand grabs' cups reach past the posts at their ridges, into the bay: clear of the BMS, the
   // SB175 and the Bluetooth adapter's cup, each of which stands across the cups' heights. The
   // cables are routed round them.
@@ -1103,7 +1110,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   };
   /**
    * A bay's panel in its own frame, centred on its tongue: the SB175's notched for its nose, the
-   * far one the Bluetooth adapter's pocket and its cup, the BMS bay's side panels with their hand
+   * far one the Bluetooth adapter's window and its cup, the BMS bay's side panels with their hand
    * grabs; the two at the SB175's end their lettering's pocket in their outer faces.
    */
   const panelShape = (bay: 0 | 1, bp: BayPanel): ValidSolid =>
@@ -1112,9 +1119,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       const pocket = which === undefined ? [] : [letteringIn(which, bp)];
       if (isSb175Panel(bay, bp)) return cutTools(frame.panelPart(bp), [sb175Notch(bp), ...pocket]);
       if (isBtPanel(bay, bp)) {
-        const { body, cuts } = btTools(bt);
+        const { cup, cuts } = btTools(bt);
         const local = (shape: Shape3D) => translate(btPlace(shape), bp.tongue.centre.map((v) => -v) as [number, number, number]);
-        return cutTools(fuseSolids([frame.panelPart(bp), local(body)]), cuts.map(local));
+        return cutTools(fuseSolids([frame.panelPart(bp), local(cup)]), cuts.map(local));
       }
       if (isGrabPanel(bay, bp)) {
         const { body, pocket: grabPocket } = grabOf(bp);
@@ -1184,15 +1191,15 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     }));
   /** The SB175's housing hung under the top plate, its nose out through the BMS bay's end panel. */
   const theSb175 = () => cached('sb175', () => at(sb175Housing(sb175), [centreX, sb175Y, topZ - g.sb175BodyH]));
-  /** The Bluetooth adapter and its plug in their pocket, resting on its seat; and the cover screwed on over them. */
+  /** The Bluetooth adapter and its plug in their cup, its face on the panel; and the cap screwed down onto its back. */
   const theBtAdapter = () => cached('bt-adapter', () => btPlace(btAdapter(bt)));
-  const btCoverFitted = () => cached('bt-cover-fitted', () => btPlace(btCover(bt)));
-  /** The cover, as it prints: on its inner face, its countersinks up. */
-  const btCoverPart = (): ValidSolid =>
-    cached('bt-cover', () => {
-      const flat = rotate(btCover(bt), 180, { axis: [1, 0, 0] });
-      const q = getBounds(flat);
-      return translate(flat, [-q.xMin, -q.yMin, -q.zMin]);
+  const btCapFitted = () => cached('bt-cap-fitted', () => btPlace(btCap(bt)));
+  /** The cap, as it prints: on its bottom face, its grip up. */
+  const btCapPart = (): ValidSolid =>
+    cached('bt-cap', () => {
+      const cap = btCap(bt);
+      const q = getBounds(cap);
+      return translate(cap, [-q.xMin, -q.yMin, -q.zMin]);
     });
 
   // --- views ----------------------------------------------------------------------------------
@@ -1247,19 +1254,19 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     ]);
   };
   /**
-   * The Bluetooth adapter in its pocket and the cover over it, riding with their panel as it is
-   * lifted and slid `out`, the cover slid `gap` further.
+   * The Bluetooth adapter in its cup, riding with its panel as it is lifted and slid `out`; and its
+   * cap, left `gap` back into the bay, out of the cup.
    */
   const btParts = (lift: number, out: number, gap: number): BatteryBoxPart[] => [
     { name: 'bt-adapter', kind: 'device', shape: at(theBtAdapter(), [0, out, lift]) },
-    { name: 'bt-cover', kind: 'panel', shape: at(btCoverFitted(), [0, out + gap, lift]) },
+    { name: 'bt-cap', kind: 'panel', shape: at(btCapFitted(), [0, out - gap, lift]) },
   ];
   /**
    * The box with everything in it: the column hardware, the pack seated in its pocket (it stays
    * seated when the stack is spread), the BMS on the middle plate with the heavy cables, and the
    * SB175 under the top plate, each riding with its plate. `panelOut`, when given, adds the
    * panels, each slid that far out, then their lettering with them, and the Bluetooth adapter
-   * and its cover with theirs.
+   * with its, its cap left a gap back.
    */
   const assembly = (gap = 0, panelOut?: number): BatteryBoxPart[] => [
     ...frameAssembly(gap),
@@ -1296,8 +1303,6 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const M6 = `M${g.rodDiameter}`;
     const boltPair = `${mm(columnRun - L + 2 * joinerThread)} to ${mm(columnRun)}`;
     const panelSize = (bay: 0 | 1, end: boolean, sb175Panel = false) => printedPanelSize(bay, end, sb175Panel).map(mm).join(' × ');
-    /** Each of the Bluetooth adapter's cover screws, overall, at least and at most: through the cover and biting into its pilot hole, short of the cup's back. */
-    const btScrewLen = [g.btCoverThickness + btLay.screw.bite, g.btCoverThickness + btLay.back] as const;
     const kg = g.stackCellCount * g.cellWeightKg;
     const [sbPlus, sbMinus] = [wired.routes.bPlus, wired.routes.sbMinus].map(cableLength) as [number, number];
     return [
@@ -1359,7 +1364,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'bms-end-panel',
         qty: nEnd - 1,
-        note: `wall panel across the BMS bay's far end, the Bluetooth adapter's pocket in its outer face and its cup behind, ${panelSize(1, true)}`,
+        note: `wall panel across the BMS bay's far end, a window through it over the Bluetooth adapter's button and the adapter's threaded cup behind, ${panelSize(1, true)}`,
       },
       {
         part: 'bms-sb175-panel',
@@ -1377,9 +1382,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         note: `wall panel along the BMS bay's sides, either side of the mid-span posts, a hand grab in its middle ribbed up to the top plate, ${panelSize(1, false)}`,
       },
       {
-        part: 'bt-cover',
+        part: 'bt-cap',
         qty: 1,
-        note: "cover over the Bluetooth adapter's pocket in the BMS bay's far end panel, a window over the adapter's face to press its button through — print it on its inner face, countersinks up",
+        note: "cap screwed into the Bluetooth adapter's cup on the BMS bay's far end panel: drop the adapter in from the bay, its plug down the slot, then screw the cap down onto it, clockwise as seen from the bay, finger-tight — print it on its bottom face, its grip up",
       },
       { part: 'cell', qty: g.stackCellCount, note: `EVE LF280K, ${g.cellVoltage} V ${g.cellCapacityAh} Ah, ${g.cellWeightKg} kg each (${Number(kg.toFixed(2))} kg in all) — bought in` },
       {
@@ -1451,12 +1456,6 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         note: `Daly smart BMS, LiFePO4 ${g.stackCellCount}S ${g.bmsCurrent} A, 1 A active balance, Bluetooth, no fan — see docs/bms.md before wiring it: its B- and P- turned round on their studs, the B-'s lug on the pack's negative turned ${Number(wired.bMinusLugAngle.toFixed(1))}° off square across the box, towards its far end`,
       },
       { part: 'bms-bolt', qty: bmsBoltHoles.length, note: `M3 or M3.5 bolt and nut, through the BMS's bracket beside its case and the middle plate, the nut in the pack bay` },
-      {
-        part: 'bt-cover-screw',
-        qty: btLay.screws.length,
-        note: `M${btLay.screw.d} countersunk screw, through the Bluetooth adapter's cover into its pilot hole in the end panel, cutting its own thread: ${mm(btScrewLen[0])} to ${mm(btScrewLen[1])} long, short of the cup's back`,
-        length: btScrewLen[0],
-      },
       {
         part: 'sb175',
         qty: 1,
@@ -1545,14 +1544,14 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     bmsSb175Panel: () => printedPanel(1, true, true),
     bmsSb175Lettering: () => printedLettering('sb175'),
     bmsSidePanel: () => printedPanel(1, false),
-    btCover: btCoverPart,
+    btCap: btCapPart,
     // what they go with
     packParts: pack,
     seatedPack,
     theBms,
     theSb175,
     theBtAdapter,
-    btCoverFitted,
+    btCapFitted,
     btPlace,
     cables,
     bayPanels,

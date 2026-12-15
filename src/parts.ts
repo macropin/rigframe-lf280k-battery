@@ -52,7 +52,7 @@ export function printables(box: BatteryBox): Printable[] {
     part('bms-sb175-panel', 'panel', box.bmsSb175Panel),
     part('bms-sb175-lettering', 'lettering', box.bmsSb175Lettering),
     part('bms-side-panel', 'panel', box.bmsSidePanel),
-    part('bt-cover', 'panel', box.btCover),
+    part('bt-cap', 'panel', box.btCap),
   ].filter((p) => p.count > 0);
 }
 

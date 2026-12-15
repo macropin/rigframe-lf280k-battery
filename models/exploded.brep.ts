@@ -4,8 +4,8 @@
  * the top plate with the SB175 hung under it, each a gap above the last. Each column's bolts
  * ride home in their plates, and its joiner with what it lands in. Each bay's panels ride with
  * its posts, slid out along their walls' normals so they float clear of the frame; the Bluetooth
- * adapter rides in its pocket in the far end panel, its cover a gap further out. Not a printed
- * part. See ../src/battery-box.ts.
+ * adapter rides in its cup on the far end panel, its cap left a gap back. Not a printed part. See
+ * ../src/battery-box.ts.
  */
 import '../src/fonts-node.js';
 
@@ -24,8 +24,7 @@ export const expected = {
     xMin: -out,
     xMax: p.boxWidth + out,
     yMin: Math.min(-out, batteryBox.sb175Rect[1]),
-    // The Bluetooth adapter's cover, on its panel's outer face, slid a gap further.
-    yMax: batteryBox.btAt[1] + batteryBox.params.btCoverThickness + panelOut + gap,
+    yMax: p.boxDepth + out,
     zMin: 0,
     zMax: batteryBox.boxHeight + 4 * gap,
   },
