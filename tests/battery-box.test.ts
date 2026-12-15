@@ -5,11 +5,10 @@
  *     BMS, and the plates' pockets and holes clear them too; each rod clears the posts by
  *     `postRodGap` and its nuts and washers by `postNutGap`, the pack pushed either way;
  *   - the pack is captive: it floats `packPocketClearance` off each pocket floor and wall,
- *     each end plate off the step to the channel and the cells off the channel's sides,
+ *     each end plate off the step to the channel, and the cells off the channel's sides,
  *     probed from both sides;
- *   - the straps: each under the busbar across it, thin only there; its legs locked in
- *     rebates in the middle plate, `packPocketClearance` off its floor and walls, probed from
- *     both sides;
+ *   - the rails: the top ones' legs in slots in the middle plate's underside,
+ *     `packPocketClearance` off their walls and ceiling, locked up and across the box;
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
  *     seats on its plates without fouling them, on the plate's full face out to its edge,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
@@ -28,12 +27,11 @@
  *   - the panels lock into their posts: each seats clear of every post and plate, and pulled
  *     away from either of its posts along its length, a lip meets that post's shoulder, where
  *     a plain panel slides free;
- *   - the hand grabs: one in the middle of each of the pack bay's side panels, its pocket the
+ *   - the hand grabs: one in the middle of each of the BMS bay's side panels, its pocket the
  *     size it is set, probed from inside it; its floor, its roof and its ceiling's edge at 45°,
  *     floor and roof meeting at a ridge, so nothing bridges; only its cup's ridge past the
- *     posts, clear of the pack, the straps' legs and all, wherever it lies in its pocket;
- *     and its ribs bearing on the
- *     middle plate as the panel's top edge does on its groove's floor;
+ *     posts, clear of the BMS, the SB175, the Bluetooth adapter and the cables; and its ribs
+ *     bearing on the top plate as the panel's top edge does on its groove's floor;
  *   - the Bluetooth adapter: in its pocket in the BMS bay's far end panel, clear of the panel
  *     and its cover; pressed, on its seat; pushed out, on the cover, and sideways, on the
  *     pocket's wall, each past its fit; its button under the cover's window; its plug, end on,
@@ -206,33 +204,29 @@ describe('the pack is captive', () => {
   });
 });
 
-describe('the straps', () => {
-  const straps = seated.filter((part) => part.name.startsWith('strap-'));
-  const lift = (shape: Shape3D, dz: number) => translate(shape, [0, 0, dz]);
+describe('the rails', () => {
+  const c = g.packPocketClearance;
+  const middlePlate = plates.find((part) => part.name === 'middle-plate')!.shape;
+  const topRails = seated.filter((part) => part.name.startsWith('top-rail-'));
 
-  test('each passes under the busbar across its joint, clear of it: lowered to strapUnderBusbar off the cells, the busbar meets it', () => {
-    const terminalTop = b.packAt[2] + g.cellHeightTotal;
-    const drop = g.cellHeightTotal - g.cellHeightBody - g.strapUnderBusbar;
-    const busbars = b.wiring.busbarRects.map((q) => boxBetween(q[0], q[1], terminalTop, q[2], q[3], terminalTop + g.stackBusbarHeight));
-    assert.equal(busbars.length, straps.length);
-    for (const [i, strap] of straps.entries()) {
-      for (const busbar of busbars) empty(shared(strap.shape, busbar), `${strap.name} into a busbar`);
-      empty(shared(strap.shape, lift(busbars[i]!, 0.05 - drop)), `${strap.name} under its busbar, lowered short of it`);
-      assert.ok(shared(strap.shape, lift(busbars[i]!, -0.05 - drop)) > EMPTY, `${strap.name} is not thin under its busbar`);
+  test('the top rails’ legs stand up into slots in the middle plate’s underside, packPocketClearance off their walls and ceiling: pushed up or across the box, each meets the plate past it, probed from both sides', () => {
+    assert.equal(b.legSlots.length, 2);
+    assert.equal(topRails.length, 2);
+    for (const rail of topRails) {
+      empty(shared(rail.shape, middlePlate), `${rail.name} into the middle plate`);
+      for (const v of [[0, 0, 1], [1, 0, 0], [-1, 0, 0]] as const) {
+        const pushed = (k: number) => shared(translate(rail.shape, [v[0] * k, v[1] * k, v[2] * k]), middlePlate);
+        empty(pushed(c - 0.05), `${rail.name} pushed ${v} inside its clearance`);
+        assert.ok(pushed(c + 0.05) > EMPTY, `${rail.name} pushed ${v} past its clearance is not held`);
+      }
     }
   });
 
-  test('each one’s legs stand up into rebates in the middle plate’s underside, packPocketClearance off their floors and walls: up, along the box or across it, the strap is locked, probed from both sides', () => {
-    const middlePlate = plates.find((part) => part.name === 'middle-plate')!.shape;
-    const c = g.packPocketClearance;
-    assert.equal(b.strapRebates.length, 2 * straps.length);
-    for (const strap of straps) {
-      empty(shared(strap.shape, middlePlate), `${strap.name} into the middle plate`);
-      for (const v of [[0, 0, 1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]] as const) {
-        const pushed = (k: number) => shared(translate(strap.shape, [v[0] * k, v[1] * k, v[2] * k]), middlePlate);
-        empty(pushed(c - 0.05), `${strap.name} pushed ${v} inside its clearance`);
-        assert.ok(pushed(c + 0.05) > EMPTY, `${strap.name} pushed ${v} past its clearance is not held`);
-      }
+  test('each slot runs from one end plate’s slot to the other’s, apart from the channel', () => {
+    for (const q of b.legSlots) {
+      near(q[1], b.slotRects[0][3]);
+      near(q[3], b.slotRects[1][1]);
+      assert.ok(q[2] < b.channelRect[0] || q[0] > b.channelRect[2], `a leg's slot ${q} runs into the channel`);
     }
   });
 });
@@ -656,8 +650,8 @@ describe('the panels', () => {
 });
 
 describe('the hand grabs', () => {
-  const grabPanels = b.panels(0).filter((_, i) => !b.bayPanels(0)[i]!.tongue.alongX);
-  const middlePlate = plates.find((part) => part.name === 'middle-plate')!.shape;
+  const grabPanels = b.panels(1).filter((_, i) => !b.bayPanels(1)[i]!.tongue.alongX);
+  const topPlate = plates.find((part) => part.name === 'top-plate')!.shape;
   /** A side panel's outer face, the direction its inner face looks, and its middle along the box. */
   const placeOf = (panel: BatteryBoxPart) => {
     const q = getBounds(panel.shape);
@@ -670,15 +664,15 @@ describe('the hand grabs', () => {
     const [x0, x1] = [outer + inward * u0, outer + inward * u1].sort((a, c) => a - c) as [number, number];
     return boxBetween(x0, y - half, z0, x1, y + half, z1);
   };
-  const ceiling = b.midZ - g.grabTop;
+  const ceiling = b.topZ - g.grabTop;
   const floorAt = (u: number) => ceiling - g.grabHeight + u;
   /** The roof, falling at 45° from the ceiling's end, and the ridge it meets the floor at. */
   const roofAt = (u: number) => ceiling - (u - g.grabDepth);
   const ridge = (g.grabHeight + g.grabDepth) / 2;
 
-  test('each of the pack bay’s side panels has one in its middle, its pocket grabLength by grabHeight, its ceiling grabDepth in and grabTop under the middle plate', () => {
+  test('each of the BMS bay’s side panels has one in its middle, its pocket grabLength by grabHeight, its ceiling grabDepth in and grabTop under the top plate', () => {
     assert.equal(grabPanels.length, 4);
-    const one = vol(b.packSidePanel());
+    const one = vol(b.bmsSidePanel());
     for (const panel of grabPanels) {
       near(vol(panel.shape), one, 1e-9);
       // From outside the panel to the pocket's back, over its floor at the back, under its ceiling.
@@ -718,33 +712,32 @@ describe('the hand grabs', () => {
     }
   });
 
-  test('only its cup’s ridge stands in past the posts, below its ceiling and clear of the pack, the straps’ legs and all, wherever the pack lies in its pocket', () => {
-    const c = g.packPocketClearance;
+  test('only its cup’s ridge stands in past the posts, below its ceiling, over the middle plate and clear of the BMS, the SB175, the Bluetooth adapter and the cables', () => {
     const L = g.grabLength / 2 + g.grabWall;
+    const inBay = all([b.theBms(), b.theSb175(), b.theBtAdapter(), b.btCoverFitted(), ...b.cables().map((cable) => cable.shape)]);
     for (const panel of grabPanels) {
       const { outer, inward } = placeOf(panel);
       const q = getBounds(panel.shape);
       // The cup's ridge, grabWall beyond the pocket's square to both slopes.
       near(inward > 0 ? q.xMax - outer : outer - q.xMin, ridge + g.grabWall * Math.SQRT2);
-      // Past the posts, nothing level with the ceiling or above it: no rib.
+      // Past the posts, nothing level with the ceiling or above it: no rib; and past the panel's
+      // groove, nothing down to the middle plate.
       const post = inward > 0 ? p.postSize - outer : outer - (W - p.postSize);
-      empty(shared(across(panel, post, post + 40, L, ceiling, b.midZ), panel.shape), `${panel.name} past the posts, over its ceiling`);
-      // The pack pushed toward it against its pocket wall, at the top and the bottom of its float.
-      for (const dz of [-c, c]) {
-        empty(shared(translate(packShape, [-inward * c, 0, dz]), panel.shape), `${panel.name} into the pack pushed toward it, ${dz} mm up`);
-      }
+      empty(shared(across(panel, post, post + 40, L, ceiling, b.topZ), panel.shape), `${panel.name} past the posts, over its ceiling`);
+      empty(shared(across(panel, p.panelGrooveWidth, 40, L, b.bmsFloorZ - 1, b.bmsFloorZ + 0.05), panel.shape), `${panel.name} down to the middle plate`);
+      empty(shared(panel.shape, inBay), `${panel.name} into the BMS, the SB175, the Bluetooth adapter or a cable`);
     }
   });
 
-  test('its ribs bear on the middle plate: lifted panelGrooveClearance, they meet its underside as the panel’s top edge meets its groove’s floor', () => {
+  test('its ribs bear on the top plate: lifted panelGrooveClearance, they meet its underside as the panel’s top edge meets its groove’s floor', () => {
     const c = p.panelGrooveClearance;
     for (const panel of grabPanels) {
       const lifted = (dz: number) => translate(panel.shape, [0, 0, dz]);
       // The plate over the ribs, in from its groove, and the groove itself.
-      const beyond = unwrap(intersect(middlePlate, across(panel, p.panelGrooveWidth, 40, g.grabLength, b.midZ, b.midZ + 1), { unsafe: true }));
-      const groove = unwrap(intersect(middlePlate, across(panel, -1, p.panelGrooveWidth, g.grabLength, b.midZ, b.midZ + t), { unsafe: true }));
-      empty(shared(lifted(c - 0.02), middlePlate), `${panel.name} lifted inside its clearance`);
-      assert.ok(shared(lifted(c + 0.02), beyond) > EMPTY, `${panel.name}'s ribs on the middle plate`);
+      const beyond = unwrap(intersect(topPlate, across(panel, p.panelGrooveWidth, 40, g.grabLength, b.topZ, b.topZ + 1), { unsafe: true }));
+      const groove = unwrap(intersect(topPlate, across(panel, -1, p.panelGrooveWidth, g.grabLength, b.topZ, b.topZ + t), { unsafe: true }));
+      empty(shared(lifted(c - 0.02), topPlate), `${panel.name} lifted inside its clearance`);
+      assert.ok(shared(lifted(c + 0.02), beyond) > EMPTY, `${panel.name}'s ribs on the top plate`);
       assert.ok(shared(lifted(c + 0.02), groove) > EMPTY, `${panel.name}'s top edge on its groove's floor`);
     }
   });
@@ -933,14 +926,13 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a hand grab edge chamfered through its wall', { grabEdge: 4 }, /grabEdge must be non-negative, at most grabWall and less than grabDepth/],
   ['hand grab ribs into each other', { grabRibCount: 50 }, /the hand grab's ribs run into each other/],
   ['a hand grab into the posts', { grabLength: 130 }, /a hand grab runs into a post/],
-  ['hand grab ribs over the pack pocket', { grabDepth: 22 }, /a hand grab's ribs reach over the pack pocket/],
-  ['a hand grab up against the middle plate', { grabTop: 3 }, /the hand grab's cup comes up to the middle plate/],
-  ['a hand grab down into the bottom plate', { grabTop: 180 }, /the hand grab runs down into the bottom plate/],
-  ['a hand grab cup into the cells', { grabHeight: 48 }, /a hand grab's cup runs into the pack/],
-  ['a hand grab cup into an end plate, the pack moved along the box', { packMarginLow: 17.9 }, /a hand grab's cup runs into the pack/],
-  ['a hand grab cup down onto a rod', { grabTop: 58 }, /a hand grab's cup runs into the pack/],
-  ["a hand grab cup into a strap's leg", { grabHeight: 40 }, /a hand grab's cup runs into a strap's leg/],
-  ["a strap's leg out into a hand grab's cup", { strapLegThickness: 3 }, /a hand grab's cup runs into a strap's leg/],
+  ['a hand grab up against the top plate', { grabTop: 3 }, /the hand grab's cup comes up to the top plate/],
+  ['a hand grab down into the middle plate', { grabTop: 16 }, /the hand grab runs down into the middle plate/],
+  ['a hand grab cup into the BMS', { grabTop: 4, grabHeight: 48, grabDepth: 40 }, /a hand grab's cup runs into the BMS, the SB175 or the Bluetooth adapter's cup/],
+  // The rails (src/rail.ts) over the bottom plate and in the middle plate.
+  ["a top rail's leg's slot into the channel", { railLeg: 11.5 }, /the top rails' legs' slots in the middle plate run into the channel/],
+  ["a top rail's 45° up into the middle plate", { railTopLip: 13 }, /the top rails' 45° stands up into the middle plate/],
+  ['a bottom rail down into the bottom plate', { railWall: 13 }, /the bottom rails reach down into the bottom plate/],
   // The Bluetooth adapter's holder (src/bluetooth.ts).
   ["a Bluetooth adapter cup of no wall", { btWall: 0 }, /the Bluetooth adapter's sizes, its plug's, the cover's and the cup's wall must be positive, and its fit non-negative/],
   ['a Bluetooth adapter plug wider than the adapter', { btPlugWidth: 40 }, /the Bluetooth adapter's plug is wider or thicker than the adapter/],
@@ -962,8 +954,6 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a B- with no slack to clear a nut', { bmsCableSlack: 1 }, /the BMS's B- finds no way to the pack's negative .* clears a BMS bolt's nut/],
   ['busbars too tall for the B- to cross', { stackBusbarHeight: 15 }, /the BMS's B- finds no way to the pack's negative .* clears a busbar/],
   ['busbars and their bolt heads taller than the cables are routed over', { stackBusbarHeight: 7 }, /the busbars and the bolt heads on them stand taller over the terminals than stackBusbarHeight/],
-  ['straps too thick for the B- to cross', { strapThickness: 12 }, /the BMS's B- finds no way to the pack's negative .* clears .*a strap/],
-  ['straps too wide for the B- to pass', { strapWidth: 38 }, /the BMS's B- finds no way to the pack's negative .* clears .*a strap/],
   ['leads too stiff for the B- to drop and turn', { bmsCableBendR: 60 }, /the BMS's B- (has no room to drop|does not reach)/],
   ['an SB175 + run under the plate into the busbars', { bmsPowerHoleSetback: 19 }, /the SB175's \+ runs into a busbar/],
   ['an SB175 + wider than the B+ hole', { bmsPowerHoleD: 16 }, /the SB175's \+ runs into the middle plate/],
@@ -1007,6 +997,7 @@ describe('the box is sized from the pack', () => {
     for (const [q, r] of [
       [thin.channelRect, b.channelRect],
       ...thin.slotRects.map((rect, i) => [rect, b.slotRects[i]!] as const),
+      ...thin.legSlots.map((rect, i) => [rect, b.legSlots[i]!] as const),
     ]) {
       q.forEach((v, i) => near(v, r[i]!));
     }
@@ -1037,7 +1028,8 @@ describe('the bill of materials', () => {
 
   test('counts the pack', () => {
     assert.equal(qty('end-plate'), 2);
-    assert.equal(qty('strap'), g.stackCellCount - 1);
+    assert.equal(qty('top-rail'), 2);
+    assert.equal(qty('plain-rail'), 4);
     assert.equal(qty('cell'), g.stackCellCount);
     assert.equal(qty('separator'), g.stackCellCount + 1);
     assert.equal(qty('rod'), b.pack.rodCentres.length);

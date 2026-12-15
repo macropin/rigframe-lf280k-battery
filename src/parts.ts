@@ -32,7 +32,8 @@ export function printables(box: BatteryBox): Printable[] {
   const part = (name: string, kind: PartKind, shape: () => Shape3D): Printable => ({ name, kind, count: qty(name), shape });
   return [
     part('end-plate', 'plate', box.endPlate),
-    part('strap', 'plate', box.strap),
+    part('top-rail', 'plate', box.topRail),
+    part('plain-rail', 'plate', box.plainRail),
     part('bottom-plate', 'plate', box.bottomPlate),
     part('middle-plate', 'plate', box.middlePlate),
     part('top-plate', 'plate', box.topPlate),

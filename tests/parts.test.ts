@@ -124,7 +124,7 @@ describe('the views', () => {
     for (const part of [...panels, ...lettering]) for (const into of held) assert.ok(shared(part.shape, into.shape) < EMPTY, `${part.name} into ${into.name}`);
   });
 
-  test('explode as the models spread them: the pack along its length, its straps up a gap and its busbars two, the box up a level a gap', () => {
+  test('explode as the models spread them: the pack along its length, its rails out a gap and its busbars up one, the box up a level a gap', () => {
     const spread = (view: View) => {
       const by = viewSpread(batteryBox, view);
       return new Map(viewParts(batteryBox, view).map((p, i) => [p.name, by[i]!]));
@@ -133,10 +133,14 @@ describe('the views', () => {
     assert.deepEqual(pack.get('end-plate-0'), [0, 0, 0]);
     assert.deepEqual(pack.get('cell-0'), [0, 1, 0]);
     assert.deepEqual(pack.get('end-plate-1'), [0, 2, 0]);
-    // Each strap with its joint, and a gap up off the cells; each busbar two, its bolts' heads three.
-    assert.deepEqual(pack.get('strap-0'), [0, 1, 1]);
-    assert.deepEqual(pack.get('busbar-0'), [0, 1, 2]);
-    assert.deepEqual(pack.get('busbar-bolt-0-0'), [0, 1, 3]);
+    // Each rail with the stack, and a gap out across the pack off its rod; each busbar a gap up off
+    // its terminals, its bolts' heads two.
+    for (const which of ['top', 'middle', 'bottom']) {
+      assert.deepEqual(pack.get(`${which}-rail-0`), [-1, 1, 0]);
+      assert.deepEqual(pack.get(`${which}-rail-1`), [1, 1, 0]);
+    }
+    assert.deepEqual(pack.get('busbar-0'), [0, 1, 1]);
+    assert.deepEqual(pack.get('busbar-bolt-0-0'), [0, 1, 2]);
     // Each washer a gap off its plate, each nut two.
     assert.deepEqual(pack.get('washer-0-0'), [0, -1, 0]);
     assert.deepEqual(pack.get('nut-0-0'), [0, -2, 0]);

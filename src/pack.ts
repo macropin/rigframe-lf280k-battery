@@ -111,8 +111,16 @@ export interface PackParams {
 
   /** The M6 tie rods: nominal diameter. */
   readonly rodDiameter: number;
-  /** Rod surface to cell edge, exactly: the rod and the end plate's margin both derive from it. */
+  /**
+   * Rod surface to cell edge, exactly: the rod and the end plate's margin both derive from it, and
+   * the rails' wall between them (./rail.ts) is this, less the hole's play and railClearance.
+   */
   readonly rodBatteryClearance: number;
+  /**
+   * The three rods up each side, centred on the cell's height, this far apart: the top and bottom
+   * ones near the cells' top and bottom, where the rails on them hold the cells.
+   */
+  readonly rodSpacing: number;
   /** Added to the rod for its hole through the end plates, across the diameter. */
   readonly rodHoleClearance: number;
   /** The rod's hex nut across the flats, with its fit: the flat, unribbed landing it seats on, and the nut as drawn. */
@@ -128,22 +136,24 @@ export interface PackParams {
   readonly rodProtrusion: number;
 
   /**
-   * The straps that hold the cells down, one across each joint between two cells (./strap.ts):
-   * each one's width along the stack, between the terminals either side of its joint wherever
-   * the stack puts it, and its thickness over the cells.
+   * The rails that hold the cells down and keep the rods off them, one on each rod between the end
+   * plates (./rail.ts): their clearance off the cells beside them.
    */
-  readonly strapWidth: number;
-  readonly strapThickness: number;
-  /** ⚠ Its thickness under the busbars: less than the terminals stand off the cells' tops, so a busbar clears it. */
-  readonly strapUnderBusbar: number;
+  readonly railClearance: number;
   /**
-   * Its legs beside the cells, between them and the hand grabs, down to the top rods and up past
-   * the band into rebates in the middle plate: their thickness, and their clearance off the cells.
+   * Their clearance off the end plates at their ends, the stack as modelled: so a stack clamped
+   * shorter, the end plates bent in at the rods or a rail printed long still leaves the end plates
+   * bearing on the cells, not on the rails.
    */
-  readonly strapLegThickness: number;
-  readonly strapCellClearance: number;
-  /** Its wall round each top rod's hole, outboard, above and below. */
-  readonly strapRodWall: number;
+  readonly railEndClearance: number;
+  /** The top rail's wall under its rod, which it bears on the rod through. */
+  readonly railJaw: number;
+  /** The plain rail's wall over and under its rod: the middle and bottom rails'. */
+  readonly railWall: number;
+  /** The top rail's lip over the cells' shoulder, short of their terminals: its thickness. */
+  readonly railTopLip: number;
+  /** The top rail's leg, up its outboard face to the end plates' tops and into a slot in the middle plate: its thickness. */
+  readonly railLeg: number;
 }
 
 export const packDefaults: PackParams = {
@@ -175,20 +185,21 @@ export const packDefaults: PackParams = {
   epRibChamfer: 1,
   epRibEndRadius: 1.5,
   rodDiameter: 6,
-  rodBatteryClearance: 1.5,
+  rodBatteryClearance: 2.5,
+  rodSpacing: 80,
   rodHoleClearance: 0.6,
   rodNutAf: 11,
-  rodNutWall: 2,
+  rodNutWall: 1,
   rodNutT: 5,
   rodWasherD: 12,
   rodWasherT: 1.6,
   rodProtrusion: 6.6,
-  strapWidth: 30,
-  strapThickness: 6,
-  strapUnderBusbar: 2,
-  strapLegThickness: 2.5,
-  strapCellClearance: 0.25,
-  strapRodWall: 3,
+  railClearance: 0.25,
+  railEndClearance: 2,
+  railJaw: 5,
+  railWall: 3,
+  railTopLip: 5,
+  railLeg: 5,
 };
 
 const cos30 = Math.cos(Math.PI / 6);
@@ -210,8 +221,8 @@ export function packDims(g: PackParams, padSpan: number) {
   const epWidth = g.cellWidth + 2 * epMargin;
   const epHeight = g.cellHeightTotal + g.epTerminalClearance;
   const rodHoleD = g.rodDiameter + g.rodHoleClearance;
-  // Three rods a side, a quarter of the cell's height apart, centred on its middle.
-  const rodSpacing = g.cellHeightTotal / 4;
+  // Three rods a side, centred on the cell's height.
+  const rodSpacing = g.rodSpacing;
   const rodCenterY = g.cellHeightTotal / 2;
   const n = g.stackCellCount;
   const stackLen = n * g.cellThickness + (n + 1) * g.stackSeparatorT;
@@ -275,6 +286,7 @@ export function packChecks(g: PackParams, d: PackDims): void {
     'the stack is longer than the pack is sized for (raise stackLenMax, or check cellThickness and stackCellCount)',
   );
   check(g.rodBatteryClearance > 0, 'rodBatteryClearance must be positive');
+  check(g.rodSpacing > 0, 'rodSpacing must be positive');
   check(g.rodDiameter > 0 && g.rodHoleClearance >= 0, 'rodDiameter must be positive and rodHoleClearance non-negative');
   check(d.rodHoleD < g.rodNutAf, 'the rod hole must be smaller than the nut across its flats (rodNutAf)');
   check(g.rodNutWall >= 0, 'rodNutWall must be non-negative');
@@ -518,15 +530,15 @@ export const busbarSides = (n: number): (1 | -1)[] =>
 /**
  * Each busbar and the heads of the two cap bolts that hold it, on the stack as `stackLayout`
  * spreads it `gap`: the bar lying on its two terminals, as wide as them and rounded round each,
- * and a head on each terminal over it, its shank not drawn. Spread, each bar lifts two gaps
- * off its terminals, over the straps, and each head three.
+ * and a head on each terminal over it, its shank not drawn. Spread, each bar lifts a gap off its
+ * terminals, and each head two.
  */
 export function busbarParts(g: PackParams, d: PackDims, gap = 0): PackPart[] {
   const r = g.cellTerminalD / 2;
   const t = g.stackBusbarThickness;
   const head = isoScrew(g.cellTerminalBolt);
   const ys = stackLayout(g, gap).cells.map((y) => y + g.cellThickness / 2);
-  const [barZ, headZ] = [g.cellHeightTotal + 2 * gap, g.cellHeightTotal + t + 3 * gap];
+  const [barZ, headZ] = [g.cellHeightTotal + gap, g.cellHeightTotal + t + 2 * gap];
   return busbarSides(g.stackCellCount).flatMap((side, i): PackPart[] => {
     const x = d.epMargin + g.cellWidth / 2 + (side * g.cellTabDistance) / 2;
     const ends = [ys[i]!, ys[i + 1]!];

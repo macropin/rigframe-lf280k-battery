@@ -1,8 +1,10 @@
 /**
  * The pack, assembled: four cells and five separators clamped between the two end plates
  * by six M6 rods, a washer and a nut on each rod at each plate, the rod flush with the
- * nut; a strap across each joint between two cells holds them down, the top rods through
- * its legs, and a busbar bolted across each joint, terminal to terminal. Not a printed part. See ../src/pack.ts and ../src/strap.ts.
+ * nut; a rail along the stack on each rod keeps the rods off the cells, the top ones over the
+ * cells' shoulders holding them down, their legs flush with the end plates' tops; and a busbar
+ * bolted across each joint, terminal to terminal. Not a printed part. See ../src/pack.ts and
+ * ../src/rail.ts.
  */
 import { asCompound, batteryBox } from '../src/battery-box.js';
 

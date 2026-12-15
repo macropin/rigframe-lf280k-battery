@@ -1,5 +1,5 @@
 /**
- * The hand grab in each of the pack bay's side panels, to lift the battery by: a pocket in
+ * The hand grab in each of the BMS bay's side panels, to lift the battery by: a pocket in
  * from the panel's outer face, its ceiling what the fingers pull on.
  *
  * Behind the pocket the panel stands a cup off its inner face, its walls `wall` thick, and
@@ -67,47 +67,6 @@ function cupSection(s: GrabSpec): Section {
     [depth + across45(s) - wall, ceiling + wall],
     [u0, ceiling + wall],
   ];
-}
-
-/** Whether a round bar along the grab, its centre at [u, z] in the section and radius `r`, keeps clear of the cup. */
-export function cupClears(s: GrabSpec, [u, z]: readonly [number, number], r: number): boolean {
-  const corners = cupSection(s);
-  let inside = true;
-  for (const [i, [u0, z0]] of corners.entries()) {
-    const [u1, z1] = corners[(i + 1) % corners.length]!;
-    const [du, dz] = [u1 - u0, z1 - z0];
-    // The nearest point to the centre along this side, and the centre's side of it.
-    const k = Math.min(1, Math.max(0, ((u - u0) * du + (z - z0) * dz) / (du * du + dz * dz)));
-    if (Math.hypot(u - u0 - k * du, z - z0 - k * dz) < r) return false;
-    if (du * (z - z0) - dz * (u - u0) < 0) inside = false;
-  }
-  return !inside;
-}
-
-/** Whether a convex shape in the section, its corners anticlockwise, keeps more than `r` clear of the cup. */
-export function cupClearsShape(s: GrabSpec, shape: readonly (readonly [number, number])[], r: number): boolean {
-  return convexGap(cupSection(s), shape) > r;
-}
-
-/** Two convex polygons' least distance apart: 0 if they meet, else the nearest corner of either to a side of the other. */
-function convexGap(a: readonly (readonly [number, number])[], b: readonly (readonly [number, number])[]): number {
-  type Side = readonly [readonly [number, number], readonly [number, number]];
-  const sides = (p: readonly (readonly [number, number])[]) => p.map((q, i): Side => [q, p[(i + 1) % p.length]!]);
-  // Apart if some side's normal parts their shadows.
-  const apart = [a, b].some((p) =>
-    sides(p).some(([[u0, z0], [u1, z1]]) => {
-      const along = (q: readonly (readonly [number, number])[]) => q.map(([u, z]) => (z1 - z0) * u - (u1 - u0) * z);
-      const [pa, pb] = [along(a), along(b)];
-      return Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa);
-    }),
-  );
-  if (!apart) return 0;
-  const toSide = ([u, z]: readonly [number, number], [[u0, z0], [u1, z1]]: Side) => {
-    const [du, dz] = [u1 - u0, z1 - z0];
-    const k = Math.min(1, Math.max(0, ((u - u0) * du + (z - z0) * dz) / (du * du + dz * dz)));
-    return Math.hypot(u - u0 - k * du, z - z0 - k * dz);
-  };
-  return Math.min(...a.flatMap((q) => sides(b).map((side) => toSide(q, side))), ...b.flatMap((q) => sides(a).map((side) => toSide(q, side))));
 }
 
 /**

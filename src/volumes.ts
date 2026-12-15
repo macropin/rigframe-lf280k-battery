@@ -18,7 +18,7 @@ import type { BatteryBox } from './battery-box.js';
 import { btLayout, type BtSpec } from './bluetooth.js';
 import { ribBack, type GrabSpec } from './grab.js';
 import { EPS, ribRects, type PackDims, type PackParams } from './pack.js';
-import { strapLayout } from './strap.js';
+import { railLayout } from './rail.js';
 
 const circle = (d: number) => (Math.PI * d * d) / 4;
 const hex = (af: number) => (Math.sqrt(3) / 2) * af * af;
@@ -264,16 +264,19 @@ export function volumes(b: BatteryBox) {
   // --- the end plate: the slab less its rod holes, and the rib grid's plan run its height ---
   const ribs = ribGrid(g, d);
   const endPlate = epSlab(g, d) - steps(g, d) + padPair(g, d) + (g.epRibHeight > 0 ? ribs : 0);
-  // --- the strap: its section run its width, less the top rods' holes. The band over the cells,
-  // less a thin stretch over each row of terminals; and each side's boss round its rod, the 45°
-  // up from it, and its leg up to the band and on past it ---
-  const sa = strapLayout(g, d);
-  const strapSide =
-    (sa.legIn - sa.bossOut) * (sa.bossTop - sa.bossFoot) +
-    (sa.legOut - sa.bossOut) ** 2 / 2 +
-    g.strapLegThickness * (sa.cellTop - sa.bossTop + sa.legTop - sa.top);
-  const strapBand = (d.epWidth - 2 * sa.legOut) * g.strapThickness - sa.thin.reduce((sum, [x0, x1]) => sum + (x1 - x0), 0) * (g.strapThickness - g.strapUnderBusbar);
-  const strap = g.strapWidth * (strapBand + 2 * strapSide - 2 * circle(d.rodHoleD));
+  // --- the rails: each one's section run its length, less its rod's hole ---
+  const rl = railLayout(g, d);
+  const wide = rl.cellIn - rl.out;
+  // The hole: its round, and past the chord through the 45° flanks' feet the trapezoid out to the
+  // flat in place of the round's segment there.
+  const [r, k] = [rl.r, rl.r / Math.SQRT2];
+  const rodHole = Math.PI * r * r + (r - k) * (k + r * (Math.SQRT2 - 1)) - segment(r, k);
+  // The top rail: its body round its rod, beside the cells up to its lip's top; its lip; its leg
+  // over that, up to the end plates' tops; and the body's 45° from the lip up to the leg.
+  const leg = rl.legIn - rl.out;
+  const slope = rl.cellIn - rl.legIn;
+  const topRail = rl.len * (wide * (rl.lipTop - rl.topFoot) + (rl.lipIn - rl.cellIn) * g.railTopLip + leg * (rl.legTop - rl.lipTop) + (slope * slope) / 2 - rodHole);
+  const plainRail = rl.len * (wide * 2 * rl.plain - rodHole);
   // --- the box's plates: the stock slab, its columns, its grooves, and each plate's own cuts ---
   const slab = chamferedSlabVolume({
     width: p.boxWidth,
@@ -306,8 +309,8 @@ export function volumes(b: BatteryBox) {
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
   const bottomPlate = slab + onTop - nCol * (hole + cbore) - grooves - pocket;
-  // The middle plate's pocket takes the straps' legs too, a rebate for each beside the channel.
-  const rebates = b.strapRebates.reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
+  // The middle plate's pocket takes the top rails' legs too, each in a slot of its own.
+  const legSlots = b.legSlots.reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
   const middlePlate =
     slab +
     onTop +
@@ -315,7 +318,7 @@ export function volumes(b: BatteryBox) {
     nCol * hex(frame.dims.joinerHexAf) * t -
     2 * grooves -
     pocket -
-    rebates -
+    legSlots -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
   const topPlate =
     slab + onBottom - nCol * (hole + cbore) - grooves - b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0);
@@ -332,7 +335,7 @@ export function volumes(b: BatteryBox) {
   const post = (h: number) => cornerArea * frame.postPartHeight(true, h);
   const midPost = (h: number) => edgeArea * frame.postPartHeight(false, h);
 
-  // --- the panels: a sheet each, and its two lips; the pack bay's side panels their hand grabs ---
+  // --- the panels: a sheet each, and its two lips; the BMS bay's side panels their hand grabs ---
   const box = ([x, y, z]: readonly [number, number, number]) => x * y * z;
   const panel = (bay: 0 | 1, end: boolean) => {
     const { tongue, lips = [] } = b.bayPanels(bay).find((q) => q.tongue.alongX === end)!;
@@ -347,7 +350,8 @@ export function volumes(b: BatteryBox) {
 
   return {
     endPlate,
-    strap,
+    topRail,
+    plainRail,
     bottomPlate,
     middlePlate,
     topPlate,
@@ -365,7 +369,7 @@ export function volumes(b: BatteryBox) {
     get packRatingLettering() {
       return lettered('rating');
     },
-    packSidePanel: panel(0, false) + grabVolume(b.grab),
+    packSidePanel: panel(0, false),
     bmsEndPanel: panel(1, true) + btVolume(b.btSpec),
     get bmsSb175Panel() {
       return bmsSb175Panel - lettered('sb175');
@@ -373,7 +377,7 @@ export function volumes(b: BatteryBox) {
     get bmsSb175Lettering() {
       return lettered('sb175');
     },
-    bmsSidePanel: panel(1, false),
+    bmsSidePanel: panel(1, false) + grabVolume(b.grab),
     btCover: btCoverVolume(b.btSpec),
     // the pieces, for the fit tests
     endPlateRibs: ribs,
