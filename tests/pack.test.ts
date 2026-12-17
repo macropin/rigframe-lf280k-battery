@@ -5,7 +5,8 @@
  *     clean through both end plates, printed or aluminium, and every cassette, each hole on its
  *     rod; at each end a washer on its landing `epThickness` out from the end plate's inner face,
  *     `rodDiscCount` disc springs bearing on each other and a nut, the rod flush with the nut and
- *     the same rod whichever end plates;
+ *     the same rod whichever end plates; each spring's load DIN 2093's, and the springs pressed to
+ *     `stackPreloadKgf`, the bill of materials giving the height to tighten them to;
  *   - the printed end plate: each rod's pocket, open to the side edge; its bands and ribs
  *     `epRibHeight` off the slab, its top band `epCapThickness`; its rounded corners and its hand
  *     slot, probed from both sides; it prints without supports;
@@ -33,6 +34,7 @@ import { compound, cylinder, getBounds, translate, type Shape3D } from 'brepjs';
 import { boxBetween, DesignError, isoScrew } from 'rigframe';
 
 import { batteryBox, design, type BatteryBox, type BatteryBoxParams } from '../src/battery-box.js';
+import { discLoad, KGF, rodPreload } from '../src/pack.js';
 import { volumes } from '../src/volumes.js';
 import { shared, vol } from './metrics.js';
 import { overhangs } from './print.js';
@@ -131,6 +133,34 @@ describe('the rods', () => {
         assert.ok(shared(a, moved(b, [0, -out * 0.05, 0])) > EMPTY, `disc ${k} is not on the one under it`);
       }
     }
+  });
+
+  test("each disc spring's load follows DIN 2093's table for it, a quarter of its cone height at a time", () => {
+    // DIN 2093, series A, 12.5 × 6.2 × 0.7: its load at a quarter, a half, three quarters and all of h0.
+    const din = { ...g, rodDiscD: 12.5, rodDiscBoreD: 6.2, rodDiscT: 0.7, rodDiscHeight: 1 };
+    [239, 457, 660, 855].forEach((load, k) => near(discLoad(din, ((k + 1) / 4) * 0.3), load, 1 / load));
+  });
+
+  test('are pressed to stackPreloadKgf, each rod its share, and give the height to tighten them to', () => {
+    const pre = rodPreload(g, d);
+    const nRod = d.rodCentres.length;
+    near(pre.perRod * nRod, g.stackPreloadKgf * KGF);
+    // Every spring on a rod takes the rod's whole share.
+    near(discLoad(g, pre.press), pre.perRod, 1e-9);
+    assert.ok(pre.perRod <= pre.max);
+    near(pre.unloaded, g.rodDiscCount * g.rodDiscHeight);
+    near(pre.height, pre.unloaded - g.rodDiscCount * pre.press);
+    // Both ends' springs give as the stack grows, until they are flat, the clamp then theirs.
+    const h0 = g.rodDiscHeight - g.rodDiscT;
+    near(pre.travel, 2 * g.rodDiscCount * (h0 - pre.press));
+    near(pre.flatKgf * KGF, nRod * discLoad(g, h0));
+    assert.ok(pre.flatKgf > g.stackPreloadKgf);
+    const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+    const note = batteryBox.bom().find((row) => row.part === 'disc-spring')!.note;
+    for (const v of [pre.height, pre.unloaded, pre.travel]) assert.ok(note.includes(mm(v)), `${mm(v)} in: ${note}`);
+    assert.ok(note.includes(`${g.stackPreloadKgf} kgf on the stack`), note);
+    // A heavier preload presses them further.
+    assert.ok(rodPreload({ ...g, stackPreloadKgf: 350 }, d).height < pre.height);
   });
 
   test('stand rodReach past each end plate’s inner face: the same rods whichever end plates', () => {
@@ -577,6 +607,8 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a disc spring bored to the rod', { rodDiscBoreD: 6 }, /its bore over the rod/],
   ['a washer off its landing', { rodWasherD: 16 }, /a washer or a disc spring runs off its landing/],
   ['a disc spring off its landing', { rodDiscD: 15 }, /a washer or a disc spring runs off its landing/],
+  ['no preload', { stackPreloadKgf: 0 }, /stackPreloadKgf must be positive/],
+  ['a preload past three quarters of the springs', { stackPreloadKgf: 450 }, /the preload presses the disc springs past three quarters flat/],
   ['a rod short of its nut', { rodProtrusion: 9 }, /the rods stop short of their nuts/],
   ['a cassette with no floor', { cassetteFloor: 0 }, /cassetteFloor must be positive and cassetteClearance non-negative/],
   ['a cassette into its cell', { cassetteClearance: -0.1 }, /cassetteFloor must be positive and cassetteClearance non-negative/],

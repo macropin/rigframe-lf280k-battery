@@ -12,11 +12,12 @@
  * band along its top. The printed plate ribs out beyond that, as far as the box leaves room.
  *
  * The stack is made up to `stackLenMax` by a shim at each end, so the pack is the same length,
- * and its rods the same, whatever the cells. The springs hold the preload as the cells breathe
- * and anything creeps. The cassettes ride on the rods and carry none of it: each is short of its
- * cell's faces. Each stands its cell on a floor, holds it down by a lip over each shoulder, and
- * keeps the rods off it, a sleeve round each. In the box the cassettes and end plates stand in
- * the bottom plate's pocket, and the middle plate bears down on their tops through rubber pads.
+ * and its rods the same, whatever the cells. The springs are pressed to `stackPreloadKgf`, and keep
+ * it on as anything creeps and the cells breathe, until they go flat (`rodPreload`). The cassettes
+ * ride on the rods and carry none of it: each is short of its cell's faces. Each stands its cell
+ * on a floor, holds it down by a lip over each shoulder, and keeps the rods off it, a sleeve round
+ * each. In the box the cassettes and end plates stand in the bottom plate's pocket, and the middle
+ * plate bears down on their tops through rubber pads.
  *
  * Three frames, millimetres:
  *
@@ -68,6 +69,11 @@ export interface PackParams {
    * it takes, makes up what the cells leave. The box and the rods are sized for it.
    */
   readonly stackLenMax: number;
+  /**
+   * The clamp on the stack, in kgf: EVE's, at which it measures a cell's thickness. The rods share
+   * it, and their disc springs are its gauge: the bill of materials gives the height to tighten them to.
+   */
+  readonly stackPreloadKgf: number;
   /**
    * Each busbar's thickness: a flexible bar from one cell's terminal to the next's, as wide as the
    * terminals and rounded round them, a cap bolt's head on each.
@@ -174,6 +180,7 @@ export const packDefaults: PackParams = {
   stackCellCount: 4,
   stackSeparatorT: 0.5,
   stackLenMax: 291.5,
+  stackPreloadKgf: 300,
   stackBusbarThickness: 2,
   stackBusbarLoopR: 5,
   cassetteFloor: 2.5,
@@ -202,12 +209,12 @@ export const packDefaults: PackParams = {
   rodNutT: 5,
   rodWasherD: 12,
   rodWasherT: 1.6,
-  rodDiscCount: 3,
+  rodDiscCount: 4,
   rodDiscD: 12.5,
   rodDiscBoreD: 6.2,
   rodDiscT: 0.7,
   rodDiscHeight: 1,
-  rodProtrusion: 9.6,
+  rodProtrusion: 10.6,
 };
 
 /** What the pack takes from the pocket it stands in: its depth, its fit, and the pads the middle plate bears on, as squeezed. */
@@ -320,6 +327,60 @@ export function packDims(g: PackParams, pocket: PackPocket) {
 
 export type PackDims = ReturnType<typeof packDims>;
 
+/** Standard gravity, N per kgf. */
+export const KGF = 9.80665;
+/** Spring steel's modulus, N/mm², and Poisson's ratio, as DIN EN 16983 (formerly DIN 2093) takes them. */
+const SPRING_E = 206000;
+const SPRING_NU = 0.3;
+
+/**
+ * One disc spring's load in N, pressed `s` from unloaded: Almen and László's formula, as
+ * DIN EN 16983 (formerly DIN 2093) gives it for a disc without flats.
+ */
+export function discLoad(g: PackParams, s: number): number {
+  const t = g.rodDiscT;
+  const h0 = g.rodDiscHeight - t;
+  const delta = g.rodDiscD / g.rodDiscBoreD;
+  const k1 = ((delta - 1) / delta) ** 2 / (Math.PI * ((delta + 1) / (delta - 1) - 2 / Math.log(delta)));
+  const stiffness = ((4 * SPRING_E) / (1 - SPRING_NU ** 2)) * (t ** 4 / (k1 * g.rodDiscD ** 2));
+  return stiffness * (s / t) * ((h0 / t - s / t) * (h0 / t - s / (2 * t)) + 1);
+}
+
+/**
+ * The preload on the rods, and what it does to their disc springs. Each rod takes its share of
+ * `stackPreloadKgf`, the same through every spring on it, stacked alternately, at both its ends.
+ *
+ *   - `perRod`, in N, and `max`: a spring's load at three quarters flat, as far as DIN EN 16983
+ *     holds its load to the formula;
+ *   - `press`: how far each spring is pressed by it; `height`, the springs under each nut then,
+ *     and `unloaded`, before;
+ *   - `travel`: how much further the stack may grow before the springs go flat, and `flatKgf`, the
+ *     clamp on it then. Past that, the end plates and the rods take the growth.
+ */
+export function rodPreload(g: PackParams, d: PackDims) {
+  const nRod = d.rodCentres.length;
+  const perRod = (g.stackPreloadKgf * KGF) / nRod;
+  const h0 = g.rodDiscHeight - g.rodDiscT;
+  const max = discLoad(g, 0.75 * h0);
+  // The load rises with the press up to three quarters flat: halve the interval to the preload.
+  let [lo, hi] = [0, 0.75 * h0];
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (discLoad(g, mid) < perRod) lo = mid;
+    else hi = mid;
+  }
+  const press = (lo + hi) / 2;
+  return {
+    perRod,
+    max,
+    press,
+    height: g.rodDiscCount * (g.rodDiscHeight - press),
+    unloaded: g.rodDiscCount * g.rodDiscHeight,
+    travel: 2 * g.rodDiscCount * (h0 - press),
+    flatKgf: (nRod * discLoad(g, h0)) / KGF,
+  };
+}
+
 /**
  * The six rod centres, across and up: a column of three down each side, `spacing` apart about
  * `centreZ`, `xInset` in from each side edge. A rod's x is the same whatever its height, so every
@@ -381,6 +442,11 @@ export function packChecks(g: PackParams, d: PackDims): void {
   check(
     g.rodProtrusion >= g.rodWasherT + g.rodDiscCount * g.rodDiscHeight + g.rodNutT,
     'the rods stop short of their nuts (rodProtrusion must be at least rodWasherT, the disc springs and rodNutT)',
+  );
+  check(g.stackPreloadKgf > 0, 'stackPreloadKgf must be positive');
+  check(
+    g.rodDiscCount === 0 || rodPreload(g, d).perRod <= rodPreload(g, d).max,
+    'the preload presses the disc springs past three quarters flat, beyond where their load follows the formula (lower stackPreloadKgf, or fit stiffer springs: rodDiscT, rodDiscD)',
   );
   // The cassettes.
   check(g.cassetteFloor > 0 && g.cassetteClearance >= 0, 'cassetteFloor must be positive and cassetteClearance non-negative');

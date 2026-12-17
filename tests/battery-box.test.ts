@@ -1196,6 +1196,19 @@ describe('the bill of materials', () => {
     near(b.boxHeight + 1.6 - b.sb175BoltLen[1], b.topZ - g.sb175BodyH);
   });
 
+  test("bolts every lug: one on each of the pack's two ends, and the BMS's P- and the SB175's - lug on lug", () => {
+    // The pack's ends are the terminals no busbar takes: the B-'s lug on the one, the SB175's +'s on the other.
+    const ends = [b.wiring.negative, b.wiring.positive];
+    assert.equal(qty('busbar-bolt'), 2 * b.wiring.busbars.length);
+    assert.equal(qty('terminal-bolt'), ends.length);
+    // A bolt in every terminal.
+    assert.equal(qty('busbar-bolt')! + qty('terminal-bolt')!, 2 * g.stackCellCount);
+    // And one where the two lugs meet.
+    assert.ok(b.wiring.junction);
+    assert.equal(qty('lug-bolt'), 1);
+    assert.match(rows.find((row) => row.part === 'lug-bolt')!.note, /insulate the joint/);
+  });
+
   test("takes the Bluetooth adapter's cap, and nothing to fasten it", () => {
     assert.deepEqual(
       rows.filter((row) => row.part.startsWith('bt-')).map((row) => [row.part, row.qty]),

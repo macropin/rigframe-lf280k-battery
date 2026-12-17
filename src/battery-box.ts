@@ -77,6 +77,7 @@ import {
   packDefaults,
   packDims,
   packParts,
+  rodPreload,
   stackLayout,
   type PackParams,
 } from './pack.js';
@@ -1305,6 +1306,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const panelSize = (bay: 0 | 1, end: boolean, sb175Panel = false) => printedPanelSize(bay, end, sb175Panel).map(mm).join(' × ');
     const kg = g.stackCellCount * g.cellWeightKg;
     const [sbPlus, sbMinus] = [wired.routes.bPlus, wired.routes.sbMinus].map(cableLength) as [number, number];
+    const preload = rodPreload(g, pd);
     return [
       ...(g.epAluminium
         ? [
@@ -1411,7 +1413,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'disc-spring',
         qty: 2 * nRod * g.rodDiscCount,
-        note: `DIN 2093 disc spring ${mm(g.rodDiscD)} × ${mm(g.rodDiscBoreD)} × ${mm(g.rodDiscT)}, ${mm(g.rodDiscHeight)} high unloaded, ${g.rodDiscCount} under each nut, stacked alternately: they hold the preload as the cells breathe`,
+        note: `DIN 2093 disc spring ${mm(g.rodDiscD)} × ${mm(g.rodDiscBoreD)} × ${mm(g.rodDiscT)}, ${mm(g.rodDiscHeight)} high unloaded, ${g.rodDiscCount} under each nut, stacked alternately: tighten the nuts evenly until the springs under each stand ${mm(preload.height)}, from ${mm(preload.unloaded)} unloaded, for ${g.stackPreloadKgf} kgf on the stack; they take up ${mm(preload.travel)} more of its growth, to ${Math.round(preload.flatKgf)} kgf flat`,
       },
       {
         part: 'cassette-pad',
@@ -1431,7 +1433,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'busbar-bolt',
         qty: 2 * (g.stackCellCount - 1),
-        note: `M${g.cellTerminalBolt} cap screw, 2 per busbar, through it into each terminal's thread`,
+        note: `M${g.cellTerminalBolt} cap screw and washer, 2 per busbar, through it into each terminal's thread — short enough not to bottom in it`,
+      },
+      {
+        part: 'terminal-bolt',
+        qty: 2,
+        note: `M${g.cellTerminalBolt} cap screw and washer, 1 on each of the pack's two ends, through the lug on it into the terminal's thread: the BMS's B- on the negative, the SB175's + on the positive — short enough not to bottom in it`,
       },
       {
         part: 'column-bolt',
@@ -1470,14 +1477,19 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'sb175-plus-cable',
         qty: 1,
-        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and a lug on the other: ${mm(sbPlus)} from the housing's rear to the middle of its lug's hole, and what runs on into the housing — the lug on the pack's positive`,
+        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and an M${g.cellTerminalBolt} lug on the other: ${mm(sbPlus)} from the housing's rear to the middle of its lug's hole, and what runs on into the housing — the lug on the pack's positive`,
         length: sbPlus,
       },
       {
         part: 'sb175-minus-cable',
         qty: 1,
-        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and a lug on the other: ${mm(sbMinus)} from the housing's rear to the middle of its lug's hole, and what runs on into the housing — the lug bolted to the BMS's P- lug, on its top`,
+        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and a lug on the other, its hole the BMS's P- lug's: ${mm(sbMinus)} from the housing's rear to the middle of its lug's hole, and what runs on into the housing — the lug bolted to the BMS's P- lug, on its top`,
         length: sbMinus,
+      },
+      {
+        part: 'lug-bolt',
+        qty: 1,
+        note: "bolt, nut and two washers to fit the lugs' holes, through the BMS's P- lug and the SB175's - lug on it, on the BMS's top — insulate the joint, heat-shrink or a boot over both lugs, as it lies on the BMS's case",
       },
     ];
   }

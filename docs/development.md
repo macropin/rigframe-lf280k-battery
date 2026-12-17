@@ -102,8 +102,8 @@ getters, asked for only where the lettering is built.
 
 | File | Checks |
 | --- | --- |
-| `tests/pack.test.ts` | The rods against the cells, through both end plates and every cassette, their washers, disc springs and nuts, the same rods whichever end plates; the printed end plate's pockets, bands, ribs, corners and hand slot; the aluminium end plate, flat or machined, and its cap; each cassette round its cell and off the rods; the end plates, the cap and the cassette each printing without supports; the stack, and the shims making up a shorter one; nothing in the pack running into anything else; each looped busbar on its two terminals, the sides alternating, a bolt head on each; the pads; each part's closed form; every pack check, passing and failing |
-| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts, washers and springs off the posts; the pack captive, on the bottom pocket's floor and under the middle plate on its pads, each end plate in its slot and the cassettes in the channel; aluminium end plates in the same box, pockets and rods; the columns, each post on its plates' full face out to the edge; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner between them, the joiner able to pass the whole column, clear of the plates and posts, fitted and exploded; the BMS's bolts through its brackets, its cable holes where its cables and the SB175's + cross the middle plate, its cables clear of the end plates; the heavy cables routed round the busbars as drawn, as long as their leads or cut to their routes, bent no tighter than they may, their lugs on their terminals, and as solids clear of everything round them; the SB175 hung under the top plate, its nose through the notched end panel, its housing clear of the BMS, its bolts through the plate into it; each panel locked into its posts; the hand grabs, their pockets probed to size, at 45° where they print with nothing to bridge, only their cups' ridges past the posts and clear of what is in the BMS bay, their ribs bearing on the top plate; the Bluetooth adapter held by the panel, its cap and its cup's thread, its button under the window, dropped into its cup from the bay with its plug down the slot, the cup's thread whole turns, the cap's clear of it across and along and turning out a pitch a turn, the panel and the cap printing without supports; each part's closed form, with either end plates, a threaded one to its spline's tolerance; every box check, passing and failing; the box, its pockets and its rods the same for a shorter stack; the bill of materials, for either end plates |
+| `tests/pack.test.ts` | The rods against the cells, through both end plates and every cassette, their washers, disc springs and nuts, the same rods whichever end plates; the springs' load against DIN 2093's table, and pressed to the preload; the printed end plate's pockets, bands, ribs, corners and hand slot; the aluminium end plate, flat or machined, and its cap; each cassette round its cell and off the rods; the end plates, the cap and the cassette each printing without supports; the stack, and the shims making up a shorter one; nothing in the pack running into anything else; each looped busbar on its two terminals, the sides alternating, a bolt head on each; the pads; each part's closed form; every pack check, passing and failing |
+| `tests/battery-box.test.ts` | The frame, its pockets and its panels against the pack and the BMS; the rods and their nuts, washers and springs off the posts; the pack captive, on the bottom pocket's floor and under the middle plate on its pads, each end plate in its slot and the cassettes in the channel; aluminium end plates in the same box, pockets and rods; the columns, each post on its plates' full face out to the edge; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner between them, the joiner able to pass the whole column, clear of the plates and posts, fitted and exploded; the BMS's bolts through its brackets, its cable holes where its cables and the SB175's + cross the middle plate, its cables clear of the end plates; the heavy cables routed round the busbars as drawn, as long as their leads or cut to their routes, bent no tighter than they may, their lugs on their terminals, and as solids clear of everything round them; the SB175 hung under the top plate, its nose through the notched end panel, its housing clear of the BMS, its bolts through the plate into it; each panel locked into its posts; the hand grabs, their pockets probed to size, at 45° where they print with nothing to bridge, only their cups' ridges past the posts and clear of what is in the BMS bay, their ribs bearing on the top plate; the Bluetooth adapter held by the panel, its cap and its cup's thread, its button under the window, dropped into its cup from the bay with its plug down the slot, the cup's thread whole turns, the cap's clear of it across and along and turning out a pitch a turn, the panel and the cap printing without supports; each part's closed form, with either end plates, a threaded one to its spline's tolerance; every box check, passing and failing; the box, its pockets and its rods the same for a shorter stack; the bill of materials, for either end plates, a bolt in every terminal and lug |
 | `tests/bms.test.ts` | The BMS: its size, its brackets and their holes, its cables, its socket, its leads, its studs and its leads' lengths, its blocks, its fins |
 | `tests/sb175.test.ts` | The SB175's housing: its size, its nose, its holes and their nut pockets, its cavities and cable entries, its ribs, its polarity |
 | `tests/lettering.test.ts` | An outline's area against the kernel's; a missing glyph, a line too long and one on a keep-out each refused; the figures the parameters make; each lettering filling its pocket flush, inside its window, the SB175's clear of its notch, its + on its + cable's side; each printed in its panel's first layers; `letteringDepth`, passing and failing |
@@ -122,10 +122,12 @@ model that exports `parts` is drawn by kind, and shows a bolt-on part where it g
 
 `make render` draws each model with [`scripts/render.mjs`](../scripts/render.mjs): brepjs
 tessellates each part and three.js renders it in headless Chrome — plates grey, posts steel blue,
-panels tan, their lettering near-black, the cells yellow-green, the separators gold, the rods dim grey, their washers, springs and nuts
-steel grey, the aluminium end plates bare metal, the pads near-black, the BMS and SB175 dark red, and the heavy cables charcoal — through one camera fitted to the model. A new model
-ships with its preview, referenced from the README, and is a printed part in `src/parts.ts` unless
-it is a view, bought in, as the BMS is, or cut, as the aluminium end plates are: `tests/parts.test.ts` fails until it is.
+panels tan, their lettering near-black, the cells yellow-green, the separators gold, the rods dim
+grey, their washers, springs and nuts steel grey, the aluminium end plates bare metal, the pads
+near-black, the BMS and SB175 dark red, and the heavy cables charcoal — through one camera fitted to
+the model. A new model ships with its preview, referenced from the README, and is a printed part in
+`src/parts.ts` unless it is a view, bought in, as the BMS is, or cut, as the aluminium end plates
+are: `tests/parts.test.ts` fails until it is.
 
 `make hero` draws the battery as built — the enclosed view, every panel in its groove — into
 `media/hero.png`, the README's lead picture, with [`scripts/hero.ts`](../scripts/hero.ts). It is
@@ -157,14 +159,15 @@ ends in `Count`, `CountV` or `CountH`, or starts `postsAlong`. The frame's choic
 fastening, are left to the source.
 
 The worker loads occt-wasm, kept in the browser's Cache Storage between visits, and registers it, as
-Rigframe leaves that to its caller; then the lettering's fonts, from `fonts/`. A build reports in stages: `design()` and its bill of
-materials first, which need no kernel, so a `DesignError` shows by the form at once; then the view
-(`src/parts.ts`), tessellated as `scripts/render.mjs` tessellates it; then the printed parts, each
-written as STL or STEP when it is downloaded. A newer build drops an older one between stages, and
-the battery last built is kept with what has been made of it, so a change of view builds only what
-it hasn't yet. The exploded view spreads the parts as the models do — the pack along its length,
-its rods' hardware off their ends and its busbars and pads up, the box's plates up a gap a level with what rides on them, each joiner with what it lands in, the panels out of their grooves — each
-part moved by `viewSpread` (`src/parts.ts`), without a rebuild.
+Rigframe leaves that to its caller; then the lettering's fonts, from `fonts/`. A build reports in
+stages: `design()` and its bill of materials first, which need no kernel, so a `DesignError` shows
+by the form at once; then the view (`src/parts.ts`), tessellated as `scripts/render.mjs` tessellates
+it; then the printed parts, each written as STL or STEP when it is downloaded. A newer build drops
+an older one between stages, and the battery last built is kept with what has been made of it, so a
+change of view builds only what it hasn't yet. The exploded view spreads the parts as the models do
+— the pack along its length, its rods' hardware off their ends and its busbars and pads up, the
+box's plates up a gap a level with what rides on them, each joiner with what it lands in, the panels
+out of their grooves — each part moved by `viewSpread` (`src/parts.ts`), without a rebuild.
 
 The changes ride in the link, in the form's order, with the view:
 `#stackLenMax=293&bmsBayHeight=70&view=enclosed`. A link edited by hand is tidied: names and values
@@ -190,19 +193,20 @@ source: the repository's Settings → Pages → Build and deployment.
 The battery takes Rigframe's: see its
 [conventions](https://github.com/macropin/rigframe/blob/main/docs/development.md#conventions).
 
-- **The project's vocabulary**: the *pack* is the cells, each in its *cassette*, the separators
-  and a *shim* at each end, the two *end plates* and the *rods*, a stack of *disc springs* under
-  each rod's nut. An end plate is *printed*, its *bands* and *ribs* on its outer face and a
-  *pocket* round each rod's nut, or *aluminium*, *flat* or *machined*, under a printed *cap*. A
-  cassette has a *floor*, a *lip* over each of its cell's shoulders and a *sleeve* round each rod.
-  A rubber *pad* lies on each cassette's lips and along each end plate's top. The pack sits in the
-  *pack bay*, in the *pack pocket* cut into the bottom and middle plates: a *slot* for each end
-  plate and a *channel* for the cassettes between them. The BMS is in the *BMS bay* above it. A *column* is one post position, a post in each bay; a
-  *joiner* is a coupling nut. The SB175 has a *nose* at its mating end, and behind it a *lobe* round
-  each contact either side of the *web* that carries its mounting holes. The *lettering* is the
-  *rating plate*, on the pack bay's end panel under the SB175, and the SB175's *marks*, on the
-  panel above; each fills its pocket in its panel. Parameters are named by what they belong to: `cell…`, `stack…`,
-  `cassette…`, `ep…` (the end plate), `rod…`, `packPocket…`, `bms…`, `sb175…`.
+- **The project's vocabulary**: the *pack* is the cells, each in its *cassette*, the separators and
+  a *shim* at each end, the two *end plates* and the *rods*, a stack of *disc springs* under each
+  rod's nut. An end plate is *printed*, its *bands* and *ribs* on its outer face and a *pocket*
+  round each rod's nut, or *aluminium*, *flat* or *machined*, under a printed *cap*. A cassette has
+  a *floor*, a *lip* over each of its cell's shoulders and a *sleeve* round each rod. A rubber *pad*
+  lies on each cassette's lips and along each end plate's top. The pack sits in the *pack bay*, in
+  the *pack pocket* cut into the bottom and middle plates: a *slot* for each end plate and a
+  *channel* for the cassettes between them. The BMS is in the *BMS bay* above it. A *column* is one
+  post position, a post in each bay; a *joiner* is a coupling nut. The SB175 has a *nose* at its
+  mating end, and behind it a *lobe* round each contact either side of the *web* that carries its
+  mounting holes. The *lettering* is the *rating plate*, on the pack bay's end panel under the
+  SB175, and the SB175's *marks*, on the panel above; each fills its pocket in its panel. Parameters
+  are named by what they belong to: `cell…`, `stack…`, `cassette…`, `ep…` (the end plate), `rod…`,
+  `packPocket…`, `bms…`, `sb175…`.
 - **Name the parameter, don't restate its value**, in comments and docs.
 - **⚠ marks a measured value**: what was in hand, not a specification.
 - **British spelling**: colour, centre, behaviour.

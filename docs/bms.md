@@ -117,6 +117,27 @@ Connect in this order:
    positive**, at least **0.6 V above the pack voltage**. Until then the BMS
    appears dead — this is normal, not a fault.
 
+## Set it up before the first charge
+
+Daly's defaults are not the rating plate's. Once the unit is awake, set in the
+app:
+
+- **Charge low-temperature protection at `cellChargeTempMin` or warmer.**
+  Daly's specification stops charging only below −5 °C, and a LiFePO4 cell
+  charged below freezing plates lithium. The sensor reads only where it is:
+  fix it to a cell, clear of its vent and terminals.
+- **Cell under-voltage protection at `cellCutoffVoltage`**, or set
+  `cellCutoffVoltage` to what the BMS trips at: Daly's default is 2.6 V a
+  cell, so the two disagree until one is set to the other.
+- **Charge and discharge over-current protection at the plate's current**, the
+  lesser of `bmsCurrent` and `sb175Current`: Daly's trips far above what the
+  SB175 and its cables carry.
+- **Cell over-voltage protection above `cellChargeVoltage`**, as Daly's is,
+  and the charger at no more than the plate's charge voltage.
+
+Decide them before printing the lettered panels: the rating plate's figures
+come from the same parameters.
+
 ## Disconnecting — reverse order
 
 1. **Unplug the balance connector from the BMS first.**
