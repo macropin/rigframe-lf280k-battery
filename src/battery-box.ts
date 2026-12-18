@@ -11,7 +11,8 @@
  * middle plate bears down on their tops through rubber pads. The middle plate is drilled for the BMS's mounting pattern
  * and for its cables to drop into the pack bay; the top plate for the SB175's bolts, the
  * BMS bay's end panel notched for its nose. The heavy cables between the pack, the BMS and
- * the SB175 are routed through the box and checked clear of it (./wiring.ts).
+ * the SB175 are routed through the box and checked clear of it (./wiring.ts). The pack's main fuse
+ * is in a holder on its positive terminal, the SB175's + cable bolted to it (./fuse.ts).
  *
  * The box is sized from the pack: `boxWidth` clears every post either side of it,
  * `boxDepth` is its length end to end, its stack made up to `stackLenMax`, and a margin at each
@@ -38,6 +39,7 @@ import { compound, cylinder, getBounds, rotate, translate, type Shape3D, type Va
 import {
   boxBetween,
   check,
+  common,
   cornerAngle,
   cutTools,
   defaults as rigframeDefaults,
@@ -63,6 +65,7 @@ import { bmsChecks, bmsFootprint, bmsHoleYs, bmsUnit, type BmsSpec } from './bms
 import { btAdapter, btCap, btChecks, btLayout, btTools, type BtSpec } from './bluetooth.js';
 import { cableLength, cableSolid, type Cable, type Obstacle, type Point } from './cables.js';
 import { capBolt, hexPrism, joiner } from './column.js';
+import { fuseBolt, fuseChecks, fuseHolder, fuseLayout, fuseLid, fuseNuts, fuseSolid, fuseSpacer, type FuseRoom, type FuseSpec } from './fuse.js';
 import { grabBack, grabBottom, grabTools, type GrabSpec } from './grab.js';
 import { letteringSolid, ratingPlate, sb175Marks, setLettering, type Lettering, type Ratings } from './lettering.js';
 import {
@@ -70,9 +73,12 @@ import {
   capPrinted,
   cassette,
   cassettePrinted,
+  clearHole,
   endPlate,
   endPlateCap,
   EPS,
+  hexNut,
+  isoWasher,
   packChecks,
   packDefaults,
   packDims,
@@ -82,7 +88,7 @@ import {
   type PackParams,
 } from './pack.js';
 import { sb175Checks, sb175HoleYs, sb175Housing, sb175LobeX, sb175NutSeat, type Sb175Spec } from './sb175.js';
-import { wiring } from './wiring.js';
+import { packEnds, wiring } from './wiring.js';
 
 // ---------------------------------------------------------------------------
 // The frame
@@ -196,7 +202,7 @@ export interface BatteryBoxParams extends PackParams {
   readonly bmsBalanceSocketXOff: number;
   /** The BMS bay's clear height: the BMS, and room over it for its P-, the SB175's cables and the SB175's housing over its connector end. */
   readonly bmsBayHeight: number;
-  /** The BMS's continuous charge and discharge current, in A, from Daly's specification: the pack's rating is the lesser of it and sb175Current. */
+  /** The BMS's continuous charge and discharge current, in A, from Daly's specification: the pack's rating is the least of it, sb175Current and fuseCurrent. */
   readonly bmsCurrent: number;
   /**
    * The power holes in the middle plate: the B+ hole past the BMS's connector end, where the
@@ -225,13 +231,51 @@ export interface BatteryBoxParams extends PackParams {
   readonly sb175EdgeMargin: number;
   /** The gap round its nose in the notch the BMS bay's end panel is cut with for it. */
   readonly sb175PanelClearance: number;
-  /** Its continuous current rating, in A: the pack's rating is the lesser of it and bmsCurrent. */
+  /** Its continuous current rating, in A: the pack's rating is the least of it, bmsCurrent and fuseCurrent. */
   readonly sb175Current: number;
   /** Its two cables: their outer diameter (1/0, the datasheet's largest insulation), and the tightest bend each is taken round, at its centreline. */
   readonly sb175CableD: number;
   readonly sb175CableBendR: number;
   /** The lug crimped on the other end of each of its cables: its hole's centre to the end of its barrel. */
   readonly sb175LugLen: number;
+  /** ⚠ That lug's palm: its width and its thickness. */
+  readonly sb175LugWidth: number;
+  readonly sb175LugThickness: number;
+
+  /**
+   * The pack's main fuse, a Littelfuse MEGA (298 series, the M6 version), in its holder on the +
+   * terminal: the rating marked on it, in A.
+   */
+  readonly fuseRating: number;
+  /** What it carries continuously, in A, warm in the box: at 65 °C, from Littelfuse's derating. The pack's rating is the least of it, bmsCurrent and sb175Current. */
+  readonly fuseCurrent: number;
+  /** Its size, from Littelfuse's drawing: end to end, and its two holes' spacing and diameter. */
+  readonly fuseLength: number;
+  readonly fuseHoleSpacing: number;
+  readonly fuseHoleD: number;
+  /** Its tabs' width and thickness. */
+  readonly fuseTabWidth: number;
+  readonly fuseTabT: number;
+  /** Its body's length, width and thickness, its tabs halfway up it. */
+  readonly fuseBodyLength: number;
+  readonly fuseBodyWidth: number;
+  readonly fuseBodyT: number;
+  /** The copper spacer under its near tab, on the terminal's pole and as wide: its height, lifting the fuse's body clear of the plastic round the pole. */
+  readonly fuseSpacerT: number;
+  /** The way it runs across the cell from the terminal: degrees off square across the box, towards the end plate, between it and the cell's vent. */
+  readonly fuseAngle: number;
+  /** The M6 bolt up through its far tab, its head in the holder: its length under the head. */
+  readonly fuseBoltLength: number;
+  /** The fuse holder: the gap round what it holds and what it stands beside, and the least it leaves the cell's vent. */
+  readonly fuseClearance: number;
+  readonly fuseVentGap: number;
+  /** Its walls, its floor over the cell, and the double-sided tape it is bedded on. */
+  readonly fuseWall: number;
+  readonly fuseFloor: number;
+  readonly fuseTapeT: number;
+  /** Its lid's thickness, which is how deep it drops into the walls; and how far under the middle plate the lid's hood and peg stop, so the plate keeps it on. */
+  readonly fuseLidT: number;
+  readonly fuseLidGap: number;
 
   /**
    * ⚠ The BMS's Bluetooth adapter, held in a cup behind the BMS bay's end panel at the BMS's far
@@ -263,8 +307,8 @@ export interface BatteryBoxParams extends PackParams {
   readonly btOffset: number;
 
   /**
-   * ⚠ The stack's busbars and the bolt heads on them: their height over the cells' terminals, for
-   * a cable crossing them to clear. At least the busbars and cap bolt heads the pack draws.
+   * ⚠ The stack's busbars and the studs and nuts that hold them: their height over the cells'
+   * terminals, for a cable crossing them to clear. At least cellStudHeight, and the busbars' loops.
    */
   readonly stackBusbarHeight: number;
 
@@ -354,6 +398,28 @@ export const defaults: BatteryBoxParams = {
   sb175CableD: 15.24,
   sb175CableBendR: 25,
   sb175LugLen: 40,
+  sb175LugWidth: 21,
+  sb175LugThickness: 3.5,
+  fuseRating: 250,
+  fuseCurrent: 175,
+  fuseLength: 68.6,
+  fuseHoleSpacing: 50.8,
+  fuseHoleD: 6.6,
+  fuseTabWidth: 16.3,
+  fuseTabT: 1.02,
+  fuseBodyLength: 29.2,
+  fuseBodyWidth: 19,
+  fuseBodyT: 9.9,
+  fuseSpacerT: 5,
+  fuseAngle: 24,
+  fuseBoltLength: 16,
+  fuseClearance: 0.4,
+  fuseVentGap: 1.5,
+  fuseWall: 2,
+  fuseFloor: 0.8,
+  fuseTapeT: 0.3,
+  fuseLidT: 1.6,
+  fuseLidGap: 1,
   btDiameter: 37.5,
   btThickness: 6.5,
   btPlugWidth: 11,
@@ -367,7 +433,7 @@ export const defaults: BatteryBoxParams = {
   btThreadClearance: 0.35,
   btCapHeight: 4.5,
   btOffset: 0,
-  stackBusbarHeight: 10,
+  stackBusbarHeight: 14,
   columnBoltLength: 160,
   bmsColumnBoltLength: 150,
   joinerLength: 20,
@@ -384,8 +450,8 @@ export const defaults: BatteryBoxParams = {
 /**
  * A part in place, coloured by kind in the previews: a printed `plate`, `post` or
  * `panel`, and the `lettering` inlaid in a panel; the pack's `cell`s, `separator`s, `rod`s, its
- * `aluminium` end plates and its rubber `pad`s; a bought-in `device` (the BMS, the SB175); a heavy
- * `cable` on its route.
+ * `aluminium` end plates and its rubber `pad`s; a bought-in `device` (the BMS, the SB175, the
+ * fuse); a heavy `cable` on its route.
  */
 export interface BatteryBoxPart {
   readonly name: string;
@@ -435,8 +501,8 @@ const circleMeetsRect = (c: Vec2, r: number, q: Rect) =>
 /** Whether a hole, round or a slot, opens into rect `q`. */
 const holeMeetsRect = (h: Hole, q: Rect) => circleMeetsRect(h.at, h.d / 2, [q[0], q[1] - holeRun(h), q[2], q[3] + holeRun(h)]);
 const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
-/** An ISO 7089 M6 washer's thickness: under the head of each of the SB175's bolts. */
-const M6_WASHER_T = 1.6;
+/** The washer under the head of each of the SB175's bolts: its thickness. */
+const M6_WASHER_T = isoWasher(6).t;
 /** The BMS's bolts as a cable must clear them: an M3 nut round its corners, on the bolt's tail down to this far under the pocket's ceiling; and the head over its bracket. */
 const BMS_NUT_R = 3.2;
 const BMS_NUT_DROP = 10;
@@ -468,10 +534,10 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   // The pack's own, once the pocket it stands in is.
   packChecks(g, pd);
   // The cables are routed over the busbars as stackBusbarHeight has them: the pack's own, their
-  // loops and the bolt heads on them, must stand no taller.
+  // loops and the studs up through them, must stand no taller.
   check(
-    Math.max(isoScrew(g.cellTerminalBolt).headHeight, g.stackBusbarLoopR) + g.stackBusbarThickness <= g.stackBusbarHeight,
-    'the busbars, their loops or the bolt heads on them stand taller over the terminals than stackBusbarHeight, which the cables are routed over (stackBusbarThickness, stackBusbarLoopR, cellTerminalBolt)',
+    Math.max(g.cellStudHeight, g.stackBusbarLoopR + g.stackBusbarThickness) <= g.stackBusbarHeight,
+    'the busbars, their loops or the studs through them stand taller over the terminals than stackBusbarHeight, which the cables are routed over (stackBusbarThickness, stackBusbarLoopR, cellStudHeight)',
   );
 
   const frame = rigframe({
@@ -734,10 +800,11 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // The pack's ratings, from its cells and what it is wired through.
   check(
-    [g.cellVoltage, g.cellCapacityAh, g.cellChargeVoltage, g.cellCutoffVoltage, g.bmsCurrent, g.sb175Current].every((v) => v > 0) &&
+    [g.cellVoltage, g.cellCapacityAh, g.cellChargeVoltage, g.cellCutoffVoltage, g.bmsCurrent, g.sb175Current, g.fuseCurrent].every((v) => v > 0) &&
+      g.fuseRating >= g.fuseCurrent &&
       g.cellCutoffVoltage < g.cellVoltage &&
       g.cellVoltage < g.cellChargeVoltage,
-    'the ratings must be positive, and a cell cut off below its nominal voltage and charged above it (cellCutoffVoltage, cellVoltage, cellChargeVoltage)',
+    'the ratings must be positive, a cell cut off below its nominal voltage and charged above it, and the fuse to carry no more than it is marked (cellCutoffVoltage, cellVoltage, cellChargeVoltage, fuseCurrent, fuseRating)',
   );
   const voltage = g.stackCellCount * g.cellVoltage;
   const ratings: Ratings = {
@@ -748,7 +815,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     energy: voltage * g.cellCapacityAh,
     charge: g.stackCellCount * g.cellChargeVoltage,
     cutoff: g.stackCellCount * g.cellCutoffVoltage,
-    current: Math.min(g.bmsCurrent, g.sb175Current),
+    current: Math.min(g.bmsCurrent, g.sb175Current, g.fuseCurrent),
     chargeTempMin: g.cellChargeTempMin,
   };
   // Inlaid in each panel's outer face, the panel's first layers; it leaves at least half the panel behind it.
@@ -869,6 +936,58 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const cassetteYs = [y0 + stackLayout(g).cells[0]! + g.cassetteEnd, y0 + last + g.cassetteEnd + cs.len];
   /** The middle plate's underside over the pack, its pocket's ceiling: the pads' tops. */
   const padTop = packAt[2] + pd.top + g.packPocketPadT;
+
+  // --- the fuse, on the pack's positive ---------------------------------------------------------
+
+  const fuse: FuseSpec = {
+    len: g.fuseLength,
+    holeSpacing: g.fuseHoleSpacing,
+    holeD: g.fuseHoleD,
+    tabW: g.fuseTabWidth,
+    tabT: g.fuseTabT,
+    bodyLen: g.fuseBodyLength,
+    bodyW: g.fuseBodyWidth,
+    bodyT: g.fuseBodyT,
+    angle: g.fuseAngle,
+    spacerT: g.fuseSpacerT,
+    boltLen: g.fuseBoltLength,
+    lugW: g.sb175LugWidth,
+    lugT: g.sb175LugThickness,
+    c: g.fuseClearance,
+    wall: g.fuseWall,
+    floor: g.fuseFloor,
+    tapeT: g.fuseTapeT,
+    ventGap: g.fuseVentGap,
+    lidT: g.fuseLidT,
+    lidGap: g.fuseLidGap,
+  };
+  /** The cells' terminals' tops, and where the pack's positive is: the fuse's frame's origin (./fuse.ts). */
+  const terminalTop = packAt[2] + pd.cellTop;
+  const terminalXs: [number, number] = [terminalX(-1), terminalX(1)];
+  const fuseAt: Point = packEnds(g.stackCellCount, terminalXs, cellY, terminalTop).positive.at;
+  const fuseRoom: FuseRoom = {
+    terminalD: g.cellTerminalD,
+    terminalLen: g.cellTerminalLen,
+    poleD: g.cellPoleD,
+    studD: g.cellStudD,
+    studH: g.cellStudHeight,
+    terminalH: g.cellHeightTotal - g.cellHeightBody,
+    vent: { at: [cellX + g.cellWidth / 2 - fuseAt[0], 0], w: g.cellVentW, len: g.cellVentLen },
+    // Beside the block over the cell's shoulder; and past an aluminium end plate's cap, whichever end plates it has.
+    blockX: x1 - cs.lip - fuseAt[0],
+    endY: y0 + g.epCapThickness - fuseAt[1],
+    ceiling: midZ + g.packPocketDepth - fuseAt[2],
+    nuts: bmsBoltHoles.map((h): Vec2 => [h.at[0] - fuseAt[0], h.at[1] - fuseAt[1]]),
+    nutR: BMS_NUT_R,
+    nutDrop: BMS_NUT_DROP,
+    rise: g.packPocketClearance,
+  };
+  fuseChecks(fuse, fuseRoom);
+  const fuseLay = fuseLayout(fuse, fuseRoom);
+  const fromFuse = (x: number, y: number, z: number): Point => [fuseAt[0] + x, fuseAt[1] + y, fuseAt[2] + z];
+
+  // --- the heavy cables' routes -----------------------------------------------------------------
+
   /** Where each of the SB175's cables comes out of its housing's rear, + then -. */
   const sbEntry = (side: -1 | 1): Point => [centreX + sb175LobeX(sb175, side), sb175Rect[3], topZ - g.sb175BodyH / 2];
   const wired = wiring({
@@ -880,6 +999,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     sbD: g.sb175CableD,
     sbBendR: g.sb175CableBendR,
     sbLug: g.sb175LugLen,
+    sbLugW: g.sb175LugWidth,
+    sbLugT: g.sb175LugThickness,
     sbEntries: [sbEntry(-1), sbEntry(1)],
     sbHousing: [
       [sb175Rect[0], sb175Rect[1], topZ - g.sb175BodyH],
@@ -894,14 +1015,17 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     bPlusHole,
     midHoles: [bmsBalanceHole],
     cellYs: cellY,
-    terminalXs: [terminalX(-1), terminalX(1)],
+    terminalXs,
     terminalR: g.cellTerminalD / 2,
-    terminalTop: packAt[2] + pd.cellTop,
+    terminalTop,
     cells: [
       [cellX, packAt[1] + stackLayout(g).cells[0]!, packAt[2] + pd.cellZ],
       [cellX + g.cellWidth, packAt[1] + last + g.cellThickness, packAt[2] + pd.cellZ + g.cellHeightBody],
     ],
     stackBusbarHeight: g.stackBusbarHeight,
+    lugHole: clearHole(g.cellStudD),
+    fuseLug: fromFuse(fuseLay.bolt[0], fuseLay.bolt[1], fuseLay.lugZ),
+    fuseHolder: [fromFuse(fuseLay.bounds[0], fuseLay.bounds[1], fuseLay.z0), fromFuse(fuseLay.bounds[2], fuseLay.bounds[3], fuseLay.top)],
     blocks: [
       // Each end plate, its ribs and rods' hardware standing off its outer face, an aluminium
       // one's cap past its inner face, up to its pad.
@@ -1190,6 +1314,58 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       kind: 'cable',
       shape: cached(`cable:${key}`, () => cableSolid(c)),
     }));
+  /** A shape from the fuse's frame into the box, `lift` higher. */
+  const fusePlace = (shape: Shape3D, lift = 0): Shape3D => at(shape, [fuseAt[0], fuseAt[1], fuseAt[2] + lift]);
+  const theFuseHolder = () => cached('fuse-holder', () => fuseHolder(fuse, fuseRoom));
+  const theFuseLid = () => cached('fuse-lid', () => fuseLid(fuse, fuseRoom));
+  /** The holder and the lid as they print: the holder on its base, the lid on its underside, as they are fitted. */
+  const onBed = (shape: ValidSolid): ValidSolid => {
+    const q = getBounds(shape);
+    return translate(shape, [-q.xMin, -q.yMin, -q.zMin]);
+  };
+  /** How far each of the fuse's parts goes up, in gaps, as `fuseParts` spreads them by default: each as it comes off. */
+  const fuseOrder = { holder: 1, spacer: 2, bolt: 2, fuse: 3, cable: 4, studNut: 5, lugNut: 5, lid: 6 } as const;
+  type FuseLifts = Record<keyof typeof fuseOrder, number>;
+  /** In the box as it spreads: the holder and the fuse on the pack, and what comes off with the cable and the middle plate riding with them. */
+  const fuseInBox: FuseLifts = { holder: 0, spacer: 0, bolt: 0, fuse: 0, studNut: 0, cable: 2, lugNut: 2, lid: 2 };
+  /**
+   * The fuse on the pack's positive, in its holder (./fuse.ts): the holder, the spacer on the
+   * terminal's pole, the far tab's bolt, the fuse, the nut on the stud and the nut on the bolt over
+   * the cable's lug, and the lid. `gap` spreads them up off the cell, each by its `lifts`.
+   */
+  const fuseParts = (gap = 0, lifts: FuseLifts = fuseOrder): BatteryBoxPart[] => {
+    const part = (name: string, kind: BatteryBoxPart['kind'], lift: number, key: string, build: () => Shape3D): BatteryBoxPart => ({
+      name,
+      kind,
+      shape: fusePlace(cached(key, build), lift * gap),
+    });
+    return [
+      part('fuse-holder', 'panel', lifts.holder, 'fuse-holder', theFuseHolder),
+      part('fuse-spacer', 'busbar', lifts.spacer, 'fuse-spacer', () => fuseSpacer(fuse, fuseRoom)),
+      part('fuse-bolt', 'fastener', lifts.bolt, 'fuse-bolt', () => fuseBolt(fuse, fuseRoom)),
+      part('fuse', 'device', lifts.fuse, 'fuse', () => fuseSolid(fuse, fuseRoom)),
+      part('terminal-nut-1', 'fastener', lifts.studNut, 'fuse-stud-nut', () => fuseNuts(fuse, fuseRoom).stud),
+      part('fuse-nut', 'fastener', lifts.lugNut, 'fuse-bolt-nut', () => fuseNuts(fuse, fuseRoom).bolt),
+      part('fuse-lid', 'panel', lifts.lid, 'fuse-lid', theFuseLid),
+    ];
+  };
+  /** The fuse spread as it comes off its terminal, with the cell it is on and the SB175's + cable: each cut off `depth` under the cell's top. */
+  const fuseExploded = (gap: number, depth: number): BatteryBoxPart[] => {
+    const [cell, plus] = [seatedPack().find((part) => part.name === 'cell-0')!, cables().find((part) => part.name === cableNames.bPlus)!];
+    const top = fuseAt[2] - fuseRoom.terminalH;
+    const about = boxBetween(0, 0, top - depth, W, D, midZ + g.packPocketDepth);
+    return [
+      { ...cell, shape: common(cell.shape, about) },
+      ...fuseParts(gap),
+      { ...plus, shape: at(common(plus.shape, about), [0, 0, fuseOrder.cable * gap]) },
+    ];
+  };
+  /** The nut on the pack's negative, over the BMS's B-'s lug. */
+  const theNegativeNut = () =>
+    cached('negative-nut', () => {
+      const [x, y, z] = wired.negative.at;
+      return translate(hexNut(g.cellStudD), [x, y, z + wired.routes.bMinus.palm.t]);
+    });
   /** The SB175's housing hung under the top plate, its nose out through the BMS bay's end panel. */
   const theSb175 = () => cached('sb175', () => at(sb175Housing(sb175), [centreX, sb175Y, topZ - g.sb175BodyH]));
   /** The Bluetooth adapter and its plug in their cup, its face on the panel; and the cap screwed down onto its back. */
@@ -1264,8 +1440,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   ];
   /**
    * The box with everything in it: the column hardware, the pack seated in its pocket (it stays
-   * seated when the stack is spread), the BMS on the middle plate with the heavy cables, and the
-   * SB175 under the top plate, each riding with its plate. `panelOut`, when given, adds the
+   * seated when the stack is spread) with the fuse in its holder on it, the BMS on the middle plate
+   * with the heavy cables, and the SB175 under the top plate, each riding with its plate. `panelOut`, when given, adds the
    * panels, each slid that far out, then their lettering with them, and the Bluetooth adapter
    * with its, its cap left a gap back.
    */
@@ -1273,6 +1449,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     ...frameAssembly(gap),
     ...columnHardware(gap),
     ...seatedPack(),
+    ...fuseParts(gap, fuseInBox),
+    { name: 'terminal-nut-0', kind: 'fastener', shape: at(theNegativeNut(), [0, 0, 2 * gap]) },
     { name: 'bms', kind: 'device', shape: at(theBms(), [0, 0, 2 * gap]) },
     ...cables().map((part) => ({ ...part, shape: at(part.shape, [0, 0, 2 * gap]) })),
     { name: 'sb175', kind: 'device', shape: at(theSb175(), [0, 0, 4 * gap]) },
@@ -1307,6 +1485,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const kg = g.stackCellCount * g.cellWeightKg;
     const [sbPlus, sbMinus] = [wired.routes.bPlus, wired.routes.sbMinus].map(cableLength) as [number, number];
     const preload = rodPreload(g, pd);
+    const torque = `${g.cellTerminalTorque} N·m, EVE's most for a terminal`;
     return [
       ...(g.epAluminium
         ? [
@@ -1388,6 +1567,16 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         qty: 1,
         note: "cap screwed into the Bluetooth adapter's cup on the BMS bay's far end panel: drop the adapter in from the bay, its plug down the slot, then screw the cap down onto it, clockwise as seen from the bay, finger-tight — print it on its bottom face, its grip up",
       },
+      {
+        part: 'fuse-holder',
+        qty: 1,
+        note: `holds the fuse on the pack's positive: its floor under the far tab's bolt, its walls round the terminal and the fuse, a rebate for its lid — print it as modelled, on its base, in ASA, ABS or polycarbonate, as the fuse runs warm, and bed it on the cell on ${mm(g.fuseTapeT)} double-sided tape`,
+      },
+      {
+        part: 'fuse-lid',
+        qty: 1,
+        note: "drops into the fuse holder's walls over the fuse, kept on by the middle plate over its hood and peg — print it as modelled, on its underside, in the holder's plastic",
+      },
       { part: 'cell', qty: g.stackCellCount, note: `EVE LF280K, ${g.cellVoltage} V ${g.cellCapacityAh} Ah, ${g.cellWeightKg} kg each (${Number(kg.toFixed(2))} kg in all) — bought in` },
       {
         part: 'separator',
@@ -1431,14 +1620,30 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         note: "flexible (laminated or braided copper), one across each joint, a cell's terminal to the next's in series, the sides alternating, standing up in a loop over the joint — bought in",
       },
       {
-        part: 'busbar-bolt',
+        part: 'busbar-nut',
         qty: 2 * (g.stackCellCount - 1),
-        note: `M${g.cellTerminalBolt} cap screw and washer, 2 per busbar, through it into each terminal's thread — short enough not to bottom in it`,
+        note: `M${g.cellStudD} nut and washer, 2 per busbar, on each terminal's stud over it: no tighter than ${torque}`,
       },
       {
-        part: 'terminal-bolt',
+        part: 'terminal-nut',
         qty: 2,
-        note: `M${g.cellTerminalBolt} cap screw and washer, 1 on each of the pack's two ends, through the lug on it into the terminal's thread: the BMS's B- on the negative, the SB175's + on the positive — short enough not to bottom in it`,
+        note: `M${g.cellStudD} nut and washer, 1 on the stud of each of the pack's two ends: over the BMS's B-'s lug on the negative, over the fuse's tab on the positive — no tighter than ${torque}`,
+      },
+      {
+        part: 'fuse',
+        qty: 1,
+        note: `Littelfuse MEGA, 298 series, ${g.fuseRating} A, the version for M6 bolts (${mm(g.fuseHoleD)} holes): it carries ${g.fuseCurrent} A continuously at 65 °C`,
+      },
+      {
+        part: 'fuse-spacer',
+        qty: 1,
+        note: `copper, ${mm(g.cellPoleD)} across and ${mm(g.fuseSpacerT)} thick, bored ${mm(g.fuseHoleD)}, its faces flat and bright: on the positive terminal's pole under the fuse's tab, it carries the pack's current`,
+      },
+      {
+        part: 'fuse-bolt',
+        qty: 1,
+        note: `M${g.cellStudD} hex head bolt, ${mm(g.fuseBoltLength)} under the head, threaded all the way, with a nut and washer: up through the fuse's far tab and the SB175's + lug, its head in the fuse holder — Littelfuse's torque, 8 to 14 N·m, done up with a spanner on its head before it goes in the holder`,
+        length: g.fuseBoltLength,
       },
       {
         part: 'column-bolt',
@@ -1477,7 +1682,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'sb175-plus-cable',
         qty: 1,
-        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and an M${g.cellTerminalBolt} lug on the other: ${mm(sbPlus)} from the housing's rear to the middle of its lug's hole, and what runs on into the housing — the lug on the pack's positive`,
+        note: `cable ${mm(g.sb175CableD)} across, an SB175 contact on one end and an M${g.cellStudD} lug on the other, its palm no wider than ${mm(g.sb175LugWidth)}: ${mm(sbPlus)} from the housing's rear to the middle of its lug's hole, and what runs on into the housing — the lug on the fuse's far tab`,
         length: sbPlus,
       },
       {
@@ -1529,6 +1734,11 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     btAt,
     btCupRect,
     btCupZ,
+    /** The fuse in its holder: its specification, what is round its terminal, its layout, and its frame's origin in the box. */
+    fuseSpec: fuse,
+    fuseRoom,
+    fuseLayout: fuseLay,
+    fuseAt,
     /** The hand grabs: one's pocket, cup and ribs in the box's heights, and each one's plan. */
     grab,
     grabRects,
@@ -1557,6 +1767,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     bmsSb175Lettering: () => printedLettering('sb175'),
     bmsSidePanel: () => printedPanel(1, false),
     btCap: btCapPart,
+    fuseHolder: () => cached('fuse-holder:printed', () => onBed(theFuseHolder())),
+    fuseLid: () => cached('fuse-lid:printed', () => onBed(theFuseLid())),
     // what they go with
     packParts: pack,
     seatedPack,
@@ -1565,6 +1777,10 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     theBtAdapter,
     btCapFitted,
     btPlace,
+    fusePlace,
+    fuseParts,
+    fuseExploded,
+    theNegativeNut,
     cables,
     bayPanels,
     printedPanelSize,

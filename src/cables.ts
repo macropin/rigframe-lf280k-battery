@@ -6,9 +6,11 @@
  *
  * Everything is worked out from the corners: the cable's length, whether each arc fits on its
  * legs, points along it and round it to test what it clears, and the cable as a solid, a circle
- * swept along it.
+ * swept along it, its lug's palm flat at its end. Its centreline runs on level to the middle of its
+ * lug's hole, half the cable's diameter over what the palm lies on.
  */
-import { circle, line, sweep, threePointArc, unwrap, wire, type Edge, type Shape3D } from 'brepjs';
+import { circle, cylinder, line, rotate, sweep, threePointArc, translate, unwrap, wire, type Edge, type Shape3D, type ValidSolid } from 'brepjs';
+import { boxBetween, cutTools, fuseSolids } from 'rigframe';
 
 export type Point = readonly [number, number, number];
 
@@ -16,8 +18,9 @@ export interface Cable {
   /** Its diameter, and its tightest bend at its centreline. */
   readonly d: number;
   readonly bendR: number;
-  /** Its lug: the hole's centre to the end of its barrel. */
+  /** Its lug: the hole's centre to the end of its barrel; and its palm's width, its thickness and its hole. */
   readonly lug: number;
+  readonly palm: { readonly w: number; readonly t: number; readonly hole: number };
   /** Its corners: where it starts, each turn, and its lug's hole. */
   readonly points: readonly Point[];
 }
@@ -179,8 +182,19 @@ export function crossing(c: Cable, z0: number, z1: number): [number, number, num
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-/** The cable as a solid: a circle of its diameter swept along its centreline. */
-export function cableSolid(c: Cable): Shape3D {
+/** How far a lug's barrel stops short of its palm's round, and how far the palm is drawn on into it. */
+const NECK = 6;
+const BITE = 4;
+
+/** A lug's hole's centre to where its barrel starts. */
+export const lugNeck = (c: Cable) => c.palm.w / 2 + NECK;
+
+/**
+ * The cable as a solid: a circle of its diameter swept along its centreline to the end of its lug's
+ * barrel nearest its hole; and from there the palm, flat along the cable's underside, rounded round
+ * its hole.
+ */
+export function cableSolid(c: Cable): ValidSolid {
   const p = c.points;
   const q = turns(c);
   const edges: Edge[] = [];
@@ -193,10 +207,18 @@ export function cableSolid(c: Cable): Shape3D {
     edges.push(threePointArc(start, mid, end));
     from = end;
   });
-  edges.push(line(from, p[p.length - 1]!));
+  const [hole, neck] = [p[p.length - 1]!, lugNeck(c)];
+  const dir = unit(sub(hole, p[p.length - 2]!));
+  edges.push(line(from, sub(hole, scale(dir, neck))));
   const spine = unwrap(wire(edges));
   const profile = unwrap(wire([circle(c.d / 2, { at: p[0]!, axis: unit(sub(p[1]!, p[0]!)) })]));
-  return unwrap(sweep(profile as never, spine, { mode: 'simple' }));
+  const swept = unwrap(sweep(profile as never, spine, { mode: 'simple' })) as ValidSolid;
+  const { w, t, hole: bore } = c.palm;
+  const z = -c.d / 2;
+  const palm = cutTools(fuseSolids([cylinder(w / 2, t, { at: [0, 0, z] }), boxBetween(-neck - BITE, -w / 2, z, 0, w / 2, z + t)]), [
+    cylinder(bore / 2, t + 2, { at: [0, 0, z - 1] }),
+  ]);
+  return fuseSolids([swept, translate(rotate(palm, (Math.atan2(dir[1], dir[0]) * 180) / Math.PI, { axis: [0, 0, 1] }), [...hole])]);
 }
 
 /** The `x` in [lo, hi] at which an increasing or decreasing `f` meets `target`, or undefined if it does not there. */

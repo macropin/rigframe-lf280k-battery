@@ -11,7 +11,7 @@
  *     the P-, lug on lug;
  *   - the SB175's +, out of its housing's rear onto the BMS's top, turned back across it to the
  *     B- side and over its connector end, down through a hole in the middle plate, and across the
- *     first cell to the pack's positive.
+ *     first cell to the fuse on the pack's positive (./fuse.ts).
  *
  * The pack's negative is on its last cell, at the BMS's far end, on its P- side; its positive on
  * its first cell, at the connector end. The cells' terminals alternate, so in series the busbars
@@ -52,10 +52,12 @@ export interface WiringSpec {
   readonly leadBendR: number;
   readonly leadLug: number;
   readonly leadSlack: number;
-  /** The SB175's cables: their diameter, tightest bend and lug, and where each comes out of its housing's rear, + then -. */
+  /** The SB175's cables: their diameter, tightest bend and lug, its palm's width and thickness, and where each comes out of its housing's rear, + then -. */
   readonly sbD: number;
   readonly sbBendR: number;
   readonly sbLug: number;
+  readonly sbLugW: number;
+  readonly sbLugT: number;
   readonly sbEntries: readonly [Point, Point];
   /** The SB175's housing, hung under the top plate: its block's two corners. */
   readonly sbHousing: readonly [Point, Point];
@@ -76,8 +78,13 @@ export interface WiringSpec {
   readonly terminalR: number;
   readonly terminalTop: number;
   readonly cells: readonly [Point, Point];
-  /** The busbars and the bolt heads on them: their height over the terminals. */
+  /** The busbars and the terminals' studs through them: their height over the terminals. */
   readonly stackBusbarHeight: number;
+  /** The hole in each lug, over a stud. */
+  readonly lugHole: number;
+  /** The fuse on the pack's positive: where the SB175's + lug lies on it, under its hole; and the block its holder takes up. */
+  readonly fuseLug: Point;
+  readonly fuseHolder: readonly [Point, Point];
   /** Blocks every cable must clear: the end plates, the posts and the wall panels. */
   readonly blocks: readonly Obstacle[];
   /** The BMS's mounting bolts: the nut under each, round its corners, and how far it hangs under the pocket's ceiling; the head over each, and its reach up. */
@@ -92,6 +99,24 @@ export interface Terminal {
   readonly cell: number;
   readonly at: Point;
 }
+
+/**
+ * The pack's two ends: its negative on its last of `n` cells, its positive on its first. The P- is
+ * at +x, and the terminals on that side are the second of `terminalXs`.
+ */
+export function packEnds(n: number, terminalXs: readonly [number, number], cellYs: readonly number[], top: number) {
+  const terminal = (cell: number, pSide: boolean): Terminal => ({ cell, at: [terminalXs[pSide ? 1 : 0], cellYs[cell]!, top] });
+  const negative = terminal(n - 1, true);
+  const positive = terminal(0, n % 2 === 0);
+  check(
+    positive.at[0] === negative.at[0],
+    "the pack's positive comes out on the BMS's B- side, where the SB175's + cable cannot reach it: the BMS is 4S (stackCellCount)",
+  );
+  return { terminal, negative, positive };
+}
+
+/** A BMS lead's lug's palm, drawn as thick as this and as wide as its cable. */
+const LEAD_PALM_T = 3;
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -116,16 +141,9 @@ export function wiring(w: WiringSpec) {
   const s = w.bms;
   const n = w.cellYs.length;
   const [bx, by, bz] = w.bmsAt;
-  // The P- is at +x, and the pack's terminals on that side are the second of terminalXs.
-  const terminal = (cell: number, pSide: boolean): Terminal => ({ cell, at: [w.terminalXs[pSide ? 1 : 0], w.cellYs[cell]!, w.terminalTop] });
-  const negative = terminal(n - 1, true);
-  const positive = terminal(0, n % 2 === 0);
+  const { terminal, negative, positive } = packEnds(n, w.terminalXs, w.cellYs, w.terminalTop);
   /** Each busbar, cell `i` to `i + 1`, on the side the series takes it (./pack.ts). */
   const busbars = busbarSides(n).map((side, i) => terminal(i, side > 0));
-  check(
-    positive.at[0] === negative.at[0],
-    "the pack's positive comes out on the BMS's B- side, where the SB175's + cable cannot reach it: the BMS is 4S (stackCellCount)",
-  );
 
   // --- what the cables must clear ---------------------------------------------------------------
 
@@ -149,6 +167,7 @@ export function wiring(w: WiringSpec) {
     ...[negative, positive].map(
       (q): Obstacle => ({ name: 'a terminal', upright: { at: [q.at[0], q.at[1]], r, z: [w.terminalTop, w.terminalTop + w.stackBusbarHeight] }, lugOn: true }),
     ),
+    box('the fuse holder', w.fuseHolder[0], w.fuseHolder[1], true),
   ];
   /** The middle plate with its holes, the B-'s slot among them once its route has made it. */
   const middle = (holes: readonly PlateHole[]): Obstacle[] => [
@@ -163,7 +182,13 @@ export function wiring(w: WiringSpec) {
   const lead = bmsCableLength(s).back;
   const [, bootFar] = bmsBootEnds();
   const zLead = bz + bmsCableZ(s);
-  const leadOf = (points: Point[]): Cable => ({ d: s.cableD, bendR: w.leadBendR, lug: w.leadLug, points });
+  const leadOf = (points: Point[]): Cable => ({
+    d: s.cableD,
+    bendR: w.leadBendR,
+    lug: w.leadLug,
+    palm: { w: s.cableD, t: LEAD_PALM_T, hole: w.lugHole },
+    points,
+  });
   /** Under the middle plate, the cable along its underside; on the terminals, its lug flat on them. */
   const zUnder = w.ceiling - s.cableD / 2;
   const zOn = w.terminalTop + s.cableD / 2;
@@ -234,7 +259,7 @@ export function wiring(w: WiringSpec) {
 
   const zSb = bz + s.h + w.sbD / 2;
   const R = w.sbBendR;
-  const sbOf = (points: Point[]): Cable => ({ d: w.sbD, bendR: R, lug: w.sbLug, points });
+  const sbOf = (points: Point[]): Cable => ({ d: w.sbD, bendR: R, lug: w.sbLug, palm: { w: w.sbLugW, t: w.sbLugT, hole: w.lugHole }, points });
   /** Out of its entry along the box, down onto the BMS's top: the S-bend's two corners, none if it comes out lying on it. */
   const settle = (at: Point): Point[] => (Math.abs(zSb - at[2]) < 1e-6 ? [] : sBend(at, [0, 1], zSb - at[2], R));
   /** How far along the box the S-bend's last corner takes to straighten out. */
@@ -254,23 +279,21 @@ export function wiring(w: WiringSpec) {
   const sbMinus = sbOf([minusAt, ...mSet, ...(eps === 0 ? [] : [[minusAt[0], turnAt(eps!), zSb] as Point]), meet]);
 
   // Its +: along the BMS's top, turned back across it to the B+ hole's side, a bend each way,
-  // then over its connector end and down through the B+ hole; under the plate, a bend's room
-  // along the end, then across to the pack's positive.
+  // then over its connector end and down through the B+ hole, and across under the plate to the fuse.
   const pSet = settle(plusAt);
   const pFrom = pSet.length > 0 ? pSet[1]! : plusAt;
   const [xBack, yBack] = w.bPlusHole.at;
   /** Where it turns back across the BMS: past its S-bend, and far enough along for the two bends back. */
   const yAcross = Math.max(pFrom[1] + settleTan(plusAt) + R + 1, yBack + 2 * R + 1);
-  const zOnPlus = w.terminalTop + w.sbD / 2;
+  const zOnFuse = w.fuseLug[2] + w.sbD / 2;
   const bPlus = sbOf([
     plusAt,
     ...pSet,
     [plusAt[0], yAcross, zSb],
     [xBack, yAcross, zSb],
     [xBack, yBack, zSb],
-    [xBack, yBack, zOnPlus],
-    [xBack + 2 * R, yBack, zOnPlus],
-    [positive.at[0], positive.at[1], zOnPlus],
+    [xBack, yBack, zOnFuse],
+    [w.fuseLug[0], w.fuseLug[1], zOnFuse],
   ]);
 
   // --- every route bends no tighter than it may, and clears the box, the BMS, the pack and the others ---
@@ -282,7 +305,7 @@ export function wiring(w: WiringSpec) {
     bMinus: 'bmsCableReachBack, bmsCableBendR, stackBusbarHeight',
     pMinus: 'bmsCableReachBack, bmsCableBendR, bmsBayHeight',
     sbMinus: 'sb175CableBendR, sb175EdgeMargin',
-    bPlus: 'bmsPowerHoleSetback, sb175CableBendR, sb175EdgeMargin',
+    bPlus: 'bmsPowerHoleSetback, sb175CableBendR, sb175LugLen, fuseAngle',
   };
   for (const [key, c] of Object.entries(routes) as [keyof typeof routes, Cable][]) {
     check(cableFits(c), `${names[key]} bends tighter than it may on its route (${fixes[key]})`);

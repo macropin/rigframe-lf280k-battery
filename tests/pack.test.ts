@@ -18,8 +18,11 @@
  *   - the stack fills the space between the end plates, shims making it up to `stackLenMax`, so
  *     thinner cells leave the pack and its rods as they are;
  *   - nothing in the pack runs into anything else, whichever its end plates;
+ *   - each cell's terminals, probed from both sides: the pole, the plastic stepped round it, and
+ *     the stud on it;
  *   - a looped busbar across each joint, on its two terminals, the sides alternating so the
- *     pack's two ends are left at +x, a bolt head on each terminal over it;
+ *     pack's two ends are left at +x, each terminal's stud up through it and a nut on it, the
+ *     stud through the nut;
  *   - a pad on each cassette's blocks and along each end plate's top;
  *   - every part is its closed form, as built and otherwise;
  *   - every pack check passes as built, and catches the change it is there for, with its own
@@ -31,10 +34,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { compound, cylinder, getBounds, translate, type Shape3D } from 'brepjs';
-import { boxBetween, DesignError, isoScrew } from 'rigframe';
+import { boxBetween, DesignError, isoNut } from 'rigframe';
 
 import { batteryBox, design, type BatteryBox, type BatteryBoxParams } from '../src/battery-box.js';
-import { discLoad, KGF, rodPreload } from '../src/pack.js';
+import { clearHole, discLoad, isoWasher, KGF, rodPreload } from '../src/pack.js';
 import { volumes } from '../src/volumes.js';
 import { shared, vol } from './metrics.js';
 import { overhangs } from './print.js';
@@ -460,7 +463,7 @@ describe('the stack', () => {
     near(b.xMin, d.epMargin);
     near(b.xMax, d.epMargin + g.cellWidth);
     near(b.zMin, d.cellZ);
-    near(b.zMax, d.cellTop);
+    near(b.zMax, d.cellTop + g.cellStudHeight);
     for (const shim of named('shim-')) near(getBounds(shim).yMax - getBounds(shim).yMin, d.takeUp);
   });
 
@@ -490,6 +493,50 @@ describe('the stack', () => {
   });
 });
 
+describe('the terminals', () => {
+  const cell = one('cell-0');
+  const q = getBounds(cell);
+  const [mx, my] = [(q.xMin + q.xMax) / 2, (q.yMin + q.yMax) / 2];
+  const top = d.cellTop - (g.cellHeightTotal - g.cellHeightBody);
+  /** Whether the cell is solid at a point over a terminal, `x` and `y` from its middle, `z` over the cell's body. */
+  const solid = (side: number, x: number, y: number, z: number) =>
+    shared(cylinder(0.05, 0.05, { at: [mx + (side * g.cellTabDistance) / 2 + x, my + y, top + z] }), cell) > 1e-5;
+
+  test('each a pole cellPoleD across, up to cellHeightTotal, and a stud cellStudD across standing cellStudHeight over it, probed from both sides', () => {
+    const boss = g.cellHeightTotal - g.cellHeightBody;
+    near(q.zMax, d.cellTop + g.cellStudHeight);
+    for (const side of [-1, 1]) {
+      for (const [r, z] of [[g.cellPoleD / 2, boss], [g.cellStudD / 2, boss + g.cellStudHeight]] as const) {
+        assert.ok(solid(side, r - 0.2, 0, z - 0.2) && !solid(side, r - 0.2, 0, z + 0.1), `${2 * r} mm across, up to ${z}`);
+        assert.ok(!solid(side, r + 0.2, 0, z - 0.2), `no wider than ${2 * r} mm`);
+      }
+    }
+  });
+
+  test('the plastic round it stepped under the pole’s top, its foot cellTerminalD across and cellTerminalLen over its tips along the cell', () => {
+    for (const side of [-1, 1]) {
+      const [r, tip] = [g.cellTerminalD / 2, g.cellTerminalLen / 2];
+      for (const [x, y, what] of [[r, 0, 'across'], [0, tip, 'over its tips']] as const) {
+        const [u, v] = [Math.sign(x), Math.sign(y)];
+        assert.ok(solid(side, x - 0.4 * u, y - 0.4 * v, 0.5), `the foot narrower ${what}`);
+        assert.ok(!solid(side, x + 0.2 * u, y + 0.2 * v, 0.5), `the foot wider ${what}`);
+        // Round it nothing stands as tall as the pole, for a busbar or the fuse's spacer to bear on it alone.
+        assert.ok(!solid(side, (g.cellPoleD / 2 + 0.2) * u, (g.cellPoleD / 2 + 0.2) * v, d.cellTop - top - 0.2), `plastic up to the pole's top ${what}`);
+      }
+    }
+  });
+
+  test('the vent cellVentW across the cell and cellVentLen along it, in the middle of its top', () => {
+    const sunk = (x: number, y: number) => shared(cylinder(0.05, 0.05, { at: [mx + x, my + y, top - 0.1] }), cell) < 1e-5;
+    for (const [x, y] of [[g.cellVentW / 2, 0], [0, g.cellVentLen / 2]] as const) {
+      for (const k of [-1, 1]) {
+        const [u, v] = [Math.sign(x), Math.sign(y)];
+        assert.ok(sunk(k * (x - 0.2 * u), k * (y - 0.2 * v)) && !sunk(k * (x + 0.2 * u), k * (y + 0.2 * v)), `${x}, ${y}`);
+      }
+    }
+  });
+});
+
 describe('the busbars', () => {
   const bars = pack.filter((p) => p.name.startsWith('busbar-') && p.kind === 'busbar');
   const r = g.cellTerminalD / 2;
@@ -499,7 +546,7 @@ describe('the busbars', () => {
     const q = getBounds(one(`cell-${i}`));
     return (q.yMin + q.yMax) / 2;
   };
-  const head = isoScrew(g.cellTerminalBolt);
+  const [nut, washer] = [isoNut(g.cellStudD), isoWasher(g.cellStudD)];
 
   test('one across each joint, a cell’s terminal to the next’s, the sides alternating: the first cell’s +x terminal and the last’s left free, the pack’s two ends', () => {
     assert.equal(bars.length, g.stackCellCount - 1);
@@ -533,9 +580,10 @@ describe('the busbars', () => {
       const q = getBounds(bar.shape);
       const x = (q.xMin + q.xMax) / 2;
       near(q.zMax, d.cellTop + ri + t);
-      // On a terminal, flat.
-      assert.ok(probe(bar.shape, x, cellY(i), d.cellTop + t - 0.1) > EMPTY, `${bar.name} thinner than stackBusbarThickness`);
-      empty(probe(bar.shape, x, cellY(i), d.cellTop + t + 0.1), `${bar.name} thicker than stackBusbarThickness`);
+      // On a terminal, flat, beside its stud.
+      const on = x + g.cellStudD;
+      assert.ok(probe(bar.shape, on, cellY(i), d.cellTop + t - 0.1) > EMPTY, `${bar.name} thinner than stackBusbarThickness`);
+      empty(probe(bar.shape, on, cellY(i), d.cellTop + t + 0.1), `${bar.name} thicker than stackBusbarThickness`);
       // Over the joint, the loop's crown.
       const yj = (cellY(i) + cellY(i + 1)) / 2;
       empty(probe(bar.shape, x, yj, d.cellTop + ri - 0.1), `${bar.name}'s loop tighter than stackBusbarLoopR`);
@@ -544,19 +592,22 @@ describe('the busbars', () => {
     }
   });
 
-  test('a bolt’s head on each of its terminals, centred on it, on the busbar: lowered, it runs into it', () => {
+  test('each of its terminals’ studs up through a hole in it, a nut on its washer on each, centred on it, on the busbar: lowered, it runs into it, and the stud passes it', () => {
     for (const [i, bar] of bars.entries()) {
       const x = (getBounds(bar.shape).xMin + getBounds(bar.shape).xMax) / 2;
       for (const j of [0, 1]) {
-        const bolt = pack.find((p) => p.name === `busbar-bolt-${i}-${j}`)!;
-        assert.equal(bolt.kind, 'fastener');
-        const q = getBounds(bolt.shape);
+        const hole = cylinder(clearHole(g.cellStudD) / 2 - 0.02, g.stackBusbarThickness, { at: [x, cellY(i + j), d.cellTop] });
+        empty(shared(hole, bar.shape), `${bar.name}'s hole narrower than clearHole`);
+        const held = pack.find((p) => p.name === `busbar-nut-${i}-${j}`)!;
+        assert.equal(held.kind, 'fastener');
+        const q = getBounds(held.shape);
         near((q.xMin + q.xMax) / 2, x);
         near((q.yMin + q.yMax) / 2, cellY(i + j));
-        near(q.xMax - q.xMin, head.headDiameter);
-        near(q.zMax - q.zMin, head.headHeight);
-        empty(shared(bolt.shape, bar.shape), `${bolt.name} into ${bar.name}`);
-        assert.ok(shared(moved(bolt.shape, [0, 0, -0.05]), bar.shape) > EMPTY, `${bolt.name} is not on ${bar.name}`);
+        near(q.xMax - q.xMin, Math.max(washer.d, (2 / Math.sqrt(3)) * nut.acrossFlats));
+        near(q.zMax - q.zMin, washer.t + nut.thickness);
+        empty(shared(held.shape, bar.shape), `${held.name} into ${bar.name}`);
+        assert.ok(shared(moved(held.shape, [0, 0, -0.05]), bar.shape) > EMPTY, `${held.name} is not on ${bar.name}`);
+        assert.ok(getBounds(one(`cell-${i + j}`)).zMax >= q.zMax, `${held.name} past the end of its stud`);
       }
     }
   });
@@ -591,7 +642,12 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp][] = [
   ['a busbar of no thickness', { stackBusbarThickness: 0 }, /stackBusbarThickness and stackBusbarLoopR must be positive/],
   ['a busbar with no loop', { stackBusbarLoopR: 0 }, /stackBusbarThickness and stackBusbarLoopR must be positive/],
   ["a busbar's loop into the terminals", { stackBusbarLoopR: 21 }, /a busbar's loop runs into the terminals/],
-  ['a terminal thread the ISO tables lack', { cellTerminalBolt: 7 }, /cellTerminalBolt must be a metric size the ISO tables carry/],
+  ['a terminal stud the ISO tables lack', { cellStudD: 7 }, /cellStudD must be a metric size the ISO tables carry/],
+  ['a pole as wide as the plastic round it', { cellPoleD: 25 }, /the terminal's stud, its pole, the plastic round it and its foot's tips must each be wider than the last/],
+  ['a terminal shorter over its tips than across', { cellTerminalLen: 27 }, /the terminal's stud, its pole, the plastic round it and its foot's tips must each be wider than the last/],
+  ['studs short of their nuts', { cellStudHeight: 8 }, /the terminals' studs stop short of their nuts over the busbars/],
+  ['no torque for the terminals', { cellTerminalTorque: 0 }, /cellTerminalTorque must be positive/],
+  ['a vent into the terminals', { cellVentW: 110, cellVentLen: 112 }, /the cell's vent does not fit between its terminals/],
   ['a stack longer than the pack is sized for', { cellThickness: 72.5 }, /the stack is longer than the pack is sized for/],
   ['terminals below the cell body', { cellHeightTotal: 200 }, /cellHeightTotal must be at least cellHeightBody/],
   ['terminals off the cell', { cellTabDistance: 160 }, /the cell terminals must fit across its width/],

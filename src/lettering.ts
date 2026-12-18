@@ -4,8 +4,8 @@
  * and the output's rating round the SB175's nose on the BMS bay's end panel above it.
  *
  * Every figure is worked out from the parameters: the pack's voltage, capacity and energy from
- * its cells and their count, its charge and cut-off voltages from its cells', its current from
- * the lesser of the BMS's and the SB175's. The plate is set on a grid in the manner of a rating
+ * its cells and their count, its charge and cut-off voltages from its cells', its current
+ * the least of the BMS's, the SB175's and the fuse's. The plate is set on a grid in the manner of a rating
  * plate: a header, the voltage and the capacity as large as the panel takes them, the energy,
  * then the specification in rows, a label at the left margin and its value at the right, and
  * the one warning a LiFePO4 pack must carry. Rules divide them.

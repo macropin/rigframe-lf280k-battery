@@ -85,8 +85,8 @@ SB175's housing, hung under the top plate over its connector end (see
 | Communication | Bluetooth (SMART BMS / DalyBMS app), UART, RS485 |
 
 Common-port design: charge and discharge both pass through **B− / P−**. The
-BMS sits in the pack's negative path; battery positive goes straight to the
-load/charger.
+BMS sits in the pack's negative path; battery positive goes to the load/charger
+through [the fuse](../README.md#the-fuse).
 
 ## Connecting — the order matters, and can destroy the BMS
 
@@ -130,8 +130,8 @@ app:
   `cellCutoffVoltage` to what the BMS trips at: Daly's default is 2.6 V a
   cell, so the two disagree until one is set to the other.
 - **Charge and discharge over-current protection at the plate's current**, the
-  lesser of `bmsCurrent` and `sb175Current`: Daly's trips far above what the
-  SB175 and its cables carry.
+  least of `bmsCurrent`, `sb175Current` and `fuseCurrent`: Daly's trips far
+  above what the SB175, its cables and the fuse carry.
 - **Cell over-voltage protection above `cellChargeVoltage`**, as Daly's is,
   and the charger at no more than the plate's charge voltage.
 
@@ -183,10 +183,11 @@ routes and the parameters that place them.
   lies on the case.
 - **B+**: the SB175's + cable comes out of its housing's rear onto the BMS's
   top, turns back across it, and runs over its connector end and down the B+
-  hole to the pack's positive on cell 1.
+  hole to the fuse on the pack's positive, on cell 1.
   It does not pass through the BMS.
 - **Balance leads and the temperature sensor**: down through the balance hole,
-  past the far end, to the cells.
+  past the far end, to the cells. The last, on the pack's total positive, goes
+  on cell 1's stud under its nut, on the cell's side of the fuse.
 - **Bluetooth adapter**: in its cup on the BMS bay's end panel at the far
   end, its button under the window through the panel, its cap screwed down
   onto it. Its lead runs to it along the bay, into the open end of the plug's

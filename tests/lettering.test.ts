@@ -5,8 +5,8 @@
  *     kernel's; a glyph the font lacks is refused by name;
  *   - setting a plan: a line too long for its window, or on a keep-out, is refused, naming it;
  *   - the rating plate and the SB175's marks say what the parameters make the pack: its
- *     voltage, capacity and energy from its cells, its current the lesser of the BMS's and the
- *     SB175's;
+ *     voltage, capacity and energy from its cells, its current the least of the BMS's, the
+ *     SB175's and the fuse's;
  *   - each panel's lettering fills its pocket in the panel's outer face flush, `letteringDepth`
  *     deep, inside the window between its posts and plates; the SB175's clear of its notch,
  *     the + on the side the SB175's + cable leaves from;
@@ -96,12 +96,14 @@ describe('the lettering says what the parameters make the pack', () => {
     assert.ok(rating.includes(`DO NOT CHARGE BELOW ${g.cellChargeTempMin} °C`));
   });
 
-  test('its current the lesser of the BMS’s and the SB175’s', () => {
-    const current = Math.min(g.bmsCurrent, g.sb175Current);
+  test('its current the least of the BMS’s, the SB175’s and the fuse’s', () => {
+    const current = Math.min(g.bmsCurrent, g.sb175Current, g.fuseCurrent);
     assert.ok(texts('rating').includes(`${current} A CONTINUOUS`));
     assert.ok(texts('sb175').some((text) => text.endsWith(`${current} A MAX`)));
     const lower = design({ bmsCurrent: 150 });
     assert.ok(lower.plans.rating.lines.some((line) => line.text === '150 A CONTINUOUS'));
+    const fused = design({ fuseCurrent: 140 });
+    assert.ok(fused.plans.rating.lines.some((line) => line.text === '140 A CONTINUOUS'));
   });
 
   test('a cell’s ratings out of order are refused', () => {

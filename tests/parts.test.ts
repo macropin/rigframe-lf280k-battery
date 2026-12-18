@@ -20,7 +20,7 @@ const parts = printables(batteryBox);
 /** With aluminium end plates, the printed parts they take. */
 const aluminium = design({ epAluminium: true });
 const either = [...parts, ...printables(aluminium).filter((part) => !parts.some((p) => p.name === part.name))];
-const VIEWS = ['pack', 'pack-aluminium', 'pack-exploded', 'assembled', 'exploded'];
+const VIEWS = ['pack', 'pack-aluminium', 'pack-exploded', 'assembled', 'exploded', 'fuse-exploded'];
 /** Not printed: the BMS, bought in and modelled to place, and the aluminium end plates, cut or machined. */
 const NOT_PRINTED = ['bms', 'aluminium-end-plate', 'machined-end-plate'];
 const models = readdirSync(new URL('../models/', import.meta.url))
@@ -146,10 +146,10 @@ describe('the views', () => {
     assert.deepEqual(pack.get('cell-0'), [0, 1, 0]);
     assert.deepEqual(pack.get('end-plate-1'), [0, 2, 0]);
     // Each cassette, separator and rod with the stack; each busbar and each pad a gap up off what
-    // it lies on, the busbars' bolts' heads two.
+    // it lies on, the busbars' nuts two.
     for (const name of ['cassette-0', 'separator-0', 'shim-0', 'rod-0', 'pad-0-0']) assert.deepEqual(pack.get(name)?.slice(0, 2), [0, 1], name);
     assert.deepEqual(pack.get('busbar-0'), [0, 1, 1]);
-    assert.deepEqual(pack.get('busbar-bolt-0-0'), [0, 1, 2]);
+    assert.deepEqual(pack.get('busbar-nut-0-0'), [0, 1, 2]);
     assert.deepEqual(pack.get('pad-0-0'), [0, 1, 1]);
     assert.deepEqual(pack.get('end-pad-0'), [0, 0, 1]);
     assert.deepEqual(pack.get('end-pad-1'), [0, 2, 1]);
@@ -168,10 +168,12 @@ describe('the views', () => {
     assert.deepEqual(box.get('column-bolt-0'), [0, 0, 0]);
     assert.deepEqual(box.get('joiner-0'), [0, 0, 1]);
     assert.deepEqual(box.get('bms-column-bolt-0'), [0, 0, 4]);
-    // The pack stays in its pocket; the BMS and the SB175 ride with their plates.
+    // The pack stays in its pocket, the fuse in its holder on it; the BMS and the SB175 ride with
+    // their plates, and what is under the middle plate and comes off with it.
     const fitted = spread('fitted');
     assert.deepEqual(fitted.get('cell-0'), [0, 0, 0]);
-    assert.deepEqual(fitted.get('bms'), [0, 0, 2]);
+    for (const name of ['fuse-holder', 'fuse-spacer', 'fuse-bolt', 'fuse', 'terminal-nut-1']) assert.deepEqual(fitted.get(name), [0, 0, 0], name);
+    for (const name of ['bms', 'sb175-plus', 'fuse-nut', 'fuse-lid', 'terminal-nut-0']) assert.deepEqual(fitted.get(name), [0, 0, 2], name);
     assert.deepEqual(fitted.get('sb175'), [0, 0, 4]);
     // Each panel rises with its bay and slides out along its wall's normal.
     const enclosed = spread('enclosed');

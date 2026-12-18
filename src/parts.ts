@@ -53,6 +53,8 @@ export function printables(box: BatteryBox): Printable[] {
     part('bms-sb175-lettering', 'lettering', box.bmsSb175Lettering),
     part('bms-side-panel', 'panel', box.bmsSidePanel),
     part('bt-cap', 'panel', box.btCap),
+    part('fuse-holder', 'panel', box.fuseHolder),
+    part('fuse-lid', 'panel', box.fuseLid),
   ].filter((p) => p.count > 0);
 }
 

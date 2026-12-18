@@ -9,10 +9,11 @@
  * the hand slot within the head band, and in the cassette that its sleeves clear its foot, each
  * other and its lips.
  */
-import { chamferedSlabVolume, type Rect } from 'rigframe';
+import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
 
 import type { BatteryBox } from './battery-box.js';
 import { btLayout, type BtSpec } from './bluetooth.js';
+import { fuseLayout, type FuseRoom, type FuseSpec } from './fuse.js';
 import { ribBack, type GrabSpec } from './grab.js';
 import { EPS, slotArea, type PackDims, type PackParams } from './pack.js';
 
@@ -112,6 +113,32 @@ export function btCapVolume(s: BtSpec): number {
   const chamfered = Math.PI * ((r0 ** 3 - c0 ** 3) / 3 + (flat * (r0 * r0 * d + (r1 ** 3 - r0 ** 3) / 3) + 2 * flanks) / s.pitch);
   const grip = L.grip.w * 2 * L.grip.half * L.grip.h;
   return section * (s.capH - (r1 - c0)) + chamfered + grip;
+}
+
+/** The area inside a polygon, by its corners. */
+const polygon = (q: readonly Vec2[]) =>
+  Math.abs(q.reduce((sum, [x, y], i) => sum + x * q[(i + 1) % q.length]![1] - q[(i + 1) % q.length]![0] * y, 0)) / 2;
+
+/**
+ * The fuse holder (./fuse.ts): its plan run its height, less what is inside its walls over its
+ * floor, its rebate and the opening through its floor round the terminal; and the boss on its
+ * floor, less the round pocket in it.
+ */
+export function fuseHolderVolume(s: FuseSpec, r: FuseRoom): number {
+  const L = fuseLayout(s, r);
+  const shell =
+    polygon(L.plans.holder) * (L.lidTop - L.z0) -
+    polygon(L.plans.inside) * (L.lidZ - L.floorZ) -
+    polygon(L.plans.rebate) * s.lidT -
+    area(L.opening) * s.floor;
+  return shell + polygon(L.plans.boss) * (L.bossZ - L.floorZ) - circle(2 * L.pocketR) * (L.bossZ - L.pocketZ);
+}
+
+/** Its lid: its plate; its hood and its peg, up from it; less the hood's bore, up from its underside, and the cone it closes to. */
+export function fuseLidVolume(s: FuseSpec, r: FuseRoom): number {
+  const { plans, hood, peg, ...L } = fuseLayout(s, r);
+  const bore = circle(2 * hood.r) * (hood.coneZ - L.lidZ) + frustum(hood.apex - hood.coneZ, hood.r, 0);
+  return polygon(plans.lid) * s.lidT + (circle(2 * hood.outR) + area(peg)) * (L.top - L.lidTop) - bore;
 }
 
 /** The plan area of bridging step `i` of `layers`, as the library cuts it: the slot clipped by the recess, then polygons on the hole. */
@@ -296,6 +323,8 @@ export function volumes(b: BatteryBox) {
     },
     bmsSidePanel: panel(1, false) + grabVolume(b.grab),
     btCap: btCapVolume(b.btSpec),
+    fuseHolder: fuseHolderVolume(b.fuseSpec, b.fuseRoom),
+    fuseLid: fuseLidVolume(b.fuseSpec, b.fuseRoom),
     // the pieces, for the fit tests
     bottomPocket,
     pocket,

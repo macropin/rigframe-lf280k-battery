@@ -32,7 +32,7 @@
  * `packChecks`, run by `design()` before anything is built.
  */
 import { cone, cylinder, getBounds, rotate, translate, type Shape3D, type ValidSolid } from 'brepjs';
-import { boxBetween, check, common, cutTools, fuseSolids, hexagonOutline, isoScrew, isoSizes, Outline, prism, type Vec2 } from 'rigframe';
+import { boxBetween, check, common, cutTools, fuseSolids, hexagonOutline, isoNut, isoSizes, Outline, prism, type Vec2 } from 'rigframe';
 
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
 export const EPS = 0.01;
@@ -45,11 +45,25 @@ export interface PackParams {
   readonly cellHeightTotal: number;
   /** Thickness: each cell's share of the stack, as measured clamped. */
   readonly cellThickness: number;
-  /** Terminal centre to terminal centre, and each terminal boss's diameter. */
+  /** Terminal centre to terminal centre. */
   readonly cellTabDistance: number;
+  /** Each terminal's plastic foot on the cell: across it, and over the two tips it has along the cell's thickness. */
   readonly cellTerminalD: number;
-  /** The terminals' thread: each busbar is held on its two by a socket cap bolt this size. */
-  readonly cellTerminalBolt: number;
+  readonly cellTerminalLen: number;
+  /** Its pole, flat on top, standing through the plastic to cellHeightTotal: what a busbar or a lug bears on. */
+  readonly cellPoleD: number;
+  /**
+   * ⚠ The stud on each pole, its thread and how far it stands over the pole: a nut on each holds a
+   * busbar or a lug. EVE's cells have none: the seller welds it on. A tapped terminal takes one
+   * screwed in.
+   */
+  readonly cellStudD: number;
+  readonly cellStudHeight: number;
+  /** The most each terminal may be tightened to, in N·m: EVE's. */
+  readonly cellTerminalTorque: number;
+  /** The vent, in the middle of its top: its width across the cell, and its length along its thickness. */
+  readonly cellVentW: number;
+  readonly cellVentLen: number;
   /** Mass, for the bill of materials. */
   readonly cellWeightKg: number;
   /** Its ratings, for the rating plate: its nominal voltage, its capacity, its charge cut-off and its discharge cut-off. */
@@ -76,7 +90,7 @@ export interface PackParams {
   readonly stackPreloadKgf: number;
   /**
    * Each busbar's thickness: a flexible bar from one cell's terminal to the next's, as wide as the
-   * terminals and rounded round them, a cap bolt's head on each.
+   * terminals and rounded round them, on their studs, a nut on each.
    */
   readonly stackBusbarThickness: number;
   /** The loop each busbar stands up in over its joint, so it gives as the cells breathe: its inside radius. */
@@ -170,7 +184,13 @@ export const packDefaults: PackParams = {
   cellThickness: 72,
   cellTabDistance: 123,
   cellTerminalD: 27.4,
-  cellTerminalBolt: 6,
+  cellTerminalLen: 33.9,
+  cellPoleD: 16,
+  cellStudD: 6,
+  cellStudHeight: 13,
+  cellTerminalTorque: 6,
+  cellVentW: 19,
+  cellVentLen: 31,
   cellWeightKg: 5.42,
   cellVoltage: 3.2,
   cellCapacityAh: 280,
@@ -225,6 +245,28 @@ export interface PackPocket {
 }
 
 const cos30 = Math.cos(Math.PI / 6);
+
+/** ISO 7089 washers, by thread: each one's outside diameter and its thickness. */
+const WASHERS: Readonly<Record<number, { readonly d: number; readonly t: number }>> = {
+  5: { d: 10, t: 1 },
+  6: { d: 12, t: 1.6 },
+  8: { d: 16, t: 1.6 },
+};
+export const isoWasher = (thread: number) => {
+  const washer = WASHERS[thread];
+  if (washer === undefined) throw new RangeError(`no washer for M${thread}`);
+  return washer;
+};
+/** A hole for a stud, a bolt or a rod of diameter `d` to pass through a busbar or a lug. */
+export const clearHole = (d: number) => d + 0.6;
+/**
+ * The steps in the plastic round a pole, scaled off EVE's drawing: the top of the foot, and the
+ * ring that stands on it, across and up. Drawn only: what clears a terminal clears all of it, as
+ * wide as its foot and as tall as its pole.
+ */
+const TERMINAL_STEPS = { footH: 1.2, ringD: 24, ringH: 2.4 } as const;
+/** How deep the vent is drawn, sunk in the cell's top. */
+const VENT_DEPTH = 0.5;
 
 /**
  * The pack's dimensions, derived from its parameters and its pocket.
@@ -411,7 +453,21 @@ export function packChecks(g: PackParams, d: PackDims): void {
     2 * (g.stackBusbarLoopR + g.stackBusbarThickness) < g.cellThickness + g.stackSeparatorT - g.cellTerminalD,
     "a busbar's loop runs into the terminals either side of its joint (stackBusbarLoopR)",
   );
-  check(isoSizes.includes(g.cellTerminalBolt), `cellTerminalBolt must be a metric size the ISO tables carry (${isoSizes.join(', ')})`);
+  const studs = isoSizes.filter((size) => size in WASHERS);
+  check(studs.includes(g.cellStudD), `cellStudD must be a metric size the ISO tables carry (${studs.join(', ')})`);
+  check(
+    g.cellStudD < g.cellPoleD && g.cellPoleD < TERMINAL_STEPS.ringD && TERMINAL_STEPS.ringD < g.cellTerminalD && g.cellTerminalD <= g.cellTerminalLen,
+    "the terminal's stud, its pole, the plastic round it and its foot's tips must each be wider than the last (cellStudD, cellPoleD, cellTerminalD, cellTerminalLen)",
+  );
+  check(
+    g.cellStudHeight >= g.stackBusbarThickness + isoWasher(g.cellStudD).t + isoNut(g.cellStudD).thickness,
+    "the terminals' studs stop short of their nuts over the busbars (cellStudHeight, stackBusbarThickness)",
+  );
+  check(g.cellTerminalTorque > 0, 'cellTerminalTorque must be positive');
+  check(
+    g.cellVentW > 0 && g.cellVentLen > g.cellVentW && g.cellVentLen < g.cellThickness && g.cellVentW + g.cellTerminalD < g.cellTabDistance,
+    "the cell's vent does not fit between its terminals (cellVentW, cellVentLen)",
+  );
   check(
     d.stackLen <= g.stackLenMax,
     'the stack is longer than the pack is sized for (raise stackLenMax, or check cellThickness and stackCellCount)',
@@ -692,17 +748,41 @@ export function cassettePrinted(shape: ValidSolid): ValidSolid {
 // The cells, separators, rods and their hardware (bought in, not printed)
 // ---------------------------------------------------------------------------
 
-/** One cell, standing on z = 0 at the origin: its body, and a terminal boss each side on its top face. */
+/**
+ * One cell, standing on z = 0 at the origin: its body, its vent sunk in the middle of its top, and
+ * each side a terminal: a plastic foot with a tip each way along the cell, a ring on it, the pole
+ * up through them to cellHeightTotal, and the stud on the pole.
+ */
 export function cell(g: PackParams): ValidSolid {
-  const body = boxBetween(0, 0, 0, g.cellWidth, g.cellThickness, g.cellHeightBody);
-  const boss = g.cellHeightTotal - g.cellHeightBody;
-  if (!(boss > 0)) return body;
-  const terminals = [-1, 1].map((side) =>
-    cylinder(g.cellTerminalD / 2, boss + EPS, {
-      at: [g.cellWidth / 2 + (side * g.cellTabDistance) / 2, g.cellThickness / 2, g.cellHeightBody - EPS],
-    }),
-  );
-  return fuseSolids([body, ...terminals]);
+  const top = g.cellHeightBody;
+  const boss = g.cellHeightTotal - top;
+  const [mx, my] = [g.cellWidth / 2, g.cellThickness / 2];
+  const body = boxBetween(0, 0, 0, g.cellWidth, g.cellThickness, top);
+  const [vr, run] = [g.cellVentW / 2, (g.cellVentLen - g.cellVentW) / 2];
+  const vent = new Outline([mx + vr, my - run])
+    .lineTo([mx + vr, my + run])
+    .arcTo([mx, my + run], [mx - vr, my + run], 'ccw')
+    .lineTo([mx - vr, my - run])
+    .arcTo([mx, my - run], [mx + vr, my - run], 'ccw');
+  const { footH, ringD, ringH } = TERMINAL_STEPS;
+  const steps = (x: number, y: number) => {
+    const [r, tip] = [g.cellTerminalD / 2, g.cellTerminalLen / 2];
+    const up = (d: number, h: number) => cylinder(d / 2, h + EPS, { at: [x, y, top - EPS] });
+    // Each tip runs out from the foot's round along its tangents.
+    const [u, v] = [(r * Math.sqrt(tip * tip - r * r)) / tip, (r * r) / tip];
+    const tips = Outline.polygon([
+      [x, y - tip],
+      [x + u, y - v],
+      [x + u, y + v],
+      [x, y + tip],
+      [x - u, y + v],
+      [x - u, y - v],
+    ]);
+    const plastic = boss > ringH ? [up(2 * r, footH), prism(tips.drawing(), top - EPS, footH + EPS), up(ringD, ringH)] : [];
+    return [...plastic, up(g.cellPoleD, boss), up(g.cellStudD, boss + g.cellStudHeight)];
+  };
+  const terminals = [-1, 1].flatMap((side) => steps(mx + (side * g.cellTabDistance) / 2, my));
+  return fuseSolids([cutTools(body, [prism(vent.drawing(), top - VENT_DEPTH, VENT_DEPTH + EPS)]), ...terminals]);
 }
 
 /** A fibreglass sheet over a cell's face, `t` thick, standing on z = 0 at the origin: a separator, or a shim. */
@@ -733,8 +813,9 @@ export const busbarSides = (n: number): (1 | -1)[] =>
 
 /**
  * One busbar from (x, y0) to (x, y1), lying on terminals whose tops are at z: flat on each
- * terminal, rounded round it, and between them standing up in a loop over the joint, a half ring
- * `stackBusbarLoopR` inside, so it gives as the cells breathe without pulling at their terminals.
+ * terminal, rounded round it, a hole over its stud, and between them standing up in a loop over the
+ * joint, a half ring `stackBusbarLoopR` inside, so it gives as the cells breathe without pulling at
+ * their terminals.
  */
 export function busbar(g: PackParams, x: number, y0: number, y1: number, z: number): ValidSolid {
   const r = g.cellTerminalD / 2;
@@ -745,13 +826,17 @@ export function busbar(g: PackParams, x: number, y0: number, y1: number, z: numb
     cylinder(ri, 2 * r + 2, { at: [x - r - 1, yj, z], axis: [1, 0, 0] }),
     boxBetween(x - r - 1, yj - ro - 1, z - ro - 1, x + r + 1, yj + ro + 1, z),
   ]);
-  return fuseSolids([
+  const bar = fuseSolids([
     cylinder(r, t, { at: [x, y0, z] }),
     cylinder(r, t, { at: [x, y1, z] }),
     boxBetween(x - r, y0, z, x + r, yj - ri, z + t),
     boxBetween(x - r, yj + ri, z, x + r, y1, z + t),
     loop,
   ]);
+  return cutTools(
+    bar,
+    [y0, y1].map((y) => cylinder(clearHole(g.cellStudD) / 2, t + 2, { at: [x, y, z - 1] })),
+  );
 }
 
 /** A rod, `len` long, along y from y = 0, centred on (x, z). */
@@ -768,6 +853,14 @@ export function washer(g: PackParams, d: PackDims): ValidSolid {
 export function nut(g: PackParams): ValidSolid {
   return cutTools(prism(hexagonOutline(g.rodNutAf).drawing(), 0, g.rodNutT), [
     cylinder(g.rodDiameter / 2, g.rodNutT + 2, { at: [0, 0, -1] }),
+  ]);
+}
+
+/** An ISO hex nut on its washer on the axis z, the washer's underside at z = 0, for a stud or bolt of diameter `d`. */
+export function hexNut(d: number): ValidSolid {
+  const [washer, { acrossFlats, thickness }] = [isoWasher(d), isoNut(d)];
+  return cutTools(fuseSolids([cylinder(washer.d / 2, washer.t), prism(hexagonOutline(acrossFlats).drawing(), washer.t - EPS, thickness + EPS)]), [
+    cylinder(d / 2, washer.t + thickness + 2, { at: [0, 0, -1] }),
   ]);
 }
 
@@ -800,7 +893,7 @@ export interface PackShapes {
  * rod its washer, disc springs and nut; the busbars, and the pads on the pack's top. `gap` spreads
  * it along the stack for an exploded view: the first end plate stays put, the stack moves one gap
  * and the second end plate two, the rods growing to reach; each washer comes a gap off its plate,
- * its springs two and its nut three; each busbar and pad rises a gap, each busbar's bolts two.
+ * its springs two and its nut three; each busbar and pad rises a gap, each busbar's nuts two.
  */
 export function packParts(shapes: PackShapes, g: PackParams, d: PackDims, gap = 0): PackPart[] {
   const { shims, separators, cells, takeUp } = stackLayout(g);
@@ -863,24 +956,20 @@ function rodHardware(g: PackParams, d: PackDims, gap: number): PackPart[] {
 }
 
 /**
- * Each busbar and the heads of the two cap bolts that hold it, on the stack as `packParts`
- * spreads it: the busbar on its two terminals, and a head on each terminal over it, its shank not
- * drawn. Spread, each busbar rises a gap off its terminals, and each head two.
+ * Each busbar and the two nuts that hold it, on the stack as `packParts` spreads it: the busbar on
+ * its two terminals, their studs up through it, and a nut on its washer on each. Spread, each
+ * busbar rises a gap off its terminals, and each nut two.
  */
 export function busbarParts(g: PackParams, d: PackDims, gap = 0): PackPart[] {
-  const head = isoScrew(g.cellTerminalBolt);
+  const one = hexNut(g.cellStudD);
   const ys = stackLayout(g).cells.map((y) => y + gap + g.cellThickness / 2);
-  const [barZ, headZ] = [d.cellTop + gap, d.cellTop + g.stackBusbarThickness + 2 * gap];
+  const [barZ, nutZ] = [d.cellTop + gap, d.cellTop + g.stackBusbarThickness + 2 * gap];
   return busbarSides(g.stackCellCount).flatMap((side, i): PackPart[] => {
     const x = d.epMargin + g.cellWidth / 2 + (side * g.cellTabDistance) / 2;
     const ends = [ys[i]!, ys[i + 1]!];
     return [
       { name: `busbar-${i}`, kind: 'busbar', shape: busbar(g, x, ends[0]!, ends[1]!, barZ) },
-      ...ends.map((y, j): PackPart => ({
-        name: `busbar-bolt-${i}-${j}`,
-        kind: 'fastener',
-        shape: cylinder(head.headDiameter / 2, head.headHeight, { at: [x, y, headZ] }),
-      })),
+      ...ends.map((y, j): PackPart => ({ name: `busbar-nut-${i}-${j}`, kind: 'fastener', shape: translate(one, [x, y, nutZ]) })),
     ];
   });
 }
