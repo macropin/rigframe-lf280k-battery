@@ -246,7 +246,8 @@ export function volumes(b: BatteryBox) {
   const [onTop, onBottom] = [Number(p.plateChamferTop) * underPosts, Number(p.plateChamferBottom) * underPosts];
   const nCol = frame.fastenerCenters.length;
   const hole = circle(frame.dims.boltHoleD) * t;
-  const cbore = counterboreVolume(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth, p.bridgeLayers, p.bridgeLayerHeight);
+  // The bottom plate's counterbores print face down, so only they are bridged.
+  const cbore = (layers: number) => counterboreVolume(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth, layers, p.bridgeLayerHeight);
   const grooves = frame.wallRects.reduce((sum, r) => sum + area(r), 0) * p.panelGrooveDepth;
   // Each pocket's two slots and the channel between them.
   const pocketOf = (slots: readonly Rect[], channel: Rect) => [...slots, channel].reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
@@ -254,7 +255,7 @@ export function volumes(b: BatteryBox) {
   const pocket = pocketOf(b.slotRects, b.channelRect);
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
-  const bottomPlate = slab + onTop - nCol * (hole + cbore) - grooves - bottomPocket;
+  const bottomPlate = slab + onTop - nCol * (hole + cbore(p.bridgeLayers)) - grooves - bottomPocket;
   const middlePlate =
     slab +
     onTop +
@@ -264,7 +265,12 @@ export function volumes(b: BatteryBox) {
     pocket -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
   const topPlate =
-    slab + onBottom - nCol * (hole + cbore) - grooves - b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0);
+    slab +
+    onBottom -
+    nCol * (hole + cbore(0)) -
+    grooves -
+    b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0) -
+    b.sb175Counterbores.reduce((sum, h, i) => sum + (circle(h.d) - circle(b.sb175Holes[i]!.d)) * g.sb175CounterboreDepth, 0);
 
   // --- the posts: a section run the part's height, less the joiner's hex cut, the grooves and the lip recesses ---
   const bore = hex(frame.dims.joinerHexAf);

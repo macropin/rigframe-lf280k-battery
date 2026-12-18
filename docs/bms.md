@@ -65,8 +65,9 @@ Daly publishes no CAD model or hole drawing for either.
 
 The bay is `bmsBayHeight` tall: the unit, and room over it for its P−, the
 SB175's two cables, which come out of its housing's rear onto its top, and the
-SB175's housing, hung under the top plate over its connector end (see
-[The wiring](../README.md#the-wiring)). With no fan, nothing on its top needs the air.
+SB175's housing, hung under the top plate over its connector end, its bolts'
+nuts under it (see [The wiring](../README.md#the-wiring)). With no fan, nothing
+on its top needs the air.
 
 ## Key electrical parameters (from the Daly 4S 250A specification)
 

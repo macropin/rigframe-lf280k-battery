@@ -174,7 +174,7 @@ describe('the views', () => {
     assert.deepEqual(fitted.get('cell-0'), [0, 0, 0]);
     for (const name of ['fuse-holder', 'fuse-spacer', 'fuse-bolt', 'fuse', 'terminal-nut-1']) assert.deepEqual(fitted.get(name), [0, 0, 0], name);
     for (const name of ['bms', 'sb175-plus', 'fuse-nut', 'fuse-lid', 'terminal-nut-0']) assert.deepEqual(fitted.get(name), [0, 0, 2], name);
-    assert.deepEqual(fitted.get('sb175'), [0, 0, 4]);
+    for (const name of ['sb175', 'sb175-bolt-0', 'sb175-washer-0', 'sb175-nut-0']) assert.deepEqual(fitted.get(name), [0, 0, 4], name);
     // Each panel rises with its bay and slides out along its wall's normal.
     const enclosed = spread('enclosed');
     for (const [name, [x, y, z]] of enclosed) {

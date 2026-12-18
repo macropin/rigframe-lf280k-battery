@@ -1,7 +1,8 @@
 /**
  * The bottom plate, as it prints: the stock plate, its column heads counterbored in its
- * underside, the pack pocket cut into its top face: a slot for each end plate's foot and the channel
- * between for the cassettes. Print it as modelled. See ../src/battery-box.ts.
+ * underside, each counterbore's roof stepped in over bridging layers, the pack pocket cut into its
+ * top face: a slot for each end plate's foot and the channel between for the cassettes. Print it as
+ * modelled. See ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';

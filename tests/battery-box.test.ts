@@ -13,12 +13,16 @@
  *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
  *     seats on its plates without fouling them, on the plate's full face out to its edge,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
+ *   - the plates, as they print: the middle one turned over, its pocket up, so that all that
+ *     faces down off the bed is the panel grooves' narrow roofs, and the bottom plate's
+ *     counterbores', stepped in over bridging layers, the bolts' heads flush under them;
  *     each column's two bolts are as long as the bill of materials has them, their tips apart
  *     and each a nut's thickness into the joiner between them; the joiner passes the whole
  *     column, up the posts' hex cuts and through the middle plate's hex hole; and none of it
  *     cuts a plate or a post, fitted or exploded, the joiner riding with what it lands in;
  *   - the BMS bolts down and the SB175 hangs under the top plate clear of what is round them,
- *     the SB175's nose out through its notch in the BMS bay's end panel; and the BMS's cables
+ *     each of the SB175's bolts' heads under the top plate's face in its counterbore, and its nut
+ *     bearing on its housing as the bolt draws it up, all of them clear of the BMS; the SB175's nose out through its notch in the BMS bay's end panel; and the BMS's cables
  *     drop clear of the pack, each through a hole where its route takes it;
  *   - the heavy cables: the pack's two ends on the BMS's P- side, each cell's terminals taken
  *     once; each lead as long as it is, the B- a little shorter; each bent no tighter than it
@@ -63,10 +67,11 @@ import { btAdapter, btCap } from '../src/bluetooth.js';
 import { bmsBootEnds, bmsCableLength, bmsCableZ } from '../src/bms.js';
 import { cableLength, legSpare, lugNeck } from '../src/cables.js';
 import { printables } from '../src/parts.js';
-import { clearHole } from '../src/pack.js';
+import { clearHole, isoWasher } from '../src/pack.js';
 import { sb175LobeX } from '../src/sb175.js';
-import { volumes } from '../src/volumes.js';
+import { stepArea, volumes } from '../src/volumes.js';
 import { shared, vol } from './metrics.js';
+import { overhangs } from './print.js';
 
 const EMPTY = 1e-6;
 const near = (a: number, b: number, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
@@ -363,8 +368,9 @@ describe('the column hardware', () => {
 
   test('fitted, each bolt’s head seats in its counterbore, the bolts’ tips apart, each a nut’s thickness into the joiner centred between them', () => {
     for (const [bolt, nut, top] of columnsAt(0)) {
-      near(bolt!.zMin, b.headSeat - k);
-      near(top!.zMax, b.boxHeight - b.headSeat + k);
+      near(bolt!.zMin, b.headSeats[0] - k);
+      near(top!.zMax, b.boxHeight - b.headSeats[1] + k);
+      assert.ok(bolt!.zMin >= -1e-9 && top!.zMax <= b.boxHeight + 1e-9, 'a bolt’s head stands out of its plate');
       assert.ok(bolt!.zMax <= top!.zMin, 'the bolts’ tips meet');
       assert.ok(bolt!.zMax - nut!.zMin >= thread && nut!.zMax - top!.zMin >= thread, 'a bolt short of a nut’s thickness into the joiner');
       near(nut!.zMin + nut!.zMax, bolt!.zMax + top!.zMin);
@@ -385,7 +391,7 @@ describe('the column hardware', () => {
   test('exploded, each bolt rides home in its plate, its shank on up the column, and the joiner with what its middle lands in', () => {
     const gap = p.explodeGap;
     // As built, the joiner lands in the pack bay's posts; with the bottom plate's bolt longer, in the middle plate.
-    const across = design({ columnBoltLength: b.midZ + t / 2 - b.headSeat, bmsColumnBoltLength: b.boxHeight - b.midZ - t / 2 - b.headSeat - 2 });
+    const across = design({ columnBoltLength: b.midZ + t / 2 - b.headSeats[0], bmsColumnBoltLength: b.boxHeight - b.midZ - t / 2 - b.headSeats[1] - 2 });
     for (const [box, level] of [[b, 1], [across, 2]] as const) {
       assert.equal(levelAt(box.joinerZ + L / 2, box), level);
       const [still, spread] = [columnsAt(0, box), columnsAt(gap, box)];
@@ -395,6 +401,69 @@ describe('the column hardware', () => {
       }
     }
     clear(gap);
+  });
+});
+
+describe('the plates as they print', () => {
+  const area = (r: readonly [number, number, number, number]) => (r[2] - r[0]) * (r[3] - r[1]);
+  const grooves = b.frame.wallRects.reduce((sum, r) => sum + area(r), 0);
+  const [cbore, hole, lh] = [p.counterboreDiameter, b.frame.dims.boltHoleD, p.bridgeLayerHeight];
+  const circle = (d: number) => (Math.PI * d * d) / 4;
+
+  test('the middle plate is turned over, its pocket up: the plate in the box, its underside on top', () => {
+    const printed = b.middlePlate();
+    const sits = translate(plates.find((part) => part.name === 'middle-plate')!.shape, [0, 0, -b.midZ]);
+    const back = translate(rotate(printed, 180, { axis: [0, 1, 0] }), [W, 0, t]);
+    near(shared(back, sits), vol(sits));
+    near(vol(printed), vol(sits));
+    // A layer in the pocket's depth: open at the top, whole under its floor but for the holes.
+    const [x0, y0, x1, y1] = b.channelRect;
+    const layer = (z: number) => shared(printed, boxBetween(W - x1, y0, z, W - x0, y1, z + 0.1));
+    empty(layer(t - 0.2), "the pocket's channel, at the top");
+    assert.ok(layer(0.1) > 0.8 * area([x0, y0, x1, y1]) * 0.1, "nothing under the pocket's floor");
+  });
+
+  test("nothing in the middle and the top plates faces down off the bed but the panel grooves' roofs, which bridge their width", () => {
+    const width = Math.max(...b.frame.wallRects.map((r) => Math.min(r[2] - r[0], r[3] - r[1])));
+    assert.ok(width <= 5, `a panel groove ${width} mm wide`);
+    for (const [name, plate] of [['middle', b.middlePlate()], ['top', b.topPlate()]] as const) {
+      const down = overhangs(plate);
+      assert.ok(Math.abs(down - grooves) < 1, `the ${name} plate: ${down} mm² faces down, the grooves ${grooves}`);
+    }
+  });
+
+  test("nor in the bottom plate but its counterbores' roofs, each stepped in over bridging layers to its hole", () => {
+    // From over its edge's chamfer up: that is at 45°, but round the corners its mesh's facets lean a hair past it.
+    const down = overhangs(unwrap(intersect(b.bottomPlate(), boxBetween(0, 0, p.plateEdgeChamfer, W, D, t))));
+    const roofs = b.frame.fastenerCenters.length * (circle(cbore) - circle(hole));
+    assert.ok(Math.abs(down - roofs) < 1, `${down} mm² faces down, the counterbores' roofs ${roofs}`);
+    assert.ok(p.bridgeLayers >= 2, 'too few bridging layers to reach round a hole');
+    const plate = b.bottomPlate();
+    for (const [x, y] of b.frame.fastenerCenters) {
+      const layer = (z: number, h: number) => shared(cylinder(cbore / 2, h, { at: [x, y, z] }), plate);
+      // Its full width, up to where the head seats; then each layer open a little less, down to the hole.
+      empty(layer(0, b.headSeats[0]), `the counterbore at ${x}, ${y}`);
+      let last = circle(cbore);
+      for (let i = 0; i < p.bridgeLayers; i++) {
+        const open = circle(cbore) - layer(b.headSeats[0] + i * lh, lh) / lh;
+        near(open, stepArea(i, p.bridgeLayers, cbore, hole), 1e-4);
+        assert.ok(open < last && open > circle(hole), `bridging layer ${i} opens ${open} mm²`);
+        last = open;
+      }
+      near(layer(p.counterboreDepth, 1), circle(cbore) - circle(hole), 1e-4);
+    }
+  });
+
+  test('the bolts’ heads stay flush in the bottom plate whatever bridges its counterbores, and the top plate’s are plain', () => {
+    const k = isoScrew(p.boltDiameter).headHeight;
+    for (const [bridgeLayers, bridgeLayerHeight] of [[0, 0.2], [2, 0.2], [3, 0.28]] as const) {
+      const box = design({}, { bridgeLayers, bridgeLayerHeight });
+      near(box.headSeats[0], k);
+      near(box.headSeats[1], k + bridgeLayers * bridgeLayerHeight);
+    }
+    for (const [x, y] of b.frame.fastenerCenters) {
+      empty(shared(cylinder(cbore / 2 - 0.01, p.counterboreDepth, { at: [x, y, t - p.counterboreDepth] }), b.topPlate()), `the top plate's counterbore at ${x}, ${y}`);
+    }
   });
 });
 
@@ -510,21 +579,65 @@ describe('what bolts to the plates', () => {
     assert.ok(shared(under, panel) > EMPTY, "the notch runs the panel's height");
   });
 
-  test("the SB175's bolts come down through the top plate into it, short of its underside", () => {
+  test("the SB175's bolts come down through the top plate and right through it, into nuts under it, short of the BMS", () => {
     const top = plates.find((part) => part.name === 'top-plate')!.shape;
     near(b.sb175Holes[0]!.at[1], b.sb175Rect[3] - g.sb175RearOffset);
     assert.ok(b.sb175Holes[0]!.at[1] > b.bmsRect[1], 'the rear SB175 bolt is not over the BMS');
     const [shortest, longest] = b.sb175BoltLen;
-    assert.ok(shortest < longest, 'no bolt both passes its nut and stops short of the housing');
-    for (const h of b.sb175Holes) {
+    assert.ok(shortest <= g.sb175BoltLength, `the SB175's bolts are shorter than ${shortest}`);
+    // Room for a BMS a little thicker than it was measured.
+    assert.ok(g.sb175BoltLength + 1 <= longest, `the SB175's bolts come within 1 mm of the BMS: ${longest} reaches it`);
+    for (const [i, h] of b.sb175Holes.entries()) {
       const plug = cylinder(h.d / 2 - 0.01, t + g.sb175BodyH + 2, { at: [h.at[0], h.at[1], b.topZ - g.sb175BodyH - 1] });
       empty(shared(plug, top), `the SB175 hole at ${h.at} in the top plate`);
       empty(shared(plug, b.theSb175()), `the SB175 hole at ${h.at} in its housing`);
-      // The longest bolt, on its washer on the top plate, ends at the housing's underside.
-      const bolt = cylinder(h.d / 2 - 0.01, longest, { at: [h.at[0], h.at[1], b.boxHeight + 1.6 - longest] });
-      near(getBounds(bolt).zMin, b.topZ - g.sb175BodyH);
-      empty(shared(bolt, b.theBms()), `the SB175 bolt at ${h.at} into the BMS`);
+      // As long as the bill of materials has it, its tip over the BMS by what is left of the longest, and two threads past its nut.
+      const [bolt, nut] = ['bolt', 'nut'].map((name) => getBounds(b.sb175Hardware().find((part) => part.name === `sb175-${name}-${i}`)!.shape));
+      near(bolt!.zMax - bolt!.zMin, g.sb175BoltLength + isoScrew(6).headHeight);
+      near(bolt!.zMin - (b.bmsFloorZ + g.bmsThickness), longest - g.sb175BoltLength);
+      near(nut!.zMin - bolt!.zMin, 2 * isoScrew(6).pitch + g.sb175BoltLength - shortest);
     }
+  });
+
+  test("the SB175's bolts' heads sit in counterbores in the top plate, under its face, each washer on what is left of it", () => {
+    const top = plates.find((part) => part.name === 'top-plate')!.shape;
+    const washer = isoWasher(6);
+    assert.equal(b.sb175Counterbores.length, b.sb175Holes.length);
+    for (const [i, h] of b.sb175Counterbores.entries()) {
+      assert.deepEqual(h.at, b.sb175Holes[i]!.at);
+      const depth = g.sb175CounterboreDepth;
+      const floor = b.boxHeight - depth;
+      // Its size, probed from both sides: open to its floor, the plate round it and under it.
+      const about = (r: number, z: number, height: number) => shared(cylinder(r, height, { at: [h.at[0], h.at[1], z] }), top);
+      empty(about(h.d / 2 - 0.01, floor + 0.01, depth), `the counterbore at ${h.at}`);
+      assert.ok(about(h.d / 2 + 0.1, floor + 0.01, depth) > EMPTY, `the counterbore at ${h.at} is wider than it is set`);
+      near(about(h.d / 2, b.topZ, t - depth), ((Math.PI * (h.d ** 2 - g.sb175HoleD ** 2)) / 4) * (t - depth), 1e-4);
+      const [bolt, under] = ['bolt', 'washer'].map((name) => b.sb175Hardware().find((part) => part.name === `sb175-${name}-${i}`)!.shape);
+      assert.ok(getBounds(bolt!).zMax <= b.boxHeight, `the head at ${h.at} stands out of the top plate`);
+      near(getBounds(bolt!).zMax, floor + washer.t + isoScrew(6).headHeight);
+      near(getBounds(under!).zMin, floor);
+      // Drawn down, the washer bears on the plate all round its hole.
+      near(shared(translate(under!, [0, 0, -0.1]), top) / 0.1, (Math.PI * (washer.d ** 2 - g.sb175HoleD ** 2)) / 4, 1e-4);
+    }
+  });
+
+  test("each of the SB175's nuts clamps its housing: drawn up by its bolt, its washer meets the web", () => {
+    for (const [i, h] of b.sb175Holes.entries()) {
+      const nut = b.sb175Hardware().find((part) => part.name === `sb175-nut-${i}`)!.shape;
+      near(getBounds(nut).zMax, b.topZ - g.sb175BodyH + g.sb175WebInset);
+      const bears = shared(translate(nut, [0, 0, 0.1]), b.theSb175()) / 0.1;
+      near(bears, (Math.PI * (isoWasher(6).d ** 2 - h.d ** 2)) / 4, 1e-4);
+    }
+  });
+
+  test("the SB175's bolts, washers and nuts clear the plates, the posts and panels, the BMS, the cables, its housing and each other", () => {
+    const hardware = b.sb175Hardware();
+    assert.equal(hardware.length, 3 * b.sb175Holes.length);
+    assert.ok(hardware.every((part) => part.kind === 'fastener'));
+    const round = [...plates, ...posts, ...panels, ...b.cables(), { name: 'bms', shape: b.theBms() }, { name: 'sb175', shape: b.theSb175() }];
+    hardware.forEach((part, i) => {
+      for (const o of [...round, ...hardware.slice(i + 1)]) if (meet(part.shape, o.shape)) empty(shared(part.shape, o.shape), `${part.name} into ${o.name}`);
+    });
   });
 });
 
@@ -1014,7 +1127,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a pack into the end grooves', { packMarginLow: 3 }, /the pack or its pocket reaches a panel groove/],
   ['a pack into the far end grooves', { packMarginHigh: 2 }, /the pack or its pocket reaches a panel groove/],
   ['grooves meeting through the middle plate', {}, /panel grooves on both faces of the middle plate/, { panelGrooveDepth: 8 }],
-  ['a BMS taller than its bay', { bmsThickness: 66 }, /the BMS is thicker than its bay is tall/],
+  ['a BMS taller than its bay', { bmsThickness: 67 }, /the BMS is thicker than its bay is tall/],
   ['a BMS into the mid-span posts', { bmsWidth: 210 }, /the BMS runs into the posts/],
   ['a BMS case wider than its boots', { bmsBodyWidth: 160 }, /the BMS's case does not fit its terminal boots and brackets/],
   ['a BMS case shorter than its boots', { bmsBodyLength: 90 }, /the BMS's case does not fit its terminal boots and brackets/],
@@ -1039,11 +1152,19 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['an SB175 into the corner posts', { sb175BodyW: 220 }, /the SB175 runs into a post, a side panel or a column/],
   ['an SB175 nose short of the end panel', { sb175EdgeMargin: 10 }, /the SB175's nose does not pass out through the BMS bay's end panel/],
   ['an SB175 housing into the end panel', { sb175EdgeMargin: -22 }, /the SB175's nose .* or its housing runs into the panel/],
-  ['an SB175 notch through the end panel', { sb175PanelClearance: 40 }, /the notch for the SB175's nose cuts the BMS bay's end panel through/],
+  ['an SB175 notch through the end panel', { sb175PanelClearance: 45 }, /the notch for the SB175's nose cuts the BMS bay's end panel through/],
   ['a negative SB175 notch clearance', { sb175PanelClearance: -1 }, /the notch for the SB175's nose cuts the BMS bay's end panel through/],
+  ['an SB175 web standing out past its lobes', { sb175WebInset: -1 }, /the SB175's housing is too small for its web and its two lobes/],
+  ['an SB175 with no web', { sb175WebInset: 11 }, /the SB175's housing is too small for its web and its two lobes/],
+  ["SB175 bolts' heads out of the top plate", { sb175CounterboreDepth: 7 }, /the SB175's bolts' heads stand out of the top plate, or their counterbores go through it/],
+  ['SB175 counterbores through the top plate', { sb175CounterboreDepth: 16 }, /the SB175's bolts' heads stand out of the top plate, or their counterbores go through it/],
+  ['SB175 bolts too short for their nuts', { sb175BoltLength: 35 }, /the SB175's bolts stop short of two threads past their nuts/],
+  ['SB175 bolts too short for a flush web', { sb175WebInset: 0 }, /the SB175's bolts stop short of two threads past their nuts/],
+  ['SB175 bolts too long', { sb175BoltLength: 45 }, /the SB175's bolts come down onto the BMS/],
+  ['SB175 bolts onto the BMS in a lower bay', { bmsBayHeight: 62 }, /the SB175's bolts come down onto the BMS/],
   ['an SB175 housing onto the BMS', { bmsBayHeight: 57 }, /the SB175's housing comes down onto the BMS/],
   // The column hardware.
-  ['a joiner longer than the column', { joinerLength: 300 }, /joinerLength must be positive and fit in the column, bottom plate to top plate/],
+  ['a joiner longer than the column', { joinerLength: 310 }, /joinerLength must be positive and fit in the column, bottom plate to top plate/],
   ['column bolts into each other', { columnBoltLength: 170 }, /the column bolts run into each other/],
   ['a column bolt that stops in its plate', { columnBoltLength: 12, bmsColumnBoltLength: 300 }, /a column bolt stops short of a nut's thickness past its plate/],
   ['column bolts too short to meet in the joiner', { columnBoltLength: 150 }, /the column bolts are too short to meet in the joiner/],
@@ -1057,7 +1178,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['hand grab ribs into each other', { grabRibCount: 50 }, /the hand grab's ribs run into each other/],
   ['a hand grab into the posts', { grabLength: 130 }, /a hand grab runs into a post/],
   ['a hand grab up against the top plate', { grabTop: 3 }, /the hand grab's cup comes up to the top plate/],
-  ['a hand grab down into the middle plate', { grabTop: 16 }, /the hand grab runs down into the middle plate/],
+  ['a hand grab down into the middle plate', { grabTop: 24 }, /the hand grab runs down into the middle plate/],
   ['a hand grab cup into the BMS', { grabTop: 4, grabHeight: 48, grabDepth: 40 }, /a hand grab's cup runs into the BMS, the SB175 or the Bluetooth adapter's cup/],
   // The Bluetooth adapter's holder (src/bluetooth.ts).
   ['a Bluetooth adapter cup of no wall', { btWall: 0 }, /the Bluetooth adapter's sizes, its plug's, the window, the cup's wall, its thread and the cap must be positive, and their fits non-negative/],
@@ -1218,8 +1339,8 @@ describe('the bill of materials', () => {
     near(length('rod'), b.pack.rodLen);
     near(b.pack.rodLen, g.stackLenMax + 2 * b.pack.rodReach);
     // Each column, head seat to head seat: the bolts' tips apart, each a nut's thickness into the joiner.
-    // The heads seat where the counterbore's full width stops, on its bridging layers.
-    const run = b.boxHeight - 2 * (p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight);
+    // The heads seat where the counterbore's full width stops: the bottom plate's on its bridging layers.
+    const run = b.boxHeight - 2 * p.counterboreDepth + p.bridgeLayers * p.bridgeLayerHeight;
     const pair = length('column-bolt') + length('bms-column-bolt');
     const [shortest, longest] = [run - g.joinerLength + 2 * isoNut(p.boltDiameter).thickness, run];
     assert.ok(pair >= shortest && pair <= longest, `the column bolts are ${pair} together, outside ${shortest} to ${longest}`);
@@ -1228,12 +1349,17 @@ describe('the bill of materials', () => {
     for (const part of ['column-bolt', 'bms-column-bolt']) assert.ok(rows.find((row) => row.part === part)!.note.includes(`${mm(shortest)} to ${mm(longest)} together`), part);
   });
 
-  test("measures the SB175's bolts from the top plate, through the nut and short of the housing's underside", () => {
+  test("measures the SB175's bolts from the top plate, through the nut under the housing and short of the BMS", () => {
     const row = rows.find((q) => q.part === 'sb175-bolt')!;
     assert.equal(row.qty, b.sb175Holes.length);
-    near(row.length!, b.sb175BoltLen[0]);
-    // On its washer on the top plate, the longest ends at the housing's underside.
-    near(b.boxHeight + 1.6 - b.sb175BoltLen[1], b.topZ - g.sb175BodyH);
+    near(row.length!, g.sb175BoltLength);
+    for (const name of ['sb175-bolt', 'sb175-washer', 'sb175-nut']) assert.equal(b.sb175Hardware().filter((part) => part.name.startsWith(`${name}-`)).length, row.qty, name);
+    // From its seat in its counterbore, the longest ends at the BMS's top; the note gives the range.
+    near(b.boxHeight - b.sb175HeadSeat - b.sb175BoltLen[1], b.bmsFloorZ + g.bmsThickness);
+    const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+    assert.ok(row.note.includes(`any from ${mm(b.sb175BoltLen[0])} to ${mm(b.sb175BoltLen[1])} passes the nut`), row.note);
+    // Where the nut goes is said: the hex pocket it would drop into holds nothing.
+    assert.match(row.note, /nut and a washer under the housing against its web, not in its hex pocket/);
   });
 
   test("fastens every lug: a nut on each of the pack's two ends, a bolt through the fuse's far tab, and the BMS's P- and the SB175's - lug on lug", () => {

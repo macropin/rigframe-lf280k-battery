@@ -31,8 +31,8 @@ export interface Group {
   readonly fields: readonly Field[];
 }
 
-/** The counts, which take whole numbers only: stackCellCount, epRibCountV, rodDiscCount, grabRibCount, postsAlongDepth. */
-const WHOLE = /Count[VH]?$|^postsAlong/;
+/** The counts, which take whole numbers only: stackCellCount, epRibCountV, rodDiscCount, grabRibCount, postsAlongDepth, bridgeLayers. */
+const WHOLE = /Count[VH]?$|^postsAlong|^bridgeLayers$/;
 
 const isPair = (value: unknown): value is Pair =>
   Array.isArray(value) && value.length === 2 && value.every((v) => typeof v === 'number');

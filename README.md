@@ -87,8 +87,8 @@ build and take apart.
   bears on the top plate, which takes the lift into the columns, and each panel's lips hold its
   two posts together ([The panels](#the-panels)).
 - **Nothing stands proud to catch.** The SB175's nose is flush with the box's end, the Bluetooth
-  adapter sits behind its panel, its button under a window; the column screws' heads sit in
-  counterbores, and the hand grabs are pockets.
+  adapter sits behind its panel, its button under a window; the column screws' heads and the
+  SB175's bolts' sit in counterbores, and the hand grabs are pockets.
 - **Every cable has a route**, clear of everything round it and bent no tighter than it may
   ([The wiring](#the-wiring)).
 
@@ -110,9 +110,9 @@ the longest, are kept to it by `packMarginLow` and `packMarginHigh`.
 | [`end-plate-cap`](models/end-plate-cap.brep.ts) | 2 | Only with aluminium end plates (`epAluminium`): over each one's top band, where the middle plate's pocket holds it — print it on its top |
 | [`cassette`](models/cassette.brep.ts) | 4 | Holds a cell on the rods: its floor under the cell, a lip over each shoulder, a sleeve round each rod — print it on its end |
 | [`fuse-holder`](models/fuse-holder.brep.ts), [`fuse-lid`](models/fuse-lid.brep.ts) | 1, 1 | Round the fuse on the pack's positive, and its lid, kept on by the middle plate — print each as modelled, in a plastic that takes heat ([The fuse](#the-fuse)) |
-| [`bottom-plate`](models/bottom-plate.brep.ts) | 1 | The pack pocket in its top face; the column heads counterbored underneath |
-| [`middle-plate`](models/middle-plate.brep.ts) | 1 | The pack pocket underneath; a hex hole at each column for its joiner to pass; the BMS's mounting and cable holes — print it turned over, pocket up |
-| [`top-plate`](models/top-plate.brep.ts) | 1 | The column heads counterbored on top; the two holes the SB175 hangs from |
+| [`bottom-plate`](models/bottom-plate.brep.ts) | 1 | The pack pocket in its top face; the column heads counterbored underneath, each counterbore's roof bridged ([Fastening](#fastening)) |
+| [`middle-plate`](models/middle-plate.brep.ts) | 1 | The pack pocket underneath; a hex hole at each column for its joiner to pass; the BMS's mounting and cable holes — print it as modelled: turned over from how it sits, pocket up |
+| [`top-plate`](models/top-plate.brep.ts) | 1 | The column heads counterbored on top; the two holes the SB175 hangs from, counterbored for its bolts' heads |
 | [`post`](models/post.brep.ts), [`mid-post`](models/mid-post.brep.ts) | 4, 2 | The pack bay's rounded corner posts and its mid-span posts, one each long side |
 | [`bms-post`](models/bms-post.brep.ts), [`bms-mid-post`](models/bms-mid-post.brep.ts) | 4, 2 | The same two posts at the BMS bay's height |
 | [`pack-end-panel`](models/pack-end-panel.brep.ts), [`pack-rating-panel`](models/pack-rating-panel.brep.ts), [`pack-side-panel`](models/pack-side-panel.brep.ts) | 1, 1, 4 | The pack bay's wall panels: the end panel under the SB175 pocketed for the rating plate |
@@ -369,7 +369,7 @@ it. Its size is the pack's, worked out in [`design()`](src/battery-box.ts) rathe
   (`bmsBayHeight`) and the top plate. The pack bay is the pack's height and its pads
   (`packPocketPadT`), less the two pocket depths.
 
-As built, the box is 250.4 × 339.7 × 328.5 mm, with a 222.5 mm pack bay and a 58 mm BMS bay.
+As built, the box is 250.4 × 339.7 × 336.5 mm, with a 222.5 mm pack bay and a 66 mm BMS bay.
 
 The plates are the stock 8 mm and the pocket's depth again (`plateThickness`), so a full 8 mm
 stays under each pocket's floor. There is a mid-span post on each long side (`postsAlongDepth`):
@@ -386,6 +386,11 @@ channel from the bottom plate to the top plate. Each column is held by two M5 ca
 through the bottom plate and one down through the top plate, meeting in an M5 coupling nut that
 floats in the channel, wherever their lengths land it. So both outer plates carry plain round
 counterbores, with no nut pockets on their faces, and twelve screws and six joiners hold the box.
+
+The bottom plate prints with its counterbores on the bed. Each one's roof steps in to its hole over
+`bridgeLayers` print layers, each bridging the last, so it needs no supports; the counterbores are
+cut that much deeper, so the heads still sit flush. Set `bridgeLayerHeight` to the layer height you
+print the plate at.
 
 Any pair of screws will do whose tips miss each other and that each thread a nut's thickness into
 the joiner: the bill of materials gives the range their two lengths may take together, and the
@@ -405,9 +410,9 @@ plate is the library's `middle` plate, its column holes cut hex here.
 
 ## The pack pocket
 
-| Bottom plate | Middle plate, from beneath |
+| Bottom plate | Middle plate, as it prints: turned over, pocket up |
 | --- | --- |
-| ![The bottom plate: the pack pocket in its top face, a slot across each end for an end plate's foot and a channel between them for the cassettes, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate from beneath: the same pocket in its underside, its slots wider for the end plates' top bands, a hex hole at each column, the BMS's four mounting holes, the B+ hole, the B−'s slot and the balance hole opening into it](media/middle-plate.png) |
+| ![The bottom plate: the pack pocket in its top face, a slot across each end for an end plate's foot and a channel between them for the cassettes, grooves round its edges for the panels, and a column hole at each post](media/bottom-plate.png) | ![The middle plate turned over, as it prints: the same pocket in its underside, facing up, its slots wider for the end plates' top bands, a hex hole at each column, the BMS's four mounting holes, the B+ hole, the B−'s slot and the balance hole opening into it](media/middle-plate.png) |
 
 **The pack is captive, with nothing fastened to it.** A pocket is cut `packPocketDepth` into the
 bottom plate's top face and the middle plate's underside. The pack drops into the one and stands
@@ -457,7 +462,7 @@ It lies along the box, centred, its connector end towards the low end, its B− 
 It does not fit across: the mid-span posts leave too little between them. Its B− and P− are turned
 round on their studs, so each leaves its boot towards the far end ([The wiring](#the-wiring)). The
 bay is `bmsBayHeight` tall: the unit, and room over it for its P−, the SB175's cables, and the
-SB175's housing over its connector end.
+SB175's housing over its connector end with its bolts' nuts under it.
 
 **The middle plate is drilled for it.** Its four mounting holes, in the brackets beside its case,
 drop through into the pack bay, their nuts in the band above the cells' terminals. Three cable
@@ -475,7 +480,7 @@ brackets and boots, so no cable drops onto an end plate.
 
 | The top plate | The BMS bay's end panel at the SB175 |
 | --- | --- |
-| ![The top plate: grooves round its edges, the column heads counterbored at each post, and the SB175's two mounting holes near the low end](media/top-plate.png) | ![The BMS bay's end panel at the connector end: a strip, a lip standing up along each end, and a notch in its top edge for the SB175's nose, + and – either side of it and the output's rating under it, inlaid in a second colour](media/bms-sb175-panel.png) |
+| ![The top plate: grooves round its edges, the column heads counterbored at each post, and the SB175's two mounting holes near the low end, each in a wider counterbore](media/top-plate.png) | ![The BMS bay's end panel at the connector end: a strip, a lip standing up along each end, and a notch in its top edge for the SB175's nose, + and – either side of it and the output's rating under it, inlaid in a second colour](media/bms-sb175-panel.png) |
 
 An **Anderson SB175** hangs under the top plate at the low end, centred across the box, its nose out
 through a notch in the BMS bay's end panel and its mating face `sb175EdgeMargin` back from the box's
@@ -485,14 +490,22 @@ Anderson's DS-SB175 datasheet (`sb175Body…`, `sb175HoleD`, `sb175HoleSpacing`,
 its nose from QuickCable's drawing of the housing (`sb175Nose…`), and the rest from Anderson's
 photographs ([`sb175.ts`](src/sb175.ts)): a cavity for each contact in the nose's face; behind it a
 lobe round each contact, ribbed along its outer side, and the web between the lobes carrying the
-mounting holes, each in a pocket for its nut; + marked on the right-hand lobe as you look at it from
+mounting holes, each with a hex pocket in its top; + marked on the right-hand lobe as you look at it from
 behind; and a cable entry at the back of each lobe.
 
-Its two M6 bolts come down through the top plate, each on a washer, into a nut in its hex pocket.
-The bill of materials gives their length: long enough to pass the nut, and short of the housing's
-underside, which is over the BMS. Undo them from above and the top plate lifts off, the SB175
-staying in the bay on its cables. The notch is the nose's size with `sb175PanelClearance` round it;
-the far end's panel is plain.
+It hangs on two M6 cap screws, `sb175BoltLength` long. Each comes down through the top plate, its
+head on a washer in a counterbore, and right through the housing into a nut and a washer under it,
+against the web. ⚠ Do not put the nuts in the hex pockets: they open towards the top plate, so the
+bolts would draw the nuts out of them and hold nothing. The counterbores are `sb175CounterboreDepth`
+deep, which puts the heads a little under the plate's face: any less, and a stock length would stop
+short of its nut or come down onto the BMS. The box checks for both, and the bill of materials gives
+the range that fits. The notch is the nose's size with `sb175PanelClearance` round it; the far end's
+panel is plain.
+
+The nuts are out of reach once the box is closed, so bolt the SB175 to the top plate before the
+plate goes on; it comes off with the plate. Its − cable, cut to its route, lets the plate up no more
+than about 80 mm at the far end while it is bolted to the P−. Undo the two lugs there, on the BMS's
+top, and take the +'s contact out of the housing, before you lift the plate away.
 
 Each of its two cables comes out of the housing's rear onto the BMS's top: the − on to the P−, the
 + turned back across the BMS and down over its connector end ([The wiring](#the-wiring)). With no
@@ -668,6 +681,10 @@ for it, 38 across, is a tight fit. Its plug is measured off that holder.
 - ⚠ **Measure the SB175's + lug** (`sb175LugWidth`, `sb175LugThickness`, `sb175LugLen`): its palm
   lies on the fuse's tab beside its body, and a wide one does not fit. A lug for 50 mm² cable and an
   M6 bolt is 20 or 21 mm wide.
+- ⚠ **Measure the SB175 under its mounting holes** (`sb175WebInset`): how far in from its underside
+  the web is that its nuts bear on. It sets how long its bolts must be (`sb175BoltLength`) and how
+  deep the top plate is counterbored for them (`sb175CounterboreDepth`), and is read from a
+  thickness on Anderson's drawing that the drawing does not name.
 - ⚠ **Measure the fuse** (`fuseLength`, `fuseHoleSpacing`, `fuseHoleD`, `fuseBody…`) if it is not
   Littelfuse's, then print its holder, after the cells are measured: the gap beside the end plate
   follows `cellThickness`.
@@ -721,10 +738,10 @@ fonts.
 | File | Checks |
 | --- | --- |
 | [`pack.test.ts`](tests/pack.test.ts) | The rods `rodBatteryClearance` off the cells, probed from both sides, clean through both end plates, printed or aluminium, and every cassette; a washer on each landing `epThickness` out from the end plate's inner face, `rodDiscCount` disc springs bearing on each other and a nut, the rod flush with the nut and the same rod whichever end plates; each spring's load DIN 2093's, the springs pressed to `stackPreloadKgf`, each rod its share, and the bill of materials giving the height to tighten them to; the printed end plate's pockets open to its side edge, its bands and ribs `epRibHeight` off the slab, its top band, rounded corners and hand slot, probed from both sides; the aluminium end plate flat, or machined back round its edges to `epThickness`, and the cap over its top band; the cassette, one to each cell, short of its faces, its cell on its floor, `cassetteClearance` off its walls and under its lips, its wall between each rod and the cell, its foot and its top, probed from both sides; the end plates, the cap and the cassette each printing without supports; the stack made up to `stackLenMax` by its shims, thinner cells leaving the pack and its rods as they are; nothing in the pack running into anything else, whichever its end plates; a looped busbar across each joint on its two terminals, the sides alternating and the pack's two ends left free, each stud up through it and a nut on it; each terminal's pole, stud and stepped plastic, and the vent, probed from both sides; the pads on the cassettes' lips and the end plates' tops; each part's closed form, as built and otherwise; every pack check, passing and failing with its own message |
-| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts, washers and disc springs `postNutGap`, the pack pushed against either pocket wall; the pack standing on the bottom pocket's floor, its pads on the middle pocket's ceiling, `packPocketClearance` off each pocket wall, each end plate off the step to the channel and the cassettes off the channel's sides, probed both ways; a pack of aluminium end plates, flat or machined, in the same box, pockets and rods, as captive; a bolt clean up every column; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner centred between them, the joiner able to pass the whole column and through the middle plate, all clear of the plates and posts, fitted and exploded; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; the BMS's bolts down through its brackets and the middle plate, their nuts clear of the pack; the B+ hole past its connector end, two bends to -x of the SB175's +, the B−'s slot beside its case in line with its B−, both at -x; its balance hole in line with its socket; its cables dropping clear of the end plates; no two holes in the middle plate meeting; the heavy cables: the pack's ends on the P− side, each cell's terminals taken once, the busbars drawn inside the blocks the cables are routed round, each lead leaving its boot turned round and as long as it is, the B− at most `bmsCableSlack` shorter, each bent no tighter than it may, its lug's palm flat on what it is bolted to, its hole over the stud or the bolt, the SB175's two out of its housing's rear onto the BMS, and each, as a solid, clear of the plates, posts, panels, pack, busbars, the fuse and its holder, the BMS, its nuts, the SB175 and the others but where two lugs are bolted together, riding with the middle plate; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; a hand grab in the middle of each of the BMS bay's side panels, its pocket probed to its size, its floor, its roof and its edge's chamfer at 45°, floor and roof meeting at a ridge, only its cup's ridge past the posts, over the middle plate and clear of the BMS, the SB175, the Bluetooth adapter and the cables, its ribs bearing on the top plate as the panel's top edge does on its groove's floor; the SB175 hung under the top plate, flush with the box's end, clear of the posts, the panels and the BMS, its nose through the notched end panel and the far one plain, its bolts through the plate into it, the longest short of its underside; the Bluetooth adapter in its cup on the far end panel, clear of the panel and its cap, held by the panel and the cap at once and by the cup's thread or the slot's walls past its fit, its button under the window, dropped into the cup from the bay with its plug down the slot, which is open past the plug's end; the cup's thread whole turns, its crest, root and lead-in probed, the cap's clear of it by `btThreadClearance` across and along, rising a pitch a turn as it is turned out and caught by the cup's pulled straight or turned the other way; the panel and the cap printing without supports, the threads' flanks and the chamfers, all that faces down in them, probed at 45°; and the adapter and its cap clear of all else; each part's closed form ([`volumes.ts`](src/volumes.ts)), a threaded one to its spline's tolerance; every box check; the box sized for the longest stack, a shorter one leaving it, its pockets, its end plates and its rods as they are; the bill of materials, the printed or the aluminium end plates, the shims only where the stack is short, a nut on every terminal, a bolt through the fuse and one where the P- and the SB175's - lugs meet, the SB175's bolts measured, the Bluetooth adapter's cap and nothing to fasten it, and the SB175's cables measured along their routes |
+| [`battery-box.test.ts`](tests/battery-box.test.ts) | Both bays' posts, panels and plates clear of the pack and the BMS; each rod `postRodGap` off the posts and its nuts, washers and disc springs `postNutGap`, the pack pushed against either pocket wall; the pack standing on the bottom pocket's floor, its pads on the middle pocket's ceiling, `packPocketClearance` off each pocket wall, each end plate off the step to the channel and the cassettes off the channel's sides, probed both ways; a pack of aluminium end plates, flat or machined, in the same box, pockets and rods, as captive; a bolt clean up every column; each column's two bolts as long as the bill of materials has them, their tips apart and each a nut's thickness into the joiner centred between them, the joiner able to pass the whole column and through the middle plate, all clear of the plates and posts, fitted and exploded; every post on its plates, on the full face out to the edge, the chamfer kept between the posts and on the outer faces; each plate as it prints, the middle one turned over, with nothing facing down off the bed but the panel grooves' roofs and the bottom plate's counterbores', stepped in over bridging layers, the heads flush; the BMS's bolts down through its brackets and the middle plate, their nuts clear of the pack; the B+ hole past its connector end, two bends to -x of the SB175's +, the B−'s slot beside its case in line with its B−, both at -x; its balance hole in line with its socket; its cables dropping clear of the end plates; no two holes in the middle plate meeting; the heavy cables: the pack's ends on the P− side, each cell's terminals taken once, the busbars drawn inside the blocks the cables are routed round, each lead leaving its boot turned round and as long as it is, the B− at most `bmsCableSlack` shorter, each bent no tighter than it may, its lug's palm flat on what it is bolted to, its hole over the stud or the bolt, the SB175's two out of its housing's rear onto the BMS, and each, as a solid, clear of the plates, posts, panels, pack, busbars, the fuse and its holder, the BMS, its nuts, the SB175 and the others but where two lugs are bolted together, riding with the middle plate; each panel clear of its posts and plates, and held by both its posts, a lip meeting the shoulder of either it is pulled away from; a hand grab in the middle of each of the BMS bay's side panels, its pocket probed to its size, its floor, its roof and its edge's chamfer at 45°, floor and roof meeting at a ridge, only its cup's ridge past the posts, over the middle plate and clear of the BMS, the SB175, the Bluetooth adapter and the cables, its ribs bearing on the top plate as the panel's top edge does on its groove's floor; the SB175 hung under the top plate, flush with the box's end, clear of the posts, the panels and the BMS, its nose through the notched end panel and the far one plain, its bolts through the plate and through it, past their nuts and short of the BMS, each one's head under the plate's face in its counterbore, its washer on what is left of the plate and its nut bearing on the web as the bolt draws them together, all of them clear of everything round them; the Bluetooth adapter in its cup on the far end panel, clear of the panel and its cap, held by the panel and the cap at once and by the cup's thread or the slot's walls past its fit, its button under the window, dropped into the cup from the bay with its plug down the slot, which is open past the plug's end; the cup's thread whole turns, its crest, root and lead-in probed, the cap's clear of it by `btThreadClearance` across and along, rising a pitch a turn as it is turned out and caught by the cup's pulled straight or turned the other way; the panel and the cap printing without supports, the threads' flanks and the chamfers, all that faces down in them, probed at 45°; and the adapter and its cap clear of all else; each part's closed form ([`volumes.ts`](src/volumes.ts)), a threaded one to its spline's tolerance; every box check; the box sized for the longest stack, a shorter one leaving it, its pockets, its end plates and its rods as they are; the bill of materials, the printed or the aluminium end plates, the shims only where the stack is short, a nut on every terminal, a bolt through the fuse and one where the P- and the SB175's - lugs meet, the SB175's bolts measured, the Bluetooth adapter's cap and nothing to fasten it, and the SB175's cables measured along their routes |
 | [`fuse.test.ts`](tests/fuse.test.ts) | The fuse ([`fuse.ts`](src/fuse.ts)): its size, its holes over the stud and the bolt; each part of both its joints bearing on the next, no plastic between; its holder on its tape, `fuseClearance` off the terminal, the cassette and either end plate, and `fuseVentGap` off the vent, probed from both sides, stopping against the cassette either way it is turned; its lid in its rebate, clear of the middle plate as the pack rises and meeting it before it can lift out; all of it clear of everything in the box, the BMS bolt's nut over it too, with either end plates; coming apart straight up; the holder and the lid printing without supports; every fuse check, passing, with the thickest and the thinnest cells too, and failing with its own message |
 | [`bms.test.ts`](tests/bms.test.ts) | The BMS ([`bms.ts`](src/bms.ts)): its size; on its brackets, off the plate between them; its mounting holes through its brackets beside its case, `bmsHoleSpacingW` by `bmsHoleSpacingL`, `bmsHoleEndOffset` in from its connector end; its B− and P− cables turned round, out of its boots' cut-off far corners towards its far end, `bmsCableXOff` either side; its balance socket at -x; its leads on its B− side; the stud each cable is bolted to, its two reaches the one lead, and its length either way; without its cables' roots, they stop at its boots, and nothing past its near bracket; its blocks holding all of it but its thin leads; its fins |
-| [`sb175.test.ts`](tests/sb175.test.ts) | The SB175's housing ([`sb175.ts`](src/sb175.ts)): the datasheet's size; its nose clear of its base, flush with its top; its mounting holes right through it, `sb175RearOffset` from its rear, an M6 nut dropping into the pocket over each; a contact cavity and a cable entry in each lobe; the ribs; + on the lobe at -x |
+| [`sb175.test.ts`](tests/sb175.test.ts) | The SB175's housing ([`sb175.ts`](src/sb175.ts)): the datasheet's size; its nose clear of its base, flush with its top; its mounting holes right through it, `sb175RearOffset` from its rear, an M6 nut dropping into the pocket over each and nothing over it to hold it there, the web `sb175WebInset` up under each with room for a washer; a contact cavity and a cable entry in each lobe; the ribs; + on the lobe at -x |
 | [`lettering.test.ts`](tests/lettering.test.ts) | The lettering ([`lettering.ts`](src/lettering.ts), [`typeset.ts`](src/typeset.ts)): an outline's area, worked from its curves, the kernel's; a glyph the font lacks, a line too long for its window and one on a keep-out each refused by name; the figures the parameters make, the current the least of the BMS's, the SB175's and the fuse's; each lettering filling its pocket flush, `letteringDepth` deep, inside its window, the SB175's clear of its notch and its + on the side its + cable leaves from; as each prints, its panel's first layers; `letteringDepth` up to half the panel and no further |
 | [`parts.test.ts`](tests/parts.test.ts) | The printed parts ([`parts.ts`](src/parts.ts)) are the models, counted as the bill of materials counts them, flat on the bed and inside it, and export; each view places what it should, and explodes as the models do |
 | [`web.test.ts`](tests/web.test.ts) | The viewer's form has a field for every parameter it can set, each grouped and documented; its links round-trip into `design()` (no kernel) |

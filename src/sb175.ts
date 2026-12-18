@@ -6,8 +6,11 @@
  * is from Anderson's photographs, to read as an SB175 rather than to be measured: a nose
  * at the mating end, with a cavity for each contact in its face; behind it a lobe round
  * each contact, ribbed along its outer side, and a web between the lobes carrying the
- * mounting holes, each in a hex pocket for its nut; the polarity marked on the lobes
+ * mounting holes, each with a hex pocket in its top; the polarity marked on the lobes
  * between the holes; and a cable entry at the back of each lobe.
+ *
+ * The hex pockets are for mounting it on its base. Hung by its top they open onto what it hangs
+ * from, and a nut in one would only be drawn out of it, so its nuts go under it, against the web.
  *
  * Built in its own frame: the mating face at y = 0, the housing running back to its rear
  * (wire) end at y = `len`, centred on x = 0, its base at z = 0. Seen from above, its mating
@@ -26,15 +29,15 @@ export interface Sb175Spec {
   readonly holeD: number;
   readonly holeSpacing: number;
   readonly rearOffset: number;
+  /** How far the web stands in from the lobes' tops and from their bases. */
+  readonly webInset: number;
 }
 
 /** The web between the lobes, across: it carries the mounting holes and their hex pockets. */
 const WEB_W = 15;
-/** How far the web stands in from the lobes' tops and from their bases. */
-const WEB_INSET = 3;
 /** The radius the lobes are rounded to along their length. */
 const LOBE_R = 6;
-/** The hex pocket over each mounting hole: across its flats (an M6 nut's, and a fit), and its depth into the web. */
+/** The hex pocket in the web's top over each mounting hole: across its flats (an M6 nut's, and a fit), and its depth into the web. */
 const HEX_AF = 10.4;
 const HEX_DEPTH = 4;
 /** The ribs: the grooves between them along each lobe's outer side, their pitch, each one's width and depth, and the last one's centre in from the rear. */
@@ -55,8 +58,8 @@ const MARK_DEPTH = 0.6;
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
 const EPS = 0.01;
 
-/** How far down from the housing's top each nut seats, on its hex pocket's floor. */
-export const sb175NutSeat = WEB_INSET + HEX_DEPTH;
+/** How far down from the housing's top each nut bears, its washer on the web's underside. */
+export const sb175NutSeat = (s: Sb175Spec) => s.h - s.webInset;
 
 /** Each lobe's width: what the web leaves either side of it. */
 export const sb175LobeW = (s: Sb175Spec) => (s.w - WEB_W) / 2;
@@ -74,8 +77,8 @@ export function sb175Checks(s: Sb175Spec): void {
     "the SB175's nose does not fit its housing (sb175NoseLen, sb175NoseH)",
   );
   check(
-    sb175LobeW(s) > 2 * WALL + 1 && s.h > 2 * WEB_INSET + HEX_DEPTH + 1 && s.noseH > 2 * WALL + 1,
-    "the SB175's housing is too small for its web and its two lobes (sb175BodyW, sb175BodyH, sb175NoseH)",
+    sb175LobeW(s) > 2 * WALL + 1 && s.webInset >= 0 && s.h > 2 * s.webInset + HEX_DEPTH + 1 && s.noseH > 2 * WALL + 1,
+    "the SB175's housing is too small for its web and its two lobes (sb175BodyW, sb175BodyH, sb175NoseH, sb175WebInset)",
   );
   const ys = sb175HoleYs(s);
   check(
@@ -117,11 +120,11 @@ export function sb175Housing(s: Sb175Spec): ValidSolid {
   const lobes = ([-1, 1] as const).map((side) =>
     alongY(roundedRect(lobeX(side) - lobeW / 2, 0, lobeX(side) + lobeW / 2, s.h, r), s.noseLen - EPS, s.len),
   );
-  const web = boxBetween(-WEB_W / 2 - r, s.noseLen - EPS, WEB_INSET, WEB_W / 2 + r, s.len, s.h - WEB_INSET);
+  const web = boxBetween(-WEB_W / 2 - r, s.noseLen - EPS, s.webInset, WEB_W / 2 + r, s.len, s.h - s.webInset);
   // The lobes' and the web's rear faces merged into one, so no seam runs through the cable entries.
   const housing = single(unwrap(simplify(fuseSolids([nose, ...lobes, web]))));
 
-  const webTop = s.h - WEB_INSET;
+  const webTop = s.h - s.webInset;
   const holes = sb175HoleYs(s).flatMap((y) => [
     cylinder(s.holeD / 2, s.h + 2 * EPS, { at: [0, y, -EPS] }),
     prism(hexagonOutline(HEX_AF).translate(0, y).drawing(), webTop - HEX_DEPTH, HEX_DEPTH + EPS),

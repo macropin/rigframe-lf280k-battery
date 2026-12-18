@@ -1,6 +1,7 @@
 /**
  * The SB175's housing, in its own frame (src/sb175.ts): the datasheet's size, its nose at
- * the mating end, its mounting holes right through it with a nut's pocket over each, a
+ * the mating end, its mounting holes right through it, a nut's pocket over each and the web to
+ * bear on under it, a
  * contact cavity and a cable entry in each lobe, the ribs along each lobe and the polarity
  * marks, probed where each should and should not be.
  */
@@ -13,7 +14,8 @@ import { cylinder, getBounds, getSolids, intersect, unwrap } from 'brepjs';
 import { boxBetween, hexagonOutline, isoNut, prism } from 'rigframe';
 
 import { batteryBox } from '../src/battery-box.js';
-import { sb175HoleYs, sb175Housing, sb175LobeW } from '../src/sb175.js';
+import { isoWasher } from '../src/pack.js';
+import { sb175HoleYs, sb175Housing, sb175LobeW, sb175NutSeat } from '../src/sb175.js';
 import { shared, vol } from './metrics.js';
 
 const EMPTY = 1e-6;
@@ -52,11 +54,22 @@ describe('the SB175', () => {
     for (const y of ys) empty(shared(cylinder(s.holeD / 2 - 0.01, s.h + 2, { at: [0, y, -1] }), housing), `the hole at y ${y}`);
   });
 
-  test("an M6 nut drops into the pocket over each hole, below the lobes' tops", () => {
+  test("an M6 nut drops into the pocket over each hole, below the lobes' tops, and lifts out again: nothing over it holds it", () => {
     const nut = isoNut(6);
     for (const y of sb175HoleYs(s)) {
-      const probe = prism(hexagonOutline(nut.acrossFlats).translate(0, y).drawing(), s.h - nut.thickness, nut.thickness);
-      empty(shared(probe, housing), `the nut at y ${y}`);
+      const probe = (z: number, h: number) => prism(hexagonOutline(nut.acrossFlats).translate(0, y).drawing(), z, h);
+      empty(shared(probe(s.h - nut.thickness, nut.thickness), housing), `the nut at y ${y}`);
+      empty(shared(probe(s.h - nut.thickness, 2 * nut.thickness), housing), `over the nut at y ${y}`);
+    }
+  });
+
+  test("under each hole the web's underside is sb175WebInset up from the base, room on it between the lobes for an M6 washer", () => {
+    const washer = isoWasher(6);
+    near(sb175NutSeat(s), s.h - s.webInset);
+    for (const y of sb175HoleYs(s)) {
+      empty(shared(cylinder(washer.d / 2, s.webInset, { at: [0, y, 0] }), housing), `under the web at y ${y}`);
+      const bite = shared(cylinder(washer.d / 2, 0.1, { at: [0, y, s.webInset] }), housing) / 0.1;
+      near(bite, (Math.PI * (washer.d ** 2 - s.holeD ** 2)) / 4, 1e-4);
     }
   });
 

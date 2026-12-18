@@ -121,6 +121,12 @@ export const frameParams: FrameParams = {
   // A hex joiner (coupling nut) captured in each post, cap bolts in from both outer plates:
   // round head counterbores on the outer faces, no nut pockets.
   postFastening: 'joiner',
+  // The bottom plate prints with its counterbores on the bed: each one's roof steps in to its hole
+  // over this many print layers, each bridging the last, so none of it prints over nothing. The
+  // counterbores are cut as much deeper, so the heads still sit flush.
+  bridgeLayers: 2,
+  // The layer height the bottom plate is printed at.
+  bridgeLayerHeight: 0.2,
   // A panel in every wall, seated in grooves in the posts and plates.
   panelSeatsInPosts: true,
   // Each panel locked into its posts: a lip down each end drops into a recess at its groove's
@@ -200,7 +206,10 @@ export interface BatteryBoxParams extends PackParams {
   readonly bmsCableSlack: number;
   /** ⚠ Its balance socket, in its far end: its centre's offset from the centreline to the B- side, -x. */
   readonly bmsBalanceSocketXOff: number;
-  /** The BMS bay's clear height: the BMS, and room over it for its P-, the SB175's cables and the SB175's housing over its connector end. */
+  /**
+   * The BMS bay's clear height: the BMS, and room over it for its P-, the SB175's cables, and the
+   * SB175's housing over its connector end with its bolts' nuts under it, the bolts a stock length.
+   */
   readonly bmsBayHeight: number;
   /** The BMS's continuous charge and discharge current, in A, from Daly's specification: the pack's rating is the least of it, sb175Current and fuseCurrent. */
   readonly bmsCurrent: number;
@@ -227,6 +236,18 @@ export interface BatteryBoxParams extends PackParams {
   readonly sb175HoleD: number;
   readonly sb175HoleSpacing: number;
   readonly sb175RearOffset: number;
+  /**
+   * ⚠ How far the web between its lobes stands in from its underside, where its bolts' nuts bear, and
+   * from its top: from the thickness Anderson's drawing gives inside the housing's height.
+   */
+  readonly sb175WebInset: number;
+  /** ⚠ Its bolts, M6 cap screws down through the top plate and through it into nuts under it: their length, under the head. */
+  readonly sb175BoltLength: number;
+  /**
+   * How deep the top plate is counterbored for their heads, each on a washer. Deeper than flush, so
+   * a stock length reaches through its nut; too deep, and it comes down onto the BMS.
+   */
+  readonly sb175CounterboreDepth: number;
   /** Its mating face, back from the box's end: negative stands its nose out past it. Its nose passes out through the BMS bay's end panel. */
   readonly sb175EdgeMargin: number;
   /** The gap round its nose in the notch the BMS bay's end panel is cut with for it. */
@@ -378,7 +399,7 @@ export const defaults: BatteryBoxParams = {
   bmsLugLen: 35,
   bmsCableSlack: 10,
   bmsBalanceSocketXOff: 32,
-  bmsBayHeight: 58,
+  bmsBayHeight: 66,
   bmsPowerHoleD: 22,
   bmsPowerHoleSetback: 23,
   bmsBalanceHoleD: 22,
@@ -392,6 +413,9 @@ export const defaults: BatteryBoxParams = {
   sb175HoleD: 6.5,
   sb175HoleSpacing: 28.6,
   sb175RearOffset: 11.3,
+  sb175WebInset: 3,
+  sb175BoltLength: 40,
+  sb175CounterboreDepth: 9,
   sb175EdgeMargin: 0,
   sb175PanelClearance: 0.5,
   sb175Current: 175,
@@ -435,7 +459,7 @@ export const defaults: BatteryBoxParams = {
   btOffset: 0,
   stackBusbarHeight: 14,
   columnBoltLength: 160,
-  bmsColumnBoltLength: 150,
+  bmsColumnBoltLength: 160,
   joinerLength: 20,
   grabLength: 115,
   grabHeight: 38,
@@ -501,8 +525,9 @@ const circleMeetsRect = (c: Vec2, r: number, q: Rect) =>
 /** Whether a hole, round or a slot, opens into rect `q`. */
 const holeMeetsRect = (h: Hole, q: Rect) => circleMeetsRect(h.at, h.d / 2, [q[0], q[1] - holeRun(h), q[2], q[3] + holeRun(h)]);
 const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
-/** The washer under the head of each of the SB175's bolts: its thickness. */
-const M6_WASHER_T = isoWasher(6).t;
+/** The SB175's bolts: their thread, and the washer under each one's head and under its nut. */
+const SB175_BOLT_D = 6;
+const SB175_WASHER = isoWasher(SB175_BOLT_D);
 /** The BMS's bolts as a cable must clear them: an M3 nut round its corners, on the bolt's tail down to this far under the pocket's ceiling; and the head over its bracket. */
 const BMS_NUT_R = 3.2;
 const BMS_NUT_DROP = 10;
@@ -519,7 +544,15 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the box's size, from the pack ----------------------------------------------------------
 
-  const base: FrameParams = { ...frameParams, ...frameOverrides };
+  const chosen: FrameParams = { ...frameParams, ...frameOverrides };
+  const base: FrameParams = {
+    ...chosen,
+    // A column bolt's head, and the bridging layers it seats on in the bottom plate: flush there.
+    counterboreDepth:
+      chosen.counterboreDepth ??
+      isoScrew(chosen.boltDiameter ?? rigframeDefaults.boltDiameter).headHeight +
+        (chosen.bridgeLayers ?? rigframeDefaults.bridgeLayers) * (chosen.bridgeLayerHeight ?? rigframeDefaults.bridgeLayerHeight),
+  };
   const t = base.plateThickness ?? rigframeDefaults.plateThickness;
   const s = base.postSize ?? rigframeDefaults.postSize;
   check(g.packPocketDepth > 0 && g.packPocketDepth < t, 'packPocketDepth must be positive and less than plateThickness');
@@ -744,8 +777,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   // Hung upright from the top plate's underside in the BMS bay, centred across the box, its
   // mating face towards y = 0, `sb175EdgeMargin` back from the box's end. Its nose passes out
   // through a notch in the BMS bay's end panel; behind the panel its housing reaches back over
-  // the BMS's connector end. Its bolts come down through the top plate into the nuts in its hex
-  // pockets, so it comes off from above before the top plate does.
+  // the BMS's connector end. Its bolts come down through the top plate, their heads in counterbores
+  // in it, and right through the housing into nuts under it: it is bolted to the top plate before
+  // the plate goes on, and comes off with it.
   const sb175: Sb175Spec = {
     len: g.sb175BodyLen,
     w: g.sb175BodyW,
@@ -755,6 +789,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     holeD: g.sb175HoleD,
     holeSpacing: g.sb175HoleSpacing,
     rearOffset: g.sb175RearOffset,
+    webInset: g.sb175WebInset,
   };
   sb175Checks(sb175);
   /** Its mating face's place along the box. */
@@ -763,6 +798,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   /** The housing behind its nose, its full height. */
   const sb175BodyRect: Rect = [sb175Rect[0], sb175Y + g.sb175NoseLen, sb175Rect[2], sb175Rect[3]];
   const sb175Holes: Hole[] = sb175HoleYs(sb175).map((y) => ({ at: [centreX, sb175Y + y], d: g.sb175HoleD }));
+  /** The counterbore over each in the top plate, its bolt's washer and head in it. */
+  const sb175Counterbores: Hole[] = sb175Holes.map((h) => ({ at: h.at, d: SB175_WASHER.d + p.counterboreClearance }));
   /** The groove the BMS bay's end panel stands in at the end the SB175 faces. */
   const sb175Wall = frame.wallRects.find((q) => q[2] - q[0] >= q[3] - q[1] && q[1] < D / 2);
   if (sb175Wall === undefined) throw new DesignError("the box has no end panel for the SB175's nose to pass through");
@@ -773,7 +810,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   check(
     !postRects.some((q) => rectsOverlap(q, sb175Rect)) &&
       !frame.wallRects.some((q) => q !== sb175Wall && rectsOverlap(q, sb175Rect)) &&
-      !sb175Holes.some(columnKeepOut),
+      !sb175Counterbores.some(columnKeepOut),
     'the SB175 runs into a post, a side panel or a column (sb175BodyW, sb175EdgeMargin)',
   );
   // Its nose out past the panel's groove, and the housing behind it.
@@ -790,11 +827,29 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     g.sb175BodyH < g.bmsBayHeight && (!rectsOverlap(sb175BodyRect, bmsRect) || g.bmsBayHeight - g.sb175BodyH >= g.bmsThickness),
     "the SB175's housing comes down onto the BMS (raise bmsBayHeight, or bring the SB175 forward with sb175EdgeMargin)",
   );
+  check(
+    g.sb175CounterboreDepth >= SB175_WASHER.t + isoScrew(SB175_BOLT_D).headHeight && g.sb175CounterboreDepth < t,
+    "the SB175's bolts' heads stand out of the top plate, or their counterbores go through it (sb175CounterboreDepth)",
+  );
+  /** How far into the top plate each of its bolts' heads seats, on its washer. */
+  const sb175HeadSeat = g.sb175CounterboreDepth - SB175_WASHER.t;
   /**
-   * Each of its bolts under the head, at least and at most: a washer and the top plate, then down
-   * to its nut's seat in the housing and two threads past it, short of the housing's underside.
+   * Each of its bolts under the head, at least and at most: what the counterbore leaves of the top
+   * plate, then down through the housing, the washer and the nut under its web and two threads past
+   * them; and short of the BMS, or of the middle plate if the housing is not over it.
    */
-  const sb175BoltLen: [number, number] = [M6_WASHER_T + t + sb175NutSeat + 2 * isoScrew(6).pitch, M6_WASHER_T + t + g.sb175BodyH];
+  const sb175BoltLen: [number, number] = [
+    t - sb175HeadSeat + sb175NutSeat(sb175) + SB175_WASHER.t + isoNut(SB175_BOLT_D).thickness + 2 * isoScrew(SB175_BOLT_D).pitch,
+    t - sb175HeadSeat + g.bmsBayHeight - (rectsOverlap(sb175BodyRect, bmsRect) ? g.bmsThickness : 0),
+  ];
+  check(
+    g.sb175BoltLength >= sb175BoltLen[0],
+    "the SB175's bolts stop short of two threads past their nuts under the housing (sb175BoltLength, sb175CounterboreDepth, sb175WebInset)",
+  );
+  check(
+    g.sb175BoltLength <= sb175BoltLen[1],
+    "the SB175's bolts come down onto the BMS (sb175BoltLength, sb175CounterboreDepth, bmsBayHeight)",
+  );
 
   // --- the lettering, on the end panels at the SB175's end (./lettering.ts) --------------------
 
@@ -1068,14 +1123,18 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the column hardware --------------------------------------------------------------------
 
-  /** How far into its plate a column bolt's head seats: where the counterbore's full width stops, on its bridging layers. */
-  const headSeat = p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight;
+  /**
+   * How far into its plate each column bolt's head seats, the bottom plate's, then the top's: where
+   * the counterbore's full width stops, on the bridging layers in the bottom plate, whose
+   * counterbores print face down.
+   */
+  const headSeats = [p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight, p.counterboreDepth] as const;
   /** The column, head seat to head seat: what the two bolts share. */
-  const columnRun = boxHeight - 2 * headSeat;
+  const columnRun = boxHeight - headSeats[0] - headSeats[1];
   /** The least each bolt threads into the joiner: a nut's thickness, as strong as the bolt. */
   const joinerThread = isoNut(p.boltDiameter).thickness;
   /** The bolts' tips: the bottom plate's bolt's, the top plate's. */
-  const boltTips = [headSeat + g.columnBoltLength, boxHeight - headSeat - g.bmsColumnBoltLength] as const;
+  const boltTips = [headSeats[0] + g.columnBoltLength, boxHeight - headSeats[1] - g.bmsColumnBoltLength] as const;
   const L = g.joinerLength;
   check(L > 0 && L <= topZ - t, 'joinerLength must be positive and fit in the column, bottom plate to top plate');
   check(
@@ -1143,13 +1202,13 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const theCap = () => cached('end-plate-cap', () => endPlateCap(g, pd));
   const theCassette = () => cached('cassette', () => cassette(g, pd));
 
-  /** The bottom plate: the stock plate (round counterbores underneath), and the pack pocket in its top face. */
+  /** The bottom plate: the stock plate (round counterbores underneath, their roofs bridged), and the pack pocket in its top face. */
   const bottomPlate = (): ValidSolid => cached('bottom-plate', () => cutTools(frame.plate('bottom'), [pocket(bottomPocket, t - g.packPocketDepth)]));
 
   /**
-   * The middle plate: the frame's middle plate (grooved both faces), its column holes cut hex
-   * for the joiners to pass, the pack pocket in its underside, the BMS's mounting holes and its
-   * cable holes. Print it turned over, pocket up.
+   * The middle plate, as it sits in the box: the frame's middle plate (grooved both faces), its
+   * column holes cut hex for the joiners to pass, the pack pocket in its underside, the BMS's
+   * mounting holes and its cable holes.
    */
   const middlePlate = (): ValidSolid =>
     cached('middle-plate', () =>
@@ -1161,8 +1220,18 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       ]),
     );
 
-  /** The top plate: the stock plate (round counterbores on top), and the SB175's mounting holes. */
-  const topPlate = (): ValidSolid => cached('top-plate', () => cutTools(frame.plate('top'), sb175Holes.flatMap(drill)));
+  /** The middle plate as it prints: turned over side to side, its pocket up. */
+  const printedMiddlePlate = (): ValidSolid =>
+    cached('middle-plate:printed', () => translate(rotate(middlePlate(), 180, { axis: [0, 1, 0] }), [W, 0, t]));
+
+  /** The top plate: the stock plate (round counterbores on top), and the SB175's mounting holes, counterbored on top too. */
+  const topPlate = (): ValidSolid =>
+    cached('top-plate', () =>
+      cutTools(frame.plate('top'), [
+        ...sb175Holes.flatMap(drill),
+        ...sb175Counterbores.map((h) => cylinder(h.d / 2, g.sb175CounterboreDepth + EPS, { at: [...h.at, t - g.sb175CounterboreDepth] })),
+      ]),
+    );
 
   /** A placement of each kind: a corner post, a mid-span post. */
   const placementOf = (kind: Placement['kind']) => {
@@ -1368,6 +1437,19 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     });
   /** The SB175's housing hung under the top plate, its nose out through the BMS bay's end panel. */
   const theSb175 = () => cached('sb175', () => at(sb175Housing(sb175), [centreX, sb175Y, topZ - g.sb175BodyH]));
+  /** What bolts it there: each hole's bolt, its head in its counterbore on a washer, and the nut on its washer under the housing's web. */
+  const sb175Hardware = (): BatteryBoxPart[] =>
+    cached('sb175-hardware', () => {
+      const bolt = capBolt(SB175_BOLT_D, isoScrew(SB175_BOLT_D), g.sb175BoltLength, true);
+      const washer = cutTools(cylinder(SB175_WASHER.d / 2, SB175_WASHER.t), [cylinder(SB175_BOLT_D / 2, SB175_WASHER.t + 2, { at: [0, 0, -1] })]);
+      const nut = rotate(hexNut(SB175_BOLT_D), 180, { axis: [1, 0, 0] });
+      const seat = boxHeight - sb175HeadSeat;
+      return sb175Holes.flatMap(({ at: [x, y] }, i): BatteryBoxPart[] => [
+        { name: `sb175-bolt-${i}`, kind: 'fastener', shape: at(bolt, [x, y, seat]) },
+        { name: `sb175-washer-${i}`, kind: 'fastener', shape: at(washer, [x, y, seat - SB175_WASHER.t]) },
+        { name: `sb175-nut-${i}`, kind: 'fastener', shape: at(nut, [x, y, topZ - sb175NutSeat(sb175)]) },
+      ]);
+    });
   /** The Bluetooth adapter and its plug in their cup, its face on the panel; and the cap screwed down onto its back. */
   const theBtAdapter = () => cached('bt-adapter', () => btPlace(btAdapter(bt)));
   const btCapFitted = () => cached('bt-cap-fitted', () => btPlace(btCap(bt)));
@@ -1425,9 +1507,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const nut = (turn: number) => cached(`joiner:${turn}`, () => joiner(p.boltDiameter, p.joinerAcrossFlats, L, turn));
     const part = (name: string, shape: Shape3D, place: [number, number, number]): BatteryBoxPart => ({ name, kind: 'fastener', shape: at(shape, place) });
     return columns.flatMap(({ x, y, turn }, i) => [
-      part(`column-bolt-${i}`, bolt(false), [x, y, headSeat]),
+      part(`column-bolt-${i}`, bolt(false), [x, y, headSeats[0]]),
       part(`joiner-${i}`, nut(turn), [x, y, joinerZ + joinerLevel * gap]),
-      part(`bms-column-bolt-${i}`, bolt(true), [x, y, boxHeight - headSeat + 4 * gap]),
+      part(`bms-column-bolt-${i}`, bolt(true), [x, y, boxHeight - headSeats[1] + 4 * gap]),
     ]);
   };
   /**
@@ -1441,7 +1523,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   /**
    * The box with everything in it: the column hardware, the pack seated in its pocket (it stays
    * seated when the stack is spread) with the fuse in its holder on it, the BMS on the middle plate
-   * with the heavy cables, and the SB175 under the top plate, each riding with its plate. `panelOut`, when given, adds the
+   * with the heavy cables, and the SB175 bolted under the top plate, each riding with its plate. `panelOut`, when given, adds the
    * panels, each slid that far out, then their lettering with them, and the Bluetooth adapter
    * with its, its cap left a gap back.
    */
@@ -1454,6 +1536,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     { name: 'bms', kind: 'device', shape: at(theBms(), [0, 0, 2 * gap]) },
     ...cables().map((part) => ({ ...part, shape: at(part.shape, [0, 0, 2 * gap]) })),
     { name: 'sb175', kind: 'device', shape: at(theSb175(), [0, 0, 4 * gap]) },
+    ...sb175Hardware().map((part) => ({ ...part, shape: at(part.shape, [0, 0, 4 * gap]) })),
     ...(panelOut === undefined
       ? []
       : [
@@ -1519,9 +1602,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'middle-plate',
         qty: 1,
-        note: 'the pack pocket underneath, a hex hole at each column for its joiner, the BMS mounting and cable holes — print it turned over, pocket up',
+        note: 'the pack pocket underneath, a hex hole at each column for its joiner, the BMS mounting and cable holes — print it as modelled, turned over from how it sits, pocket up',
       },
-      { part: 'top-plate', qty: 1, note: "the column heads counterbored on top, the SB175's mounting holes" },
+      { part: 'top-plate', qty: 1, note: "the column heads counterbored on top, and the SB175's mounting holes" },
       { part: 'post', qty: nCorner, note: 'rounded corner post of the pack bay, grooved for its panels' },
       { part: 'mid-post', qty: nEdge, note: 'mid-span post of the pack bay, one each long side' },
       { part: 'bms-post', qty: nCorner, note: "the corner post again, at the BMS bay's height" },
@@ -1676,8 +1759,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'sb175-bolt',
         qty: sb175Holes.length,
-        note: `${M6} bolt and washer, down through the top plate into a nut in the SB175's hex pocket: ${mm(sb175BoltLen[0])} to ${mm(sb175BoltLen[1])} under the head, through the nut and short of the housing's underside`,
-        length: sb175BoltLen[0],
+        note: `M${SB175_BOLT_D} cap screw, ${mm(g.sb175BoltLength)} under the head, with a nut and two washers: down through the top plate, its head on a washer in its counterbore, and through the SB175, the nut and a washer under the housing against its web, not in its hex pocket, which the bolt would draw it out of — any from ${mm(sb175BoltLen[0])} to ${mm(sb175BoltLen[1])} passes the nut and stops short of the BMS; done up before the top plate goes on`,
+        length: g.sb175BoltLength,
       },
       {
         part: 'sb175-plus-cable',
@@ -1727,6 +1810,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     sb175Rect,
     sb175BodyRect,
     sb175Holes,
+    /** Their counterbores in the top plate, how far into it each bolt's head seats, and the least and the most each bolt may be. */
+    sb175Counterbores,
+    sb175HeadSeat,
     sb175BoltLen,
     /** The Bluetooth adapter's holder: its specification and layout, its origin in the box, and its cup in plan and height. */
     btSpec: bt,
@@ -1744,7 +1830,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     grabRects,
     /** Each column's axis and its hex channel's turn, how far into its plate each bolt's head seats, and where the joiner lands. */
     columns,
-    headSeat,
+    headSeats,
     joinerZ,
     // the parts
     endPlate: theEndPlate,
@@ -1752,7 +1838,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     endPlateCap: () => cached('end-plate-cap:printed', () => capPrinted(theCap())),
     cassette: () => cached('cassette:printed', () => cassettePrinted(theCassette())),
     bottomPlate,
-    middlePlate,
+    middlePlate: printedMiddlePlate,
     topPlate,
     post: () => printedPost('corner', packBayHeight),
     midPost: () => printedPost('edge', packBayHeight),
@@ -1774,6 +1860,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     seatedPack,
     theBms,
     theSb175,
+    sb175Hardware,
     theBtAdapter,
     btCapFitted,
     btPlace,
