@@ -1,7 +1,9 @@
 /**
- * The top plate, as it prints: the stock plate, its column heads counterbored in its top
- * face, and the two holes the SB175 hangs from under it, counterbored there too for its bolts'
- * heads. Print it as modelled. See ../src/battery-box.ts.
+ * The top plate, as it prints, turned over from how it sits: the stock plate, the posts' rebates
+ * in its underside, up here, its column heads counterbored in its top face, and the two holes the
+ * SB175 hangs from under it, counterbored there too for its bolts' heads, each counterbore's roof
+ * stepped in over bridging layers. Print it as modelled, counterbores on the bed. See
+ * ../src/battery-box.ts.
  */
 import { batteryBox } from '../src/battery-box.js';
 import { volumes } from '../src/volumes.js';

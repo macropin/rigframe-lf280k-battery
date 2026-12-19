@@ -9,7 +9,7 @@
  * the hand slot within the head band, and in the cassette that its sleeves clear its foot, each
  * other and its lips.
  */
-import { chamferedSlabVolume, type Rect, type Vec2 } from 'rigframe';
+import { chamferedSlabVolume, type Placement, type Rect, type Vec2 } from 'rigframe';
 
 import type { BatteryBox } from './battery-box.js';
 import { btLayout, type BtSpec } from './bluetooth.js';
@@ -118,6 +118,39 @@ export function btCapVolume(s: BtSpec): number {
 /** The area inside a polygon, by its corners. */
 const polygon = (q: readonly Vec2[]) =>
   Math.abs(q.reduce((sum, [x, y], i) => sum + x * q[(i + 1) % q.length]![1] - q[(i + 1) % q.length]![0] * y, 0)) / 2;
+
+/** A convex polygon's part inside rect `q`. */
+function clip(corners: readonly Vec2[], q: Rect): Vec2[] {
+  // Inside each side of the rect in turn: how far a corner is past it.
+  const sides: ((c: Vec2) => number)[] = [(c) => c[0] - q[0], (c) => c[1] - q[1], (c) => q[2] - c[0], (c) => q[3] - c[1]];
+  return sides.reduce<readonly Vec2[]>(
+    (poly, side) =>
+      poly.flatMap((a, i): Vec2[] => {
+        const c = poly[(i + 1) % poly.length]!;
+        const [u, v] = [side(a), side(c)];
+        const cross: Vec2[] = u * v < 0 ? [[a[0] + ((c[0] - a[0]) * u) / (u - v), a[1] + ((c[1] - a[1]) * u) / (u - v)]] : [];
+        return u >= 0 ? [a, ...cross] : cross;
+      }),
+    corners,
+  ) as Vec2[];
+}
+
+/**
+ * A post's rebate in plan, inside the plate, its corner at the plate's own left square: the post's
+ * footprint, `s` square, grown by `fit`, and for a corner post its inner corner's chamfer `ch`
+ * moved out by the same, mitred.
+ */
+function rebatePlan(pl: Placement, s: number, ch: number, fit: number, w: number, d: number): Vec2[] {
+  if (pl.kind !== 'corner') {
+    const [x, y] = [(s * pl.spanX) / 2 + fit, (s * pl.spanY) / 2 + fit];
+    return clip([[pl.x - x, pl.y - y], [pl.x + x, pl.y - y], [pl.x + x, pl.y + y], [pl.x - x, pl.y + y]], [0, 0, w, d]);
+  }
+  // From its corner of the plate, in along both edges.
+  const a = s + fit;
+  const k = s - ch + fit * (Math.SQRT2 - 1);
+  const [x, y] = [pl.x < w / 2 ? (u: number) => u : (u: number) => w - u, pl.y < d / 2 ? (v: number) => v : (v: number) => d - v];
+  return ([[0, 0], [a, 0], [a, k], [k, a], [0, a]] as Vec2[]).map(([u, v]): Vec2 => [x(u), y(v)]);
+}
 
 /**
  * The fuse holder (./fuse.ts): its plan run its height, less what is inside its walls over its
@@ -246,8 +279,10 @@ export function volumes(b: BatteryBox) {
   const [onTop, onBottom] = [Number(p.plateChamferTop) * underPosts, Number(p.plateChamferBottom) * underPosts];
   const nCol = frame.fastenerCenters.length;
   const hole = circle(frame.dims.boltHoleD) * t;
-  // The bottom plate's counterbores print face down, so only they are bridged.
-  const cbore = (layers: number) => counterboreVolume(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth, layers, p.bridgeLayerHeight);
+  // Both outer plates' counterbores print face down, so they are bridged.
+  const bridging = p.bridgeLayers * p.bridgeLayerHeight;
+  const cbore = (d: number, holeD: number, depth: number) => counterboreVolume(d, holeD, depth, p.bridgeLayers, p.bridgeLayerHeight);
+  const columnCbore = cbore(p.counterboreDiameter, frame.dims.boltHoleD, p.counterboreDepth);
   const grooves = frame.wallRects.reduce((sum, r) => sum + area(r), 0) * p.panelGrooveDepth;
   // Each pocket's two slots and the channel between them.
   const pocketOf = (slots: readonly Rect[], channel: Rect) => [...slots, channel].reduce((sum, r) => sum + area(r), 0) * g.packPocketDepth;
@@ -255,23 +290,48 @@ export function volumes(b: BatteryBox) {
   const pocket = pocketOf(b.slotRects, b.channelRect);
   // A hole through the middle plate opens into the pocket, so it runs only the plate left over it.
   const overPocket = t - g.packPocketDepth;
-  const bottomPlate = slab + onTop - nCol * (hole + cbore(p.bridgeLayers)) - grooves - bottomPocket;
+  // The posts' rebates in a face, beyond what its other cuts there take: each its post's outline
+  // grown by the fit, inside the plate, less the bore at its column, the grooves and the pocket's
+  // rects across it, all deeper; and less the edge's chamfer where the fit stands past the post.
+  const { postRebateDepth: rd, postRebateClearance: fit } = p;
+  const bevel = rd < ch ? rd * (ch - rd / 2) : (ch * ch) / 2;
+  const rebates = (on: boolean, chamfered: boolean, boreArea: number, cuts: readonly Rect[]) =>
+    !on
+      ? 0
+      : frame.placements.reduce((sum, pl) => {
+          const plan = rebatePlan(pl, s, p.cornerInnerChamfer, fit, p.boxWidth, p.boxDepth);
+          const open = cuts.reduce((a, q) => a + polygon(clip(plan, q)), 0);
+          const rounded = pl.kind === 'corner' ? (1 - Math.PI / 4) * round ** 2 : 0;
+          return sum + rd * (polygon(plan) - rounded - boreArea - open) - 2 * fit * Number(chamfered) * bevel;
+        }, 0);
+  const { rebateBase, rebateTip } = frame.flags;
+  const [boltHole, joinerHole] = [circle(frame.dims.boltHoleD), hex(frame.dims.joinerHexAf)];
+  const bottomPlate =
+    slab +
+    onTop -
+    nCol * (hole + columnCbore) -
+    grooves -
+    bottomPocket -
+    rebates(rebateBase, p.plateChamferTop, boltHole, [...frame.wallRects, ...b.bottomPocket.slots, b.bottomPocket.channel]);
   const middlePlate =
     slab +
     onTop +
     onBottom -
-    nCol * hex(frame.dims.joinerHexAf) * t -
+    nCol * joinerHole * t -
     2 * grooves -
     pocket -
+    // In its underside only: its top face prints on the bed.
+    rebates(rebateTip, p.plateChamferBottom, joinerHole, [...frame.wallRects, ...b.slotRects, b.channelRect]) -
     [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0) -
     b.bmsBoltHoles.reduce((sum, h) => sum + (hex(b.bmsNutPocketAf) - circle(h.d)) * g.bmsNutPocketDepth, 0);
   const topPlate =
     slab +
     onBottom -
-    nCol * (hole + cbore(0)) -
+    nCol * (hole + columnCbore) -
     grooves -
+    rebates(rebateTip, p.plateChamferBottom, boltHole, frame.wallRects) -
     b.sb175Holes.reduce((sum, h) => sum + circle(h.d) * t, 0) -
-    b.sb175Counterbores.reduce((sum, h, i) => sum + (circle(h.d) - circle(b.sb175Holes[i]!.d)) * g.sb175CounterboreDepth, 0);
+    b.sb175Counterbores.reduce((sum, h, i) => sum + cbore(h.d, b.sb175Holes[i]!.d, g.sb175CounterboreDepth + bridging), 0);
 
   // --- the posts: a section run the part's height, less the joiner's hex cut, the grooves and the lip recesses ---
   const bore = hex(frame.dims.joinerHexAf);
@@ -282,8 +342,8 @@ export function volumes(b: BatteryBox) {
   };
   const cornerArea = s * s - p.cornerInnerChamfer ** 2 / 2 - (1 - Math.PI / 4) * frame.dims.cornerRound ** 2 - bore - grooveIn('corner');
   const edgeArea = s * s - bore - grooveIn('edge');
-  const post = (h: number) => cornerArea * frame.postPartHeight(true, h);
-  const midPost = (h: number) => edgeArea * frame.postPartHeight(false, h);
+  const post = (bay: 0 | 1) => cornerArea * b.postLength('corner', bay);
+  const midPost = (bay: 0 | 1) => edgeArea * b.postLength('edge', bay);
 
   // --- the panels: a sheet each, and its two lips; the BMS bay's side panels their hand grabs ---
   const box = ([x, y, z]: readonly [number, number, number]) => x * y * z;
@@ -306,10 +366,10 @@ export function volumes(b: BatteryBox) {
     bottomPlate,
     middlePlate,
     topPlate,
-    post: post(b.packBayHeight),
-    midPost: midPost(b.packBayHeight),
-    bmsPost: post(g.bmsBayHeight),
-    bmsMidPost: midPost(g.bmsBayHeight),
+    post: post(0),
+    midPost: midPost(0),
+    bmsPost: post(1),
+    bmsMidPost: midPost(1),
     packEndPanel: panel(0, true),
     // The lettered panels less their lettering's pocket, and the lettering that fills it: its
     // outlines' area (./typeset.ts, measured apart from the kernel) run letteringDepth. Asked for

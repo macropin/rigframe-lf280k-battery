@@ -10,12 +10,14 @@
  *     the step to the channel, and the cassettes off the channel's sides, probed from both sides;
  *   - either end plates: a pack of aluminium ones, flat or machined, seats in the printed
  *     pack's box as it does, on the same rods;
- *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post
- *     seats on its plates without fouling them, on the plate's full face out to its edge,
+ *   - the columns: a bolt of the nominal diameter runs clean up every one, and every post's
+ *     ends seat in rebates in the plates, but for the BMS bay's posts' feet, on the middle
+ *     plate's top face: each on its whole section out to the plate's edge, held by the fit,
  *     the edge chamfer kept between the posts and on the outer faces, probed from both sides;
- *   - the plates, as they print: the middle one turned over, its pocket up, so that all that
- *     faces down off the bed is the panel grooves' narrow roofs, and the bottom plate's
- *     counterbores', stepped in over bridging layers, the bolts' heads flush under them;
+ *   - the plates, as they print: the middle and the top ones turned over, their rebates up, so
+ *     that all that faces down off the bed is the middle plate's panel grooves' narrow roofs,
+ *     and the outer plates' counterbores', stepped in over bridging layers, the bolts' heads
+ *     flush under them;
  *     each column's two bolts are as long as the bill of materials has them, their tips apart
  *     and each a nut's thickness into the joiner between them; the joiner passes the whole
  *     column, up the posts' hex cuts and through the middle plate's hex hole; and none of it
@@ -295,37 +297,99 @@ describe('the columns', () => {
     for (const part of frameParts) empty(shared(part.shape, rods), `a column bolt into ${part.name}`);
   });
 
-  test('every post stands on one plate and meets the next, fouling neither', () => {
+  test('every post reaches from one plate into the next, fouling neither: its ends postRebateDepth into them, but the BMS bay’s posts’ feet, which stand on the middle plate', () => {
+    const rd = p.postRebateDepth;
     for (const post of posts) {
       for (const plate of plates) empty(shared(post.shape, plate.shape), `${post.name} into ${plate.name}`);
       const z = getBounds(post.shape);
-      const [z0, z1] = post.name.startsWith('post-0-') ? [t, b.midZ] : [b.bmsFloorZ, b.topZ];
+      const [z0, z1] = post.name.startsWith('post-0-') ? [t - rd, b.midZ + rd] : [b.bmsFloorZ, b.topZ + rd];
       near(z.zMin, z0);
       near(z.zMax, z1);
     }
+    for (const bay of [0, 1] as const) for (const kind of ['corner', 'edge'] as const) near(b.postLength(kind, bay), b.bayHeights[bay] + (bay === 0 ? 2 : 1) * rd);
   });
 
-  test('every post seats on its plate out to the edge: the chamfer left off under it, kept between the posts and on the outer faces', () => {
+  test('every post seats on the plates over its whole section, at both its ends, out to the plates’ edges', () => {
+    const [bottom, middle, top] = plates.map((part) => part.shape);
+    for (const post of posts) {
+      const low = post.name.startsWith('post-0-');
+      const q = getBounds(post.shape);
+      const section = vol(post.shape) / (q.zMax - q.zMin);
+      // Pressed on into a plate by a hair, it meets all of its section: no groove, hole or chamfer under it but its own.
+      const hair = 0.05;
+      near(shared(translate(post.shape, [0, 0, -hair]), low ? bottom! : middle!) / hair, section, 1e-4);
+      near(shared(translate(post.shape, [0, 0, hair]), low ? middle! : top!) / hair, section, 1e-4);
+    }
+  });
+
+  test('each rebate holds its post by postRebateClearance, in from the plates’ edges and along them, probed from both sides', () => {
+    const fit = p.postRebateClearance;
+    b.frame.placements.forEach((pl, i) => {
+      // Its outer faces are flush with the plates' edges, where its rebate is open.
+      const inX = Math.sign(W / 2 - pl.x);
+      const ways = pl.kind === 'corner' ? [[inX, 0], [0, Math.sign(D / 2 - pl.y)]] : [[inX, 0], [0, 1], [0, -1]];
+      for (const bay of [0, 1] as const) {
+        const post = posts.find((q) => q.name === `post-${bay}-${i}`)!;
+        // The plates it is rebated in: the BMS bay's posts' feet stand on the middle plate's face.
+        for (const plate of bay === 0 ? plates.slice(0, 2) : plates.slice(2)) {
+          for (const [dx, dy] of ways) {
+            const slid = (k: number) => shared(translate(post.shape, [dx! * k, dy! * k, 0]), plate.shape);
+            empty(slid(fit - 0.02), `${post.name} slid ${dx}, ${dy} in ${plate.name}`);
+            assert.ok(slid(fit + 0.02) > EMPTY, `${post.name} slid ${dx}, ${dy} is not held by ${plate.name}`);
+          }
+        }
+      }
+    });
+  });
+
+  test('the middle plate is not rebated on top, where it prints on the bed', () => {
+    const middle = plates[1]!.shape;
+    const [s, h] = [p.postSize, p.postRebateDepth];
+    for (const pl of b.frame.placements) {
+      // A corner of each post's foot, clear of its grooves, its bore and its round: whole plate under it.
+      const [dx, dy] = [Math.sign(W / 2 - pl.x), pl.kind === 'corner' ? Math.sign(D / 2 - pl.y) : 1];
+      const [x, y] = [pl.x + dx * (s / 2 - 1.5), pl.kind === 'corner' ? pl.y - dy * 2 : pl.y];
+      const probe = cylinder(1, h, { at: [x, y, b.bmsFloorZ - h] });
+      near(shared(probe, middle), vol(probe));
+    }
+  });
+
+  test('the plates’ edge is square under every post: the chamfer left off under its foot, or its rebate as deep; kept between the posts and on the outer faces', () => {
     const half = p.plateEdgeChamfer / 2;
+    const rd = p.postRebateDepth;
     const [s, r] = [p.postSize, p.plateCornerRadius];
     // A probe the chamfer's own size in the edge, its inner corner on the chamfer's facet:
-    // empty where the edge is chamfered, the whole probe where it is square.
+    // empty where the edge is chamfered or rebated, the whole probe where it is square.
     const front = (x0: number, x1: number, z: number) => boxBetween(x0, 0, z, x1, half, z + half);
     const side = (y0: number, y1: number, z: number) => boxBetween(0, y0, z, half, y1, z + half);
     const mid = b.frame.placements.find((pl) => pl.kind === 'edge' && pl.x < W / 2)!.y;
-    for (const [name, plate, square] of [
-      ['bottom', b.bottomPlate(), [t - half]],
-      ['middle', b.middlePlate(), [0, t - half]],
-      ['top', b.topPlate(), [0]],
+    // Each plate as it sits, at z = 0: where its edge is square under a post, and where not.
+    for (const [i, square, cut] of [
+      [0, [t - rd - half], [0, t - half]],
+      [1, [rd, t - half], [0]],
+      [2, [rd], [0, t - half]],
     ] as const) {
-      for (const z of [0, t - half]) {
-        const at = `the ${name} plate's ${z === 0 ? 'underside' : 'top'}`;
+      const { name, shape } = plates[i]!;
+      const plate = translate(shape, [0, 0, -[0, b.midZ, b.topZ][i]!]);
+      for (const z of [...square, ...cut]) {
         const full = (square as readonly number[]).includes(z);
         // Under a corner post, past the plate's round, and under a mid-span post.
         near(shared(plate, front(r, s, z)), full ? (s - r) * half * half : 0);
         near(shared(plate, side(mid - s / 2, mid + s / 2, z)), full ? s * half * half : 0);
-        empty(shared(plate, front(s, W - s, z)), `the edge between the posts on ${at}`);
       }
+      for (const z of [0, t - half]) empty(shared(plate, front(s + 1, W - s - 1, z)), `the edge between the posts on ${name} at ${z}`);
+    }
+  });
+
+  test('rebates only the ends postRebate says, the BMS bay’s posts’ feet never', () => {
+    const rd = p.postRebateDepth;
+    for (const [postRebate, pack, bms] of [['none', 0, 0], ['bottom', 1, 0], ['top', 1, 1], ['both', 2, 1]] as const) {
+      const box = design({}, { postRebate });
+      for (const kind of ['corner', 'edge'] as const) {
+        near(box.postLength(kind, 0), box.packBayHeight + pack * rd);
+        near(box.postLength(kind, 1), g.bmsBayHeight + bms * rd);
+      }
+      near(box.boxHeight, b.boxHeight);
     }
   });
 
@@ -370,8 +434,8 @@ describe('the column hardware', () => {
 
   test('fitted, each bolt’s head seats in its counterbore, the bolts’ tips apart, each a nut’s thickness into the joiner centred between them', () => {
     for (const [bolt, nut, top] of columnsAt(0)) {
-      near(bolt!.zMin, b.headSeats[0] - k);
-      near(top!.zMax, b.boxHeight - b.headSeats[1] + k);
+      near(bolt!.zMin, b.headSeat - k);
+      near(top!.zMax, b.boxHeight - b.headSeat + k);
       assert.ok(bolt!.zMin >= -1e-9 && top!.zMax <= b.boxHeight + 1e-9, 'a bolt’s head stands out of its plate');
       assert.ok(bolt!.zMax <= top!.zMin, 'the bolts’ tips meet');
       assert.ok(bolt!.zMax - nut!.zMin >= thread && nut!.zMax - top!.zMin >= thread, 'a bolt short of a nut’s thickness into the joiner');
@@ -393,7 +457,7 @@ describe('the column hardware', () => {
   test('exploded, each bolt rides home in its plate, its shank on up the column, and the joiner with what its middle lands in', () => {
     const gap = p.explodeGap;
     // As built, the joiner lands in the pack bay's posts; with the bottom plate's bolt longer, in the middle plate.
-    const across = design({ columnBoltLength: b.midZ + t / 2 - b.headSeats[0], bmsColumnBoltLength: b.boxHeight - b.midZ - t / 2 - b.headSeats[1] - 2 });
+    const across = design({ columnBoltLength: b.midZ + t / 2 - b.headSeat, bmsColumnBoltLength: b.boxHeight - b.midZ - t / 2 - b.headSeat - 2 });
     for (const [box, level] of [[b, 1], [across, 2]] as const) {
       assert.equal(levelAt(box.joinerZ + L / 2, box), level);
       const [still, spread] = [columnsAt(0, box), columnsAt(gap, box)];
@@ -412,59 +476,61 @@ describe('the plates as they print', () => {
   const [cbore, hole, lh] = [p.counterboreDiameter, b.frame.dims.boltHoleD, p.bridgeLayerHeight];
   const circle = (d: number) => (Math.PI * d * d) / 4;
 
-  test('the middle plate is turned over, its pocket up: the plate in the box, its underside on top', () => {
-    const printed = b.middlePlate();
-    const sits = translate(plates.find((part) => part.name === 'middle-plate')!.shape, [0, 0, -b.midZ]);
-    const back = translate(rotate(printed, 180, { axis: [0, 1, 0] }), [W, 0, t]);
-    near(shared(back, sits), vol(sits));
-    near(vol(printed), vol(sits));
-    // A layer in the pocket's depth: open at the top, whole under its floor but for the holes.
+  test('the middle and the top plates are turned over, their rebates up: the plates in the box, their undersides on top', () => {
+    for (const [i, printed, z] of [[1, b.middlePlate(), b.midZ], [2, b.topPlate(), b.topZ]] as const) {
+      const sits = translate(plates[i]!.shape, [0, 0, -z]);
+      const back = translate(rotate(printed, 180, { axis: [0, 1, 0] }), [W, 0, t]);
+      near(shared(back, sits), vol(sits));
+      near(vol(printed), vol(sits));
+    }
+    // A layer in the middle plate's pocket's depth: open at the top, whole under its floor but for the holes.
     const [x0, y0, x1, y1] = b.channelRect;
-    const layer = (z: number) => shared(printed, boxBetween(W - x1, y0, z, W - x0, y1, z + 0.1));
+    const layer = (z: number) => shared(b.middlePlate(), boxBetween(W - x1, y0, z, W - x0, y1, z + 0.1));
     empty(layer(t - 0.2), "the pocket's channel, at the top");
     assert.ok(layer(0.1) > 0.8 * area([x0, y0, x1, y1]) * 0.1, "nothing under the pocket's floor");
   });
 
-  test("nothing in the middle and the top plates faces down off the bed but the panel grooves' roofs, which bridge their width", () => {
+  test("nothing in the middle plate faces down off the bed but the panel grooves' roofs, which bridge their width", () => {
     const width = Math.max(...b.frame.wallRects.map((r) => Math.min(r[2] - r[0], r[3] - r[1])));
     assert.ok(width <= 5, `a panel groove ${width} mm wide`);
-    for (const [name, plate] of [['middle', b.middlePlate()], ['top', b.topPlate()]] as const) {
-      const down = overhangs(plate);
-      assert.ok(Math.abs(down - grooves) < 1, `the ${name} plate: ${down} mm² faces down, the grooves ${grooves}`);
-    }
+    const down = overhangs(b.middlePlate());
+    assert.ok(Math.abs(down - grooves) < 1, `${down} mm² faces down, the grooves ${grooves}`);
   });
 
-  test("nor in the bottom plate but its counterbores' roofs, each stepped in over bridging layers to its hole", () => {
-    // From over its edge's chamfer up: that is at 45°, but round the corners its mesh's facets lean a hair past it.
-    const down = overhangs(unwrap(intersect(b.bottomPlate(), boxBetween(0, 0, p.plateEdgeChamfer, W, D, t))));
-    const roofs = b.frame.fastenerCenters.length * (circle(cbore) - circle(hole));
-    assert.ok(Math.abs(down - roofs) < 1, `${down} mm² faces down, the counterbores' roofs ${roofs}`);
+  test("nor in the bottom and the top plates but their counterbores' roofs, each stepped in over bridging layers to its hole", () => {
     assert.ok(p.bridgeLayers >= 2, 'too few bridging layers to reach round a hole');
-    const plate = b.bottomPlate();
-    for (const [x, y] of b.frame.fastenerCenters) {
-      const layer = (z: number, h: number) => shared(cylinder(cbore / 2, h, { at: [x, y, z] }), plate);
-      // Its full width, up to where the head seats; then each layer open a little less, down to the hole.
-      empty(layer(0, b.headSeats[0]), `the counterbore at ${x}, ${y}`);
-      let last = circle(cbore);
-      for (let i = 0; i < p.bridgeLayers; i++) {
-        const open = circle(cbore) - layer(b.headSeats[0] + i * lh, lh) / lh;
-        near(open, stepArea(i, p.bridgeLayers, cbore, hole), 1e-4);
-        assert.ok(open < last && open > circle(hole), `bridging layer ${i} opens ${open} mm²`);
-        last = open;
+    // Each counterbore: where, as its plate prints, its diameter, its hole's, and how deep its seat is.
+    const columns = b.frame.fastenerCenters.map(([x, y]) => ({ x, y, d: cbore, holeD: hole, seat: b.headSeat }));
+    const sb175 = b.sb175Counterbores.map((h, i) => ({ x: h.at[0], y: h.at[1], d: h.d, holeD: b.sb175Holes[i]!.d, seat: g.sb175CounterboreDepth }));
+    for (const [name, plate, cbores] of [
+      ['bottom', b.bottomPlate(), columns],
+      ['top', b.topPlate(), [...columns, ...sb175].map((c) => ({ ...c, x: W - c.x }))],
+    ] as const) {
+      // From over its edge's chamfer up: that is at 45°, but round the corners its mesh's facets lean a hair past it.
+      const down = overhangs(unwrap(intersect(plate, boxBetween(0, 0, p.plateEdgeChamfer, W, D, t))));
+      const roofs = cbores.reduce((sum, c) => sum + circle(c.d) - circle(c.holeD), 0);
+      assert.ok(Math.abs(down - roofs) < 1, `the ${name} plate: ${down} mm² faces down, the counterbores' roofs ${roofs}`);
+      for (const { x, y, d, holeD, seat } of cbores) {
+        const layer = (z: number, h: number) => shared(cylinder(d / 2, h, { at: [x, y, z] }), plate);
+        // Its full width, up to its seat; then each layer open a little less, down to the hole.
+        empty(layer(0, seat), `the ${name} plate's counterbore at ${x}, ${y}`);
+        let last = circle(d);
+        for (let i = 0; i < p.bridgeLayers; i++) {
+          const open = circle(d) - layer(seat + i * lh, lh) / lh;
+          near(open, stepArea(i, p.bridgeLayers, d, holeD), 1e-4);
+          assert.ok(open < last && open > circle(holeD), `bridging layer ${i} opens ${open} mm²`);
+          last = open;
+        }
+        near(layer(seat + p.bridgeLayers * lh, 1), circle(d) - circle(holeD), 1e-4);
       }
-      near(layer(p.counterboreDepth, 1), circle(cbore) - circle(hole), 1e-4);
     }
   });
 
-  test('the bolts’ heads stay flush in the bottom plate whatever bridges its counterbores, and the top plate’s are plain', () => {
-    const k = isoScrew(p.boltDiameter).headHeight;
+  test('the column bolts’ heads stay flush, and the SB175’s bolts’ where they are, whatever bridges their counterbores', () => {
     for (const [bridgeLayers, bridgeLayerHeight] of [[0, 0.2], [2, 0.2], [3, 0.28]] as const) {
       const box = design({}, { bridgeLayers, bridgeLayerHeight });
-      near(box.headSeats[0], k);
-      near(box.headSeats[1], k + bridgeLayers * bridgeLayerHeight);
-    }
-    for (const [x, y] of b.frame.fastenerCenters) {
-      empty(shared(cylinder(cbore / 2 - 0.01, p.counterboreDepth, { at: [x, y, t - p.counterboreDepth] }), b.topPlate()), `the top plate's counterbore at ${x}, ${y}`);
+      near(box.headSeat, isoScrew(p.boltDiameter).headHeight);
+      near(box.sb175HeadSeat, b.sb175HeadSeat);
     }
   });
 });
@@ -660,13 +726,15 @@ describe('what bolts to the plates', () => {
       const about = (r: number, z: number, height: number) => shared(cylinder(r, height, { at: [h.at[0], h.at[1], z] }), top);
       empty(about(h.d / 2 - 0.01, floor + 0.01, depth), `the counterbore at ${h.at}`);
       assert.ok(about(h.d / 2 + 0.1, floor + 0.01, depth) > EMPTY, `the counterbore at ${h.at} is wider than it is set`);
-      near(about(h.d / 2, b.topZ, t - depth), ((Math.PI * (h.d ** 2 - g.sb175HoleD ** 2)) / 4) * (t - depth), 1e-4);
+      // Past the layers that bridge to its hole, which the washer seats on.
+      const left = t - depth - p.bridgeLayers * p.bridgeLayerHeight;
+      near(about(h.d / 2, b.topZ + p.postRebateDepth, left - p.postRebateDepth), ((Math.PI * (h.d ** 2 - g.sb175HoleD ** 2)) / 4) * (left - p.postRebateDepth), 1e-4);
       const [bolt, under] = ['bolt', 'washer'].map((name) => b.sb175Hardware().find((part) => part.name === `sb175-${name}-${i}`)!.shape);
       assert.ok(getBounds(bolt!).zMax <= b.boxHeight, `the head at ${h.at} stands out of the top plate`);
       near(getBounds(bolt!).zMax, floor + washer.t + isoScrew(6).headHeight);
       near(getBounds(under!).zMin, floor);
-      // Drawn down, the washer bears on the plate all round its hole.
-      near(shared(translate(under!, [0, 0, -0.1]), top) / 0.1, (Math.PI * (washer.d ** 2 - g.sb175HoleD ** 2)) / 4, 1e-4);
+      // Drawn down, the washer bears on the first bridging layer, either side of its slot.
+      near(shared(translate(under!, [0, 0, -0.1]), top) / 0.1, (Math.PI * washer.d ** 2) / 4 - stepArea(0, p.bridgeLayers, washer.d, g.sb175HoleD), 1e-4);
     }
   });
 
@@ -1144,6 +1212,16 @@ describe('the Bluetooth adapter', () => {
 });
 
 describe('the printed parts', () => {
+  test('the plates and the posts are their closed forms whatever is rebated, as deep as the plates’ edge chamfer or not', () => {
+    for (const frame of [{ postRebate: 'none' }, { postRebate: 'bottom' }, { postRebate: 'top', postRebateDepth: 1 }, { postRebateDepth: 2.5, postRebateClearance: 0.35 }] as const) {
+      const box = design({}, frame);
+      const v = volumes(box);
+      for (const part of ['bottomPlate', 'middlePlate', 'topPlate', 'post', 'midPost', 'bmsPost', 'bmsMidPost'] as const) {
+        assert.ok(Math.abs(vol(box[part]()) / v[part] - 1) < 1e-9, `${part}, ${JSON.stringify(frame)}: ${vol(box[part]())}, its closed form ${v[part]}`);
+      }
+    }
+  });
+
   test('are their closed forms, with either end plates: exactly, or a threaded one to its spline\'s tolerance', () => {
     const key = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
     // The Bluetooth adapter's cup and its cap: a thread's section is a spline through its profile.
@@ -1213,7 +1291,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['an SB175 web standing out past its lobes', { sb175WebInset: -1 }, /the SB175's housing is too small for its web and its two lobes/],
   ['an SB175 with no web', { sb175WebInset: 11 }, /the SB175's housing is too small for its web and its two lobes/],
   ["SB175 bolts' heads out of the top plate", { sb175CounterboreDepth: 7 }, /the SB175's bolts' heads stand out of the top plate, or their counterbores go through it/],
-  ['SB175 counterbores through the top plate', { sb175CounterboreDepth: 16 }, /the SB175's bolts' heads stand out of the top plate, or their counterbores go through it/],
+  ['SB175 counterbores through the top plate, bridging and all', { sb175CounterboreDepth: 15.7 }, /the SB175's bolts' heads stand out of the top plate, or their counterbores go through it/],
   ['SB175 bolts too short for their nuts', { sb175BoltLength: 35 }, /the SB175's bolts stop short of two threads past their nuts/],
   ['SB175 bolts too short for a flush web', { sb175WebInset: 0 }, /the SB175's bolts stop short of two threads past their nuts/],
   ['SB175 bolts too long', { sb175BoltLength: 45 }, /the SB175's bolts come down onto the BMS/],
@@ -1395,8 +1473,8 @@ describe('the bill of materials', () => {
     near(length('rod'), b.pack.rodLen);
     near(b.pack.rodLen, g.stackLenMax + 2 * b.pack.rodReach);
     // Each column, head seat to head seat: the bolts' tips apart, each a nut's thickness into the joiner.
-    // The heads seat where the counterbore's full width stops: the bottom plate's on its bridging layers.
-    const run = b.boxHeight - 2 * p.counterboreDepth + p.bridgeLayers * p.bridgeLayerHeight;
+    // The heads seat where the counterbores' full width stops, on their bridging layers.
+    const run = b.boxHeight - 2 * (p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight);
     const pair = length('column-bolt') + length('bms-column-bolt');
     const [shortest, longest] = [run - g.joinerLength + 2 * isoNut(p.boltDiameter).thickness, run];
     assert.ok(pair >= shortest && pair <= longest, `the column bolts are ${pair} together, outside ${shortest} to ${longest}`);

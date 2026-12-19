@@ -23,8 +23,11 @@
  * hex joiner (coupling nut) that floats in the column's hex channel: up the posts' hex
  * cuts and through the middle plate's hex hole. Rigframe stacks bays only on one tie rod
  * per column, so this is one frame of the pack bay's height, the BMS bay's posts stood
- * from it at their own height (the library's recipe for a second frame of the same
- * layout) and its middle plate taken from the frame's own specification.
+ * at their own height from a second frame of the same layout, and its middle plate taken
+ * from the frame's own specification.
+ *
+ * Each post's ends seat in rebates in the plates, but for the BMS bay's posts' feet. Each
+ * plate prints with its rebates up: the bottom plate as it sits, the other two turned over.
  *
  * `design(overrides)` builds the whole box from its parameters and checks every
  * placement first: a cut that would break into the frame, or a part that would not
@@ -50,6 +53,8 @@ import {
   lipBoxes,
   Outline,
   panelBoxes,
+  plate as rigframePlate,
+  platePocket,
   prism,
   rigframe,
   type BayPanel,
@@ -118,14 +123,18 @@ export const frameParams: FrameParams = {
   // Each a square block: the corner posts, beside the end plates, set the box's width, so a thin
   // post would free no room, and the box's own checks and closed forms take a square footprint.
   intermediatePostStyle: 'block',
+  // Each post's ends seated in rebates in the plates, cut to its own outline; but for the BMS bay's
+  // posts' feet, which stand on the middle plate's top face: it prints on the bed, where a rebate's
+  // roof would print over nothing.
+  postRebate: 'both',
   // A hex joiner (coupling nut) captured in each post, cap bolts in from both outer plates:
   // round head counterbores on the outer faces, no nut pockets.
   postFastening: 'joiner',
-  // The bottom plate prints with its counterbores on the bed: each one's roof steps in to its hole
+  // The outer plates print with their counterbores on the bed: each one's roof steps in to its hole
   // over this many print layers, each bridging the last, so none of it prints over nothing. The
   // counterbores are cut as much deeper, so the heads still sit flush.
   bridgeLayers: 2,
-  // The layer height the bottom plate is printed at.
+  // The layer height the outer plates are printed at.
   bridgeLayerHeight: 0.2,
   // A panel in every wall, seated in grooves in the posts and plates.
   panelSeatsInPosts: true,
@@ -248,8 +257,9 @@ export interface BatteryBoxParams extends PackParams {
   /** ⚠ Its bolts, M6 cap screws down through the top plate and through it into nuts under it: their length, under the head. */
   readonly sb175BoltLength: number;
   /**
-   * How deep the top plate is counterbored for their heads, each on a washer. Deeper than flush, so
-   * a stock length reaches through its nut; too deep, and it comes down onto the BMS.
+   * How deep the top plate is counterbored for their heads, each on a washer, to the washer's seat:
+   * the layers that bridge to its hole are past it. Deeper than flush, so a stock length reaches
+   * through its nut; too deep, and it comes down onto the BMS.
    */
   readonly sb175CounterboreDepth: number;
   /** Its mating face, back from the box's end: negative stands its nose out past it. Its nose passes out through the BMS bay's end panel. */
@@ -556,7 +566,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const chosen: FrameParams = { ...frameParams, ...frameOverrides };
   const base: FrameParams = {
     ...chosen,
-    // A column bolt's head, and the bridging layers it seats on in the bottom plate: flush there.
+    // A column bolt's head, and the bridging layers it seats on: flush.
     counterboreDepth:
       chosen.counterboreDepth ??
       isoScrew(chosen.boltDiameter ?? rigframeDefaults.boltDiameter).headHeight +
@@ -582,8 +592,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     'the busbars, their loops or the studs through them stand taller over the terminals than stackBusbarHeight, which the cables are routed over (stackBusbarThickness, stackBusbarLoopR, cellStudHeight)',
   );
 
-  const frame = rigframe({
-    ...base,
+  const size = {
     // The pack's end plates clear every post's x-range, corner and mid-span alike, so the
     // posts need no room along the depth: it is the pack's length and its margins.
     boxWidth: pd.epWidth + 2 * (s + g.postPackGap),
@@ -591,7 +600,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     boxDepth: pd.packLen + g.packMarginLow + g.packMarginHigh,
     // One bay: the pack's. The BMS bay stands on it.
     boxHeight: packBayHeight + 2 * t,
-  });
+  };
+  const frame = rigframe({ ...base, ...size });
+  // The BMS bay's posts are another frame's of the same layout, their feet not rebated: they stand
+  // on the middle plate's top face.
+  const bmsFrame = rigframe({ ...base, ...size, postRebate: frame.flags.rebateTip ? 'top' : 'none' });
+  const bayFrames = [frame, bmsFrame] as const;
   const p = frame.params;
   const [W, D] = [p.boxWidth, p.boxDepth];
 
@@ -859,8 +873,10 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     g.sb175BodyH < g.bmsBayHeight && (!rectsOverlap(sb175BodyRect, bmsRect) || g.bmsBayHeight - g.sb175BodyH >= g.bmsThickness),
     "the SB175's housing comes down onto the BMS (raise bmsBayHeight, or bring the SB175 forward with sb175EdgeMargin)",
   );
+  /** How much deeper each counterbore in the outer plates is than its seat: the layers that bridge to its hole. */
+  const bridging = p.bridgeLayers * p.bridgeLayerHeight;
   check(
-    g.sb175CounterboreDepth >= SB175_WASHER.t + isoScrew(SB175_BOLT_D).headHeight && g.sb175CounterboreDepth < t,
+    g.sb175CounterboreDepth >= SB175_WASHER.t + isoScrew(SB175_BOLT_D).headHeight && g.sb175CounterboreDepth + bridging < t,
     "the SB175's bolts' heads stand out of the top plate, or their counterbores go through it (sb175CounterboreDepth)",
   );
   /** How far into the top plate each of its bolts' heads seats, on its washer. */
@@ -1155,18 +1171,14 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   // --- the column hardware --------------------------------------------------------------------
 
-  /**
-   * How far into its plate each column bolt's head seats, the bottom plate's, then the top's: where
-   * the counterbore's full width stops, on the bridging layers in the bottom plate, whose
-   * counterbores print face down.
-   */
-  const headSeats = [p.counterboreDepth - p.bridgeLayers * p.bridgeLayerHeight, p.counterboreDepth] as const;
+  /** How far into its plate each column bolt's head seats: where the counterbore's full width stops, on its bridging layers. */
+  const headSeat = p.counterboreDepth - bridging;
   /** The column, head seat to head seat: what the two bolts share. */
-  const columnRun = boxHeight - headSeats[0] - headSeats[1];
+  const columnRun = boxHeight - 2 * headSeat;
   /** The least each bolt threads into the joiner: a nut's thickness, as strong as the bolt. */
   const joinerThread = isoNut(p.boltDiameter).thickness;
   /** The bolts' tips: the bottom plate's bolt's, the top plate's. */
-  const boltTips = [headSeats[0] + g.columnBoltLength, boxHeight - headSeats[1] - g.bmsColumnBoltLength] as const;
+  const boltTips = [headSeat + g.columnBoltLength, boxHeight - headSeat - g.bmsColumnBoltLength] as const;
   const L = g.joinerLength;
   check(L > 0 && L <= topZ - t, 'joinerLength must be positive and fit in the column, bottom plate to top plate');
   check(
@@ -1234,37 +1246,57 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   const theCap = () => cached('end-plate-cap', () => endPlateCap(g, pd));
   const theCassette = () => cached('cassette', () => cassette(g, pd));
 
-  /** The bottom plate: the stock plate (round counterbores underneath, their roofs bridged), and the pack pocket in its top face. */
+  /** A plate turned over side to side, as it prints. */
+  const turnedOver = (plate: ValidSolid): ValidSolid => translate(rotate(plate, 180, { axis: [0, 1, 0] }), [W, 0, t]);
+
+  /** The bottom plate: the stock plate (round counterbores underneath, their roofs bridged, and the posts' rebates on top), and the pack pocket in its top face. */
   const bottomPlate = (): ValidSolid => cached('bottom-plate', () => cutTools(frame.plate('bottom'), [pocket(bottomPocket, t - g.packPocketDepth)]));
 
   /**
-   * The middle plate, as it sits in the box: the frame's middle plate (grooved both faces), its
-   * column holes cut hex for the joiners to pass, the pack pocket in its underside, the BMS's
-   * mounting holes, a hex pocket under each for its nut, and its cable holes.
+   * The middle plate, as it sits in the box: the frame's middle plate (grooved both faces, the
+   * posts' rebates in its underside only: its top face prints on the bed), its column holes cut
+   * hex for the joiners to pass, the pack pocket in its underside, the BMS's mounting holes, a hex
+   * pocket under each for its nut, and its cable holes.
    */
   const middlePlate = (): ValidSolid =>
-    cached('middle-plate', () =>
-      cutTools(frame.plate('middle'), [
+    cached('middle-plate', () => {
+      const spec = frame.plateSpec('middle');
+      return cutTools(rigframePlate({ ...spec, rebates: spec.rebates && { ...spec.rebates, top: false } }), [
         pocket(middlePocket, -EPS),
         ...columns.map(({ x, y, turn }) => at(hexPrism(frame.dims.joinerHexAf, t + 2 * EPS, turn), [x, y, -EPS])),
         ...bmsBoltHoles.flatMap(drill),
         ...bmsNutPockets.map((h) => at(hexPrism(bmsNutPocketAf, g.bmsNutPocketDepth + EPS, 0), [...h.at, g.packPocketDepth - EPS])),
         ...bmsCableHoles.flatMap(drill),
-      ]),
-    );
+      ]);
+    });
 
-  /** The middle plate as it prints: turned over side to side, its pocket up. */
-  const printedMiddlePlate = (): ValidSolid =>
-    cached('middle-plate:printed', () => translate(rotate(middlePlate(), 180, { axis: [0, 1, 0] }), [W, 0, t]));
+  /** The middle plate as it prints: its pocket and its posts' rebates up. */
+  const printedMiddlePlate = (): ValidSolid => cached('middle-plate:printed', () => turnedOver(middlePlate()));
 
-  /** The top plate: the stock plate (round counterbores on top), and the SB175's mounting holes, counterbored on top too. */
+  /**
+   * The top plate, as it sits in the box: the stock plate (round counterbores on top, the posts'
+   * rebates underneath), and the SB175's mounting holes, counterbored on top too. It prints turned
+   * over, its rebates up, so its counterbores' roofs are bridged as the bottom plate's are.
+   */
   const topPlate = (): ValidSolid =>
     cached('top-plate', () =>
-      cutTools(frame.plate('top'), [
-        ...sb175Holes.flatMap(drill),
-        ...sb175Counterbores.map((h) => cylinder(h.d / 2, g.sb175CounterboreDepth + EPS, { at: [...h.at, t - g.sb175CounterboreDepth] })),
-      ]),
+      cutTools(
+        rigframePlate({ ...frame.plateSpec('top'), bridgeLayers: p.bridgeLayers }),
+        sb175Counterbores.flatMap((h, i) =>
+          platePocket({
+            thickness: t,
+            holeD: sb175Holes[i]!.d,
+            recess: { kind: 'counterbore', diameter: h.d, depth: g.sb175CounterboreDepth + bridging },
+            face: 'top',
+            bridgeLayers: p.bridgeLayers,
+            bridgeLayerHeight: p.bridgeLayerHeight,
+          }).map((tool) => at(tool, [...h.at, 0])),
+        ),
+      ),
     );
+
+  /** The top plate as it prints: its counterbores on the bed, its posts' rebates up. */
+  const printedTopPlate = (): ValidSolid => cached('top-plate:printed', () => turnedOver(topPlate()));
 
   /** A placement of each kind: a corner post, a mid-span post. */
   const placementOf = (kind: Placement['kind']) => {
@@ -1272,14 +1304,17 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     if (!pl) throw new Error(`the frame has no ${kind} post`);
     return pl;
   };
+  /** How long a bay's post is: the bay's height, and what of its ends seats in rebates. */
+  const postLength = (kind: Placement['kind'], bay: 0 | 1) => bayFrames[bay].postPartHeight(kind !== 'edge', bayHeights[bay]);
   /**
-   * A post as it prints, with the grooves the panels cut into it, standing on its end in its
+   * A bay's post as it prints, with the grooves the panels cut into it, standing on its end in its
    * footprint frame: a corner post turned back so its round is at the origin.
    */
-  const printedPost = (kind: Placement['kind'], h: number): ValidSolid =>
-    cached(`post:${kind}:${h}`, () => {
+  const printedPost = (kind: Placement['kind'], bay: 0 | 1): ValidSolid =>
+    cached(`post:${kind}:${bay}`, () => {
       const pl = placementOf(kind);
-      const local = translate(frame.placedPost(pl, h), [s / 2 - pl.x, s / 2 - pl.y, 0]);
+      const foot = bayFrames[bay].postBaseExtension(kind !== 'edge');
+      const local = translate(bayFrames[bay].placedPost(pl, bayHeights[bay]), [s / 2 - pl.x, s / 2 - pl.y, foot]);
       const angle = kind === 'edge' ? 0 : cornerAngle(pl.x, pl.y, W, D);
       return angle === 0 ? local : rotate(local, -angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] });
     });
@@ -1510,7 +1545,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
 
   const plate = (name: string, shape: ValidSolid, z: number): BatteryBoxPart => ({ name, kind: 'plate', shape: at(shape, [0, 0, z]) });
   const posts = (bay: 0 | 1, z: number): BatteryBoxPart[] =>
-    frame.placePosts(z, bayHeights[bay], bay).map((pl) => ({ name: pl.name, kind: 'post', shape: pl.shape }));
+    bayFrames[bay].placePosts(z, bayHeights[bay], bay).map((pl) => ({ name: pl.name, kind: 'post', shape: pl.shape }));
   /** A bay's panels in their grooves, each slid `out` along its wall's normal for an exploded view. */
   /** Where a bay's panel stands, slid `out` along its wall's normal and lifted `lift`. */
   const panelPlace = (bp: BayPanel, lift: number, out: number): [number, number, number] => {
@@ -1552,9 +1587,9 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const nut = (turn: number) => cached(`joiner:${turn}`, () => joiner(p.boltDiameter, p.joinerAcrossFlats, L, turn));
     const part = (name: string, shape: Shape3D, place: [number, number, number]): BatteryBoxPart => ({ name, kind: 'fastener', shape: at(shape, place) });
     return columns.flatMap(({ x, y, turn }, i) => [
-      part(`column-bolt-${i}`, bolt(false), [x, y, headSeats[0]]),
+      part(`column-bolt-${i}`, bolt(false), [x, y, headSeat]),
       part(`joiner-${i}`, nut(turn), [x, y, joinerZ + joinerLevel * gap]),
-      part(`bms-column-bolt-${i}`, bolt(true), [x, y, boxHeight - headSeats[1] + 4 * gap]),
+      part(`bms-column-bolt-${i}`, bolt(true), [x, y, boxHeight - headSeat + 4 * gap]),
     ]);
   };
   /**
@@ -1644,17 +1679,17 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
         qty: g.stackCellCount,
         note: "holds a cell on the rods: stands it on its floor, holds it down by a lip over each shoulder, keeps it off the rods by a sleeve round each — print it on its end, as modelled",
       },
-      { part: 'bottom-plate', qty: 1, note: 'the pack pocket in its top face, the column heads counterbored underneath' },
+      { part: 'bottom-plate', qty: 1, note: 'the pack pocket and the posts\' rebates in its top face, the column heads counterbored underneath — print it as modelled, counterbores on the bed' },
       {
         part: 'middle-plate',
         qty: 1,
-        note: 'the pack pocket underneath, a hex hole at each column for its joiner, the BMS mounting holes, each with a hex pocket for its nut, and cable holes — print it as modelled, turned over from how it sits, pocket up',
+        note: 'the pack pocket and the pack bay posts\' rebates underneath, a hex hole at each column for its joiner, the BMS mounting holes, each with a hex pocket for its nut, and cable holes — print it as modelled, turned over from how it sits, pocket up',
       },
-      { part: 'top-plate', qty: 1, note: "the column heads counterbored on top, and the SB175's mounting holes" },
-      { part: 'post', qty: nCorner, note: 'rounded corner post of the pack bay, grooved for its panels' },
-      { part: 'mid-post', qty: nEdge, note: 'mid-span post of the pack bay, one each long side' },
-      { part: 'bms-post', qty: nCorner, note: "the corner post again, at the BMS bay's height" },
-      { part: 'bms-mid-post', qty: nEdge, note: "the mid-span post again, at the BMS bay's height" },
+      { part: 'top-plate', qty: 1, note: "the posts' rebates underneath, the column heads counterbored on top, and the SB175's mounting holes — print it as modelled, turned over from how it sits, counterbores on the bed" },
+      { part: 'post', qty: nCorner, note: `rounded corner post of the pack bay, grooved for its panels, ${mm(postLength('corner', 0))} long, its ends seated in the plates' rebates` },
+      { part: 'mid-post', qty: nEdge, note: `mid-span post of the pack bay, one each long side, ${mm(postLength('edge', 0))} long` },
+      { part: 'bms-post', qty: nCorner, note: `the corner post again, at the BMS bay's height, ${mm(postLength('corner', 1))} long: its top seats in the top plate's rebate, its foot on the middle plate` },
+      { part: 'bms-mid-post', qty: nEdge, note: `the mid-span post again, at the BMS bay's height, ${mm(postLength('edge', 1))} long` },
       { part: 'pack-end-panel', qty: nEnd - 1, note: `wall panel across the pack bay's far end, ${panelSize(0, true)}` },
       {
         part: 'pack-rating-panel',
@@ -1840,6 +1875,8 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     boxHeight,
     packBayHeight,
     bayHeights,
+    /** How long a bay's corner or mid-span post is, its rebated ends and all. */
+    postLength,
     midZ,
     bmsFloorZ,
     topZ,
@@ -1885,7 +1922,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     grabRects,
     /** Each column's axis and its hex channel's turn, how far into its plate each bolt's head seats, and where the joiner lands. */
     columns,
-    headSeats,
+    headSeat,
     joinerZ,
     // the parts
     endPlate: theEndPlate,
@@ -1894,11 +1931,11 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     cassette: () => cached('cassette:printed', () => cassettePrinted(theCassette())),
     bottomPlate,
     middlePlate: printedMiddlePlate,
-    topPlate,
-    post: () => printedPost('corner', packBayHeight),
-    midPost: () => printedPost('edge', packBayHeight),
-    bmsPost: () => printedPost('corner', g.bmsBayHeight),
-    bmsMidPost: () => printedPost('edge', g.bmsBayHeight),
+    topPlate: printedTopPlate,
+    post: () => printedPost('corner', 0),
+    midPost: () => printedPost('edge', 0),
+    bmsPost: () => printedPost('corner', 1),
+    bmsMidPost: () => printedPost('edge', 1),
     packEndPanel: () => printedPanel(0, true),
     packRatingPanel: () => printedPanel(0, true, true),
     packRatingLettering: () => printedLettering('rating'),

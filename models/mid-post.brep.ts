@@ -9,7 +9,7 @@ import { volumes } from '../src/volumes.js';
 const s = batteryBox.frame.params.postSize;
 
 export const expected = {
-  bounds: { xMin: 0, xMax: s, yMin: 0, yMax: s, zMin: 0, zMax: batteryBox.packBayHeight },
+  bounds: { xMin: 0, xMax: s, yMin: 0, yMax: s, zMin: 0, zMax: batteryBox.postLength('edge', 0) },
   volume: volumes(batteryBox).midPost,
   tolerancePct: 0.01,
 };
