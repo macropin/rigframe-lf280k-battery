@@ -263,7 +263,8 @@ export function volumes(b: BatteryBox) {
     nCol * hex(frame.dims.joinerHexAf) * t -
     2 * grooves -
     pocket -
-    [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0);
+    [...b.bmsBoltHoles, ...b.bmsCableHoles].reduce((sum, h) => sum + (circle(h.d) + h.d * ((h.len ?? h.d) - h.d)) * overPocket, 0) -
+    b.bmsBoltHoles.reduce((sum, h) => sum + (hex(b.bmsNutPocketAf) - circle(h.d)) * g.bmsNutPocketDepth, 0);
   const topPlate =
     slab +
     onBottom -

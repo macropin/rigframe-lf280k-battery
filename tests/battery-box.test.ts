@@ -21,9 +21,11 @@
  *     column, up the posts' hex cuts and through the middle plate's hex hole; and none of it
  *     cuts a plate or a post, fitted or exploded, the joiner riding with what it lands in;
  *   - the BMS bolts down and the SB175 hangs under the top plate clear of what is round them,
+ *     each of the BMS's bolts' heads on its bracket and its nut in a hex pocket it cannot turn in;
  *     each of the SB175's bolts' heads under the top plate's face in its counterbore, and its nut
- *     bearing on its housing as the bolt draws it up, all of them clear of the BMS; the SB175's nose out through its notch in the BMS bay's end panel; and the BMS's cables
- *     drop clear of the pack, each through a hole where its route takes it;
+ *     bearing on its housing as the bolt draws it up, all of them clear of the BMS; the SB175's nose
+ *     out through its notch in the BMS bay's end panel; and the BMS's cables drop clear of the
+ *     pack, each through a hole where its route takes it;
  *   - the heavy cables: the pack's two ends on the BMS's P- side, each cell's terminals taken
  *     once; each lead as long as it is, the B- a little shorter; each bent no tighter than it
  *     may, its lug's palm flat on what it is bolted to, its hole over the stud or the bolt; and
@@ -474,25 +476,72 @@ describe('what bolts to the plates', () => {
     assert.ok(z.zMax <= b.topZ, 'the BMS stands into the top plate');
   });
 
-  test("the BMS's bolts go down through its brackets, beside its case, and the middle plate", () => {
+  test("the BMS's bolts go down through its brackets, beside its case, and the middle plate, each head on its bracket", () => {
     const middle = plates.find((part) => part.name === 'middle-plate')!.shape;
-    for (const h of b.bmsBoltHoles) {
-      // An M3 bolt down through the bracket and the plate, and room over the bracket for its head.
-      const bolt = cylinder(1.5, t + 10, { at: [h.at[0], h.at[1], b.midZ - 1] });
-      const head = cylinder(2.75, g.bmsThickness - 3, { at: [h.at[0], h.at[1], b.bmsFloorZ + 3] });
+    for (const [i, h] of b.bmsBoltHoles.entries()) {
+      const bolt = b.bmsHardware().find((part) => part.name === `bms-bolt-${i}`)!.shape;
       empty(shared(bolt, middle), `the BMS bolt at ${h.at} into the middle plate`);
-      empty(shared(bolt, bms), `the BMS bolt at ${h.at} into the BMS`);
-      empty(shared(head, bms), `the BMS bolt's head at ${h.at} into the BMS`);
+      empty(shared(bolt, b.theBms()), `the BMS bolt at ${h.at} into the BMS`);
+      // Drawn down, its head bears on the bracket all round its hole.
+      const { headDiameter, headHeight } = isoScrew(3);
+      near(shared(translate(bolt, [0, 0, -0.1]), b.theBms()) / 0.1, (Math.PI * (headDiameter ** 2 - h.d ** 2)) / 4, 1e-4);
+      // Room over it to put it in from above, beside the case.
+      const over = cylinder(headDiameter / 2, g.bmsThickness, { at: [h.at[0], h.at[1], getBounds(bolt).zMax - headHeight + 0.01] });
+      empty(shared(over, b.theBms()), `the way in to the BMS bolt at ${h.at} into the BMS`);
     }
   });
 
-  test("the BMS's bolts drop through the middle plate into the pack bay, their nuts clear of the pack", () => {
-    // An M3 nut (6.4 mm across its corners) on 10 mm of bolt below the pocket's ceiling.
+  test("each of the BMS's bolts' nuts sits in a hex pocket in the middle plate, which holds it from turning, on what is left of the plate", () => {
+    const middle = plates.find((part) => part.name === 'middle-plate')!.shape;
     const ceiling = b.midZ + g.packPocketDepth;
-    for (const h of b.bmsBoltHoles) {
-      const nut = cylinder(3.2, 10, { at: [h.at[0], h.at[1], ceiling - 10] });
-      empty(shared(nut, packShape), `the BMS bolt at ${h.at} into the pack`);
+    const roof = ceiling + g.bmsNutPocketDepth;
+    const { acrossFlats, thickness } = isoNut(3);
+    near(b.bmsNutPocketAf, acrossFlats + p.boltClearance);
+    for (const [i, h] of b.bmsBoltHoles.entries()) {
+      const axis = { at: [h.at[0], h.at[1], 0] as [number, number, number], axis: [0, 0, 1] as [number, number, number] };
+      const nut = b.bmsHardware().find((part) => part.name === `bms-nut-${i}`)!.shape;
+      const q = getBounds(nut);
+      near(q.zMax, roof);
+      assert.ok(q.zMin >= ceiling, `the nut at ${h.at} stands out of its pocket`);
+      empty(shared(nut, middle), `the nut at ${h.at} into the middle plate`);
+      // Turned a twelfth, its corners are in the pocket's walls, either way.
+      for (const turn of [30, -30]) assert.ok(shared(rotate(nut, turn, axis), middle) > 1, `the nut at ${h.at} turns in its pocket`);
+      // Drawn up, it bears on the plate all round its hole.
+      const hexArea = (af: number) => (Math.sqrt(3) / 2) * af ** 2;
+      near(shared(translate(nut, [0, 0, 0.1]), middle) / 0.1, hexArea(acrossFlats) - (Math.PI * h.d ** 2) / 4, 1e-4);
+      // The pocket is as wide and as deep as it is set: its flats face ±y.
+      const wall = (dy: number) => shared(cylinder(0.04, g.bmsNutPocketDepth - 0.02, { at: [h.at[0], h.at[1] + dy, ceiling + 0.01] }), middle);
+      for (const side of [1, -1]) {
+        empty(wall(side * (b.bmsNutPocketAf / 2 - 0.05)), `the pocket at ${h.at} is narrower than it is set`);
+        assert.ok(wall(side * (b.bmsNutPocketAf / 2 + 0.05)) > EMPTY, `the pocket at ${h.at} is wider than it is set`);
+      }
+      assert.ok(g.bmsNutPocketDepth >= thickness);
     }
+  });
+
+  test("the BMS's bolts are through their nuts and stop in the room kept for them in the pack bay, clear of the pack, the pads whole beside their pockets", () => {
+    const ceiling = b.midZ + g.packPocketDepth;
+    const [shortest, longest] = b.bmsBoltLen;
+    assert.ok(shortest <= g.bmsBoltLength && g.bmsBoltLength <= longest, `the BMS's bolts are outside ${shortest} to ${longest}`);
+    for (const [i, h] of b.bmsBoltHoles.entries()) {
+      const [bolt, nut] = ['bolt', 'nut'].map((name) => getBounds(b.bmsHardware().find((part) => part.name === `bms-${name}-${i}`)!.shape));
+      near(bolt!.zMax - bolt!.zMin, g.bmsBoltLength + isoScrew(3).headHeight);
+      near(nut!.zMin - bolt!.zMin, 2 * isoScrew(3).pitch + g.bmsBoltLength - shortest);
+      // The room: the nut round its corners, 10 mm down from the pocket's ceiling, the longest bolt to its end.
+      near(bolt!.zMin - (longest - g.bmsBoltLength), ceiling - 10);
+      empty(shared(cylinder(3.2, 10, { at: [h.at[0], h.at[1], ceiling - 10] }), packShape), `the BMS bolt at ${h.at} into the pack`);
+      empty(shared(plug(b.bmsNutPockets[i]!, ceiling - 10, 10), packShape), `the pocket at ${h.at} over the pack's pads`);
+    }
+  });
+
+  test("the BMS's bolts and nuts clear the plates, the posts and panels, the pack, the fuse and its holder, the cables, the SB175 and its bolts, and each other", () => {
+    const hardware = b.bmsHardware();
+    assert.equal(hardware.length, 2 * b.bmsBoltHoles.length);
+    assert.ok(hardware.every((part) => part.kind === 'fastener'));
+    const round = [...plates, ...posts, ...panels, ...seated, ...b.fuseParts(), ...b.cables(), ...b.sb175Hardware(), { name: 'bms', shape: b.theBms() }, { name: 'sb175', shape: b.theSb175() }];
+    hardware.forEach((part, i) => {
+      for (const o of [...round, ...hardware.slice(i + 1)]) if (meet(part.shape, o.shape)) empty(shared(part.shape, o.shape), `${part.name} into ${o.name}`);
+    });
   });
 
   test("the BMS's cables drop through the middle plate clear of the end plates, over the cells", () => {
@@ -1140,6 +1189,13 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['BMS studs outside their boots', { bmsCableReach: 400 }, /the BMS's B- and P- cables' reaches put their studs outside their terminal boots/],
   ['BMS power holes narrower than its cables', { bmsPowerHoleD: 14 }, /the BMS's power holes are narrower than its B- or the SB175's \+/],
   ['BMS mounting holes outside the pocket', { rodNutWall: 2.5, bmsWidth: 203, bmsHoleSpacingW: 194 }, /mounting holes fall outside the pack pocket/],
+  ['BMS mounting holes too small for their bolts', { bmsBoltHoleD: 2.9 }, /the BMS's mounting holes do not pass an M3 bolt, or pass its nut too/],
+  ['BMS mounting holes their nuts go through', { bmsBoltHoleD: 5.5 }, /the BMS's mounting holes do not pass an M3 bolt, or pass its nut too/],
+  ['BMS nuts out of their pockets', { bmsNutPocketDepth: 2 }, /the BMS's bolts' nuts stand out of their pockets in the middle plate, or the pockets go through it/],
+  ['BMS nut pockets through the middle plate', { bmsNutPocketDepth: 8 }, /the BMS's bolts' nuts stand out of their pockets in the middle plate, or the pockets go through it/],
+  ['BMS bolts too short for their nuts', { bmsBoltLength: 10 }, /the BMS's bolts stop short of two threads past their nuts/],
+  ['BMS bolts too short for a thicker plate', {}, /the BMS's bolts stop short of two threads past their nuts/, { plateThickness: 18 }],
+  ['BMS bolts too long', { bmsBoltLength: 25 }, /the BMS's bolts reach too far into the pack bay/],
   ['a BMS cable hole outside the pocket', { bmsPowerHoleSetback: 50 }, /a BMS cable hole falls outside the pack pocket/],
   ['a BMS cable hole over an end plate', { bmsPowerHoleSetback: 30 }, /a hole in the middle plate opens onto an end plate/],
   ['a BMS cable hole under its body', { bmsBalanceHoleSetback: 5 }, /a BMS cable hole opens under the BMS/],
@@ -1347,6 +1403,16 @@ describe('the bill of materials', () => {
     // Each bolt's note gives the range a pair may take.
     const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
     for (const part of ['column-bolt', 'bms-column-bolt']) assert.ok(rows.find((row) => row.part === part)!.note.includes(`${mm(shortest)} to ${mm(longest)} together`), part);
+  });
+
+  test("measures the BMS's bolts from its brackets, through the nuts in their pockets under the middle plate", () => {
+    const row = rows.find((q) => q.part === 'bms-bolt')!;
+    assert.equal(row.qty, b.bmsBoltHoles.length);
+    near(row.length!, g.bmsBoltLength);
+    for (const name of ['bms-bolt', 'bms-nut']) assert.equal(b.bmsHardware().filter((part) => part.name.startsWith(`${name}-`)).length, row.qty, name);
+    const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+    assert.ok(row.note.includes(`M3 cap screw, ${mm(g.bmsBoltLength)} under the head, and nut`), row.note);
+    assert.ok(row.note.includes(`any from ${mm(b.bmsBoltLen[0])} to ${mm(b.bmsBoltLen[1])} passes the nut`), row.note);
   });
 
   test("measures the SB175's bolts from the top plate, through the nut under the housing and short of the BMS", () => {

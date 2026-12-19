@@ -54,7 +54,7 @@ export interface BmsSpec {
 
 /** Each bracket: its width along the case, its thickness, and its holes' centres in from its tips. */
 const BRACKET_W = 15;
-const BRACKET_T = 2;
+export const BRACKET_T = 2;
 const BRACKET_TIP = 4.5;
 /** The fins along the case's top: their pitch across it, and each groove's width and depth. */
 const FIN_PITCH = 5;
@@ -178,9 +178,10 @@ const rodAlongX = (d: number, y: number, z: number, x0: number, x1: number): Sha
  */
 export function bmsUnit(s: BmsSpec, cables = true): ValidSolid {
   const half = s.bodyW / 2;
+  // The case and its brackets meet face to face, with no overlap: the bolts' heads bear on the brackets' tops.
   const caseBody = boxBetween(-half, 0, BRACKET_T, half, s.len, s.h);
   const reach = s.holeSpacingW / 2 + BRACKET_TIP;
-  const brackets = bmsHoleYs(s).map((y) => boxBetween(-reach, y - BRACKET_W / 2, 0, reach, y + BRACKET_W / 2, BRACKET_T + EPS));
+  const brackets = bmsHoleYs(s).map((y) => boxBetween(-reach, y - BRACKET_W / 2, 0, reach, y + BRACKET_W / 2, BRACKET_T));
 
   // Each boot from the case's side out to the boots' width, its outer far corner cut off.
   const [y0, y1] = [BOOT_FROM_END, BOOT_FROM_END + BOOT_LEN];

@@ -50,7 +50,8 @@ lead's length. The balance socket is in the far end,
 towards the B− side. Two thin leads leave the B− side near the far end: the
 temperature sensor's, nearer the corner, and the Bluetooth adapter's. The box's
 middle plate is drilled with the hole pattern; the unit bolts down with 4x
-M3/M3.5 bolts and nuts.
+M3 cap screws (`bmsBoltLength`), their nuts in hex pockets in the plate's
+underside. Bolt it on before the plate goes over the pack.
 
 ⚠ **Daly's current 1A active-balance unit is a different case.** The 4S 250A
 BMS with a built-in 1A active balancer that Daly sells now is smaller: about
@@ -176,7 +177,7 @@ routes and the parameters that place them.
 - **B−**: turned round on its stud, out of its boot towards the far end,
   down beside the case through a slot in the middle plate, then under the
   plate across the cells to the pack's negative on cell 4. Its lug turns on
-  the terminal to clear the nut on the far mounting bolt; the lead lies a few
+  the terminal to clear the far mounting bolt; the lead lies a few
   millimetres looser than its tightest bends.
 - **P−**: turned round too, up beside the case onto its top, and back across
   it towards the connector end. The SB175's − comes out of its housing's

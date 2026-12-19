@@ -127,11 +127,10 @@ describe('the BMS', () => {
   test("its blocks hold all of it but its thin leads, and its footprint is theirs in plan", () => {
     const blocks = bmsBlocks(s);
     const boxes = compound(blocks.map((q) => boxBetween(...q.from, ...q.to)));
-    // The temperature sensor's lead and the Bluetooth adapter's, Ø3 and Ø5, 10 mm out of the B- side;
-    // and the hair the brackets are fused into the case by, beside it.
+    // The temperature sensor's lead and the Bluetooth adapter's, Ø3 and Ø5, 10 mm out of the B- side.
     const leads = (Math.PI / 4) * (3 ** 2 + 5 ** 2) * 10;
     const left = outside(bmsUnit(s, false), boxes);
-    assert.ok(left > leads - 1e-3 && left < leads + 10, `${left} mm³ of it outside its blocks`);
+    near(left, leads, 1e-4);
     assert.deepEqual(bmsFootprint(s), blocks.map((q) => [q.from[0], q.from[1], q.to[0], q.to[1]]));
   });
 

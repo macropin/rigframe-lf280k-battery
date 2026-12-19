@@ -87,15 +87,15 @@ const p = {
 });
 
 describe('the link', () => {
-  // The taller box takes a longer bolt down from its top plate, and the thicker plate longer ones through it into the SB175's nuts.
-  const changes: Changes = { plateThickness: 18, grooveLeft: false, bmsColumnBoltLength: 170, stackLenMax: 295.5, epRibCountV: 5, bmsBayHeight: 70.5, sb175BoltLength: 45 };
+  // The taller box takes a longer bolt down from its top plate, and the thicker plates longer ones through them into the BMS's and the SB175's nuts.
+  const changes: Changes = { plateThickness: 18, grooveLeft: false, bmsColumnBoltLength: 170, stackLenMax: 295.5, epRibCountV: 5, bmsBoltLength: 16, bmsBayHeight: 70.5, sb175BoltLength: 45 };
 
   test('round-trips every kind of field', () => {
     assert.deepEqual(decode(`#${encode(changes)}`), changes);
   });
 
   test('keeps the form order', () => {
-    assert.equal(encode(changes), 'plateThickness=18&grooveLeft=false&bmsColumnBoltLength=170&stackLenMax=295.5&epRibCountV=5&bmsBayHeight=70.5&sb175BoltLength=45');
+    assert.equal(encode(changes), 'plateThickness=18&grooveLeft=false&bmsColumnBoltLength=170&stackLenMax=295.5&epRibCountV=5&bmsBoltLength=16&bmsBayHeight=70.5&sb175BoltLength=45');
   });
 
   test('drops unknown names, values a field does not take, and values as built', () => {
@@ -111,7 +111,7 @@ describe('the link', () => {
   test("splits into design()'s overrides and the frame's, which build that battery", () => {
     const { overrides, frame } = split(changes);
     assert.deepEqual(Object.keys(frame).sort(), ['grooveLeft', 'plateThickness']);
-    assert.deepEqual(Object.keys(overrides).sort(), ['bmsBayHeight', 'bmsColumnBoltLength', 'epRibCountV', 'sb175BoltLength', 'stackLenMax']);
+    assert.deepEqual(Object.keys(overrides).sort(), ['bmsBayHeight', 'bmsBoltLength', 'bmsColumnBoltLength', 'epRibCountV', 'sb175BoltLength', 'stackLenMax']);
     const box = design(overrides, frame);
     assert.equal(box.frame.params.plateThickness, 18);
     assert.equal(box.frame.params.grooveLeft, false);
