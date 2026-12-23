@@ -22,6 +22,10 @@
  *     and each a nut's thickness into the joiner between them; the joiner passes the whole
  *     column, up the posts' hex cuts and through the middle plate's hex hole; and none of it
  *     cuts a plate or a post, fitted or exploded, the joiner riding with what it lands in;
+ *   - the joiners' covers: a narrower joiner turns in the channel bare; in its cover neither can,
+ *     the cover `joinerCoverClearance` off the channel and `joinerCoverFit` off the joiner, probed from
+ *     both sides; its cap stops it on the joiner's top end and passes the bolt; it slides the whole
+ *     column, stops under the top plate, and prints on its cap without supports;
  *   - the BMS bolts down and the SB175 hangs under the top plate clear of what is round them,
  *     each of the BMS's bolts' heads on its bracket and its nut in a hex pocket it cannot turn in;
  *     each of the SB175's bolts' heads under the top plate's face in its counterbore, and its nut
@@ -70,6 +74,7 @@ import { batteryBox, design, type BatteryBoxParams, type BatteryBoxPart, type Fr
 import { btAdapter, btCap } from '../src/bluetooth.js';
 import { bmsBootEnds, bmsCableLength, bmsCableZ } from '../src/bms.js';
 import { cableLength, legSpare, lugNeck } from '../src/cables.js';
+import { hexPrism } from '../src/column.js';
 import { printables } from '../src/parts.js';
 import { clearHole, isoWasher } from '../src/pack.js';
 import { sb175LobeX } from '../src/sb175.js';
@@ -467,6 +472,116 @@ describe('the column hardware', () => {
       }
     }
     clear(gap);
+  });
+
+  describe('with joiners narrower than their channel, in covers', () => {
+    const covered = design({ joinerCover: true });
+    const [af, cap, fit, slide] = [g.joinerCoveredAf, g.joinerCoverCap, g.joinerCoverFit, g.joinerCoverClearance];
+    const named = (name: string, box = covered, gap = 0) => box.columnHardware(gap).filter((part) => new RegExp(`^${name}-\\d+$`).test(part.name));
+    const [joiners, covers] = [named('joiner'), named('joiner-cover')];
+    /** A mid-span post's column, its channel's flats square to y; and that post. */
+    const i = b.columns.findIndex((c) => c.turn === 0);
+    const { x, y } = b.columns[i]!;
+    const [nut, cover] = [joiners[i]!.shape, covers[i]!.shape];
+    const post = posts.find((part) => {
+      const q = getBounds(part.shape);
+      return q.xMin < x && x < q.xMax && q.yMin < y && y < q.yMax && q.zMin < b.joinerZ && q.zMax > b.joinerZ + L + cap;
+    })!.shape;
+    /** `shape` turned `a` degrees in the column. */
+    const spun = (shape: Shape3D, a: number) => rotate(shape, a, { at: [x, y, 0], axis: [0, 0, 1] });
+    const HAIR = 0.01;
+
+    test('each joiner is joinerCoveredAf across the flats, a cover over it, its foot level with the joiner’s and its cap past the joiner’s top end', () => {
+      assert.equal(joiners.length, nCol);
+      assert.equal(covers.length, nCol);
+      assert.equal(covered.columnHardware().length, 4 * nCol);
+      assert.equal(named('joiner-cover', b).length, 0);
+      near(getBounds(nut).yMax - getBounds(nut).yMin, af);
+      for (const [j, q] of covers.entries()) {
+        assert.equal(q.kind, 'panel');
+        const [own, inner] = [getBounds(q.shape), getBounds(joiners[j]!.shape)];
+        near(own.zMin, inner.zMin);
+        near(own.zMax, inner.zMax + cap);
+      }
+    });
+
+    test('the box and its bolts are as they are without', () => {
+      near(covered.boxHeight, b.boxHeight);
+      near(covered.joinerZ, b.joinerZ);
+      for (const part of ['middlePlate', 'post', 'midPost'] as const) near(vol(covered[part]()), vol(b[part]()));
+      for (const part of ['column-bolt', 'bms-column-bolt']) assert.equal(covered.bom().find((row) => row.part === part)!.note, b.bom().find((row) => row.part === part)!.note);
+    });
+
+    test('bare, the joiner turns in the channel; in its cover, neither turns', () => {
+      empty(shared(spun(nut, 30), post), 'the bare joiner, turned, into its post');
+      assert.ok(shared(spun(cover, 3), post) > 1e-3, 'the cover turns in its channel');
+      assert.ok(shared(spun(nut, 3), cover) > 1e-3, 'the joiner turns in its cover');
+    });
+
+    test('the cover is joinerCoverClearance off the channel’s flats and joinerCoverFit off the joiner’s, probed from both sides', () => {
+      for (const side of [1, -1]) {
+        const push = (shape: Shape3D, by: number) => translate(shape, [0, side * by, 0]);
+        empty(shared(push(cover, slide - HAIR), post), 'the cover into its post');
+        assert.ok(shared(push(cover, slide + HAIR), post) > 1e-3, 'the cover is looser in its channel than its fit');
+        empty(shared(push(nut, fit - HAIR), cover), 'the joiner into its cover');
+        assert.ok(shared(push(nut, fit + HAIR), cover) > 1e-3, 'the joiner is looser in its cover than its fit');
+      }
+    });
+
+    test('its cap stops it on the joiner’s top end, all round the bolt’s hole, and passes the bolt', () => {
+      empty(shared(cover, nut), 'the cover into its joiner');
+      const face = (Math.sqrt(3) / 2) * af ** 2 - (Math.PI / 4) * b.frame.dims.boltHoleD ** 2;
+      near(shared(translate(cover, [0, 0, -cap / 2]), nut), (face * cap) / 2);
+      const z = b.joinerZ + L;
+      empty(shared(cylinder(b.frame.dims.boltHoleD / 2 - HAIR, cap, { at: [x, y, z] }), cover), 'the cap into the bolt’s hole');
+      for (const bolt of [...named('column-bolt', covered), ...named('bms-column-bolt', covered)]) for (const q of covers) if (meet(bolt.shape, q.shape)) empty(shared(bolt.shape, q.shape), `${bolt.name} into ${q.name}`);
+    });
+
+    test('fitted, it is clear of the frame, and it passes the whole column as the joiner does', () => {
+      const feet = [t, b.midZ - L / 2, (b.midZ + b.bmsFloorZ - L) / 2, b.bmsFloorZ - L / 2, b.topZ - L - cap];
+      clear(0, [...joiners, ...covers]);
+      clear(
+        0,
+        feet.flatMap((z) => covers.map((part) => ({ ...part, name: `${part.name} at ${z}`, shape: translate(part.shape, [0, 0, z - covered.joinerZ]) }))),
+      );
+    });
+
+    test('exploded, it rides with its joiner', () => {
+      const gap = p.explodeGap;
+      for (const [j, part] of named('joiner-cover', covered, gap).entries()) near(getBounds(part.shape).zMin, getBounds(named('joiner', covered, gap)[j]!.shape).zMin);
+      clear(gap, named('joiner-cover', covered, gap));
+    });
+
+    test('up under the top plate, its cap stops there and the joiner as far below it, the top plate’s bolt still a nut’s thickness in', () => {
+      const lengths = { columnBoltLength: b.topZ - 12.5 - b.headSeat, bmsColumnBoltLength: b.boxHeight - b.topZ + 6 - b.headSeat };
+      const [bare, high] = [design(lengths), design({ ...lengths, joinerCover: true })];
+      near(bare.joinerZ + L, b.topZ);
+      near(high.joinerZ + L + cap, b.topZ);
+      const top = getBounds(named('bms-column-bolt', high)[0]!.shape);
+      assert.ok(high.joinerZ + L - top.zMin >= thread - 1e-9, 'the top plate’s bolt is short of a nut’s thickness into the joiner');
+      // A bolt that reaches a bare joiner there may not reach one under its cap.
+      const short = { ...lengths, bmsColumnBoltLength: b.boxHeight - b.topZ + thread + cap / 2 - b.headSeat };
+      assert.doesNotThrow(() => design(short));
+      assert.throws(() => design({ ...short, joinerCover: true }), /a column bolt stops short of a nut's thickness past its plate/);
+    });
+
+    test('it prints on its cap without supports, its cap’s edge chamfered off the bed at 45°', () => {
+      const printed = b.joinerCover();
+      near(overhangs(printed), 0);
+      // At the bed its section is inside the channel by the chamfer as well: a first layer squeezed out has room.
+      const channel = b.frame.dims.joinerHexAf;
+      const q = getBounds(unwrap(intersect(printed, boxBetween(-1, -1, 0, 20, 20, 0.01))));
+      assert.ok(q.yMax - q.yMin < channel - 2 * slide - 0.7, `${q.yMax - q.yMin} across the flats at the bed`);
+    });
+
+    test('it is its closed form, whatever it covers', () => {
+      for (const overrides of [{}, { joinerCoveredAf: 6.5, joinerLength: 25, joinerCoverCap: 2 }, { joinerCoverFit: 0, joinerCoverClearance: 0.2 }]) {
+        const box = design({ joinerCover: true, ...overrides });
+        near(vol(box.joinerCover()), volumes(box).joinerCover, 1e-9);
+      }
+      // Its bore is the joiner's and its fit, right up to its cap.
+      empty(shared(translate(hexPrism(af + 2 * fit - HAIR, L, 0), [x, y, b.joinerZ]), cover), 'the cover into its bore');
+    });
   });
 });
 
@@ -1226,7 +1341,7 @@ describe('the printed parts', () => {
     const key = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
     // The Bluetooth adapter's cup and its cap: a thread's section is a spline through its profile.
     const threaded = ['bms-end-panel', 'bt-cap'];
-    for (const box of [b, design({ epAluminium: true })]) {
+    for (const box of [b, design({ epAluminium: true, joinerCover: true })]) {
       const v = volumes(box) as Record<string, number>;
       for (const part of printables(box)) near(vol(part.shape()), v[key(part.name)]!, threaded.includes(part.name) ? 1e-6 : 1e-9);
     }
@@ -1302,6 +1417,13 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['column bolts into each other', { columnBoltLength: 170 }, /the column bolts run into each other/],
   ['a column bolt that stops in its plate', { columnBoltLength: 12, bmsColumnBoltLength: 300 }, /a column bolt stops short of a nut's thickness past its plate/],
   ['column bolts too short to meet in the joiner', { columnBoltLength: 150 }, /the column bolts are too short to meet in the joiner/],
+  // The joiners' covers (src/column.ts).
+  ['a joiner cover with too thin a wall', { joinerCover: true, joinerCoveredAf: 7.5 }, /the joiner cover's wall is too thin to print/],
+  ['a joiner cover over a joiner its cap would not stop', { joinerCover: true, joinerCoveredAf: 5.3 }, /the covered joiner is no wider than the bolt's hole through its cover's cap/],
+  ['a joiner cover tighter than its channel', { joinerCover: true, joinerCoverClearance: -0.1 }, /the joiner cover's fits must be non-negative/],
+  ['a joiner cover tighter than its joiner', { joinerCover: true, joinerCoverFit: -0.1 }, /the joiner cover's fits must be non-negative/],
+  ['a joiner cover with a cap all chamfer', { joinerCover: true, joinerCoverCap: 0.4 }, /the joiner cover's cap is no thicker than the chamfer round it/],
+  ['a covered joiner longer than the column, its cap and all', { joinerCover: true, joinerLength: 304 }, /joinerLength must be positive and fit in the column, bottom plate to top plate/],
   // The hand grabs.
   ['a hand grab of no wall', { grabWall: 0 }, /grabLength, grabHeight and grabWall must be positive, and grabRibCount a whole number, at least 2/],
   ['a hand grab of one rib', { grabRibCount: 1 }, /grabLength, grabHeight and grabWall must be positive, and grabRibCount a whole number, at least 2/],
@@ -1446,6 +1568,16 @@ describe('the bill of materials', () => {
       assert.equal(vQty('end-plate-cap'), 2);
       assert.ok(note.test(vRows.find((row) => row.part === 'aluminium-end-plate')!.note), `${note}`);
     }
+  });
+
+  test('lists the covers, one a joiner, only with joiners narrower than their channel, and the joiners at their own size', () => {
+    const joinerNote = (box = b) => box.bom().find((row) => row.part === 'joiner')!.note;
+    assert.equal(qty('joiner-cover'), undefined);
+    assert.ok(joinerNote().includes(`${p.joinerAcrossFlats} mm across the flats`), joinerNote());
+    const covered = design({ joinerCover: true });
+    assert.equal(covered.bom().find((row) => row.part === 'joiner-cover')?.qty, nCol);
+    assert.equal(covered.bom().find((row) => row.part === 'joiner')?.qty, nCol);
+    assert.ok(joinerNote(covered).includes(`${g.joinerCoveredAf} mm across the flats`), joinerNote(covered));
   });
 
   test('counts the frame from its layout', () => {

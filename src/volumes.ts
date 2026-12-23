@@ -13,6 +13,7 @@ import { chamferedSlabVolume, type Placement, type Rect, type Vec2 } from 'rigfr
 
 import type { BatteryBox } from './battery-box.js';
 import { btLayout, type BtSpec } from './bluetooth.js';
+import { COVER_CHAMFER, coverLayout, type CoverSpec } from './column.js';
 import { fuseLayout, type FuseRoom, type FuseSpec } from './fuse.js';
 import { ribBack, type GrabSpec } from './grab.js';
 import { EPS, slotArea, type PackDims, type PackParams } from './pack.js';
@@ -246,6 +247,18 @@ export function cassetteVolume(g: PackParams, d: PackDims): number {
   return (section - d.rodCentres.length * circle(d.rodHoleD)) * c.len;
 }
 
+/**
+ * A joiner's cover (./column.ts): its hex, the joiner's length and its cap's, less the chamfer round
+ * the cap, the joiner's bore and the bolt's hole. The chamfer leaves a hex narrowing by twice its
+ * depth: what it takes is the slab it is cut from, less that frustum.
+ */
+export function coverVolume(s: CoverSpec): number {
+  const { outerAf, boreAf } = coverLayout(s);
+  const c = COVER_CHAMFER;
+  const frustum = (Math.sqrt(3) / 2) * ((outerAf ** 3 - (outerAf - 2 * c) ** 3) / 6);
+  return hex(outerAf) * (s.len + s.cap - c) + frustum - hex(boreAf) * s.len - circle(s.holeD) * s.cap;
+}
+
 export function volumes(b: BatteryBox) {
   const g = b.params;
   const d = b.pack;
@@ -370,6 +383,7 @@ export function volumes(b: BatteryBox) {
     midPost: midPost(0),
     bmsPost: post(1),
     bmsMidPost: midPost(1),
+    joinerCover: coverVolume(b.coverSpec),
     packEndPanel: panel(0, true),
     // The lettered panels less their lettering's pocket, and the lettering that fills it: its
     // outlines' area (./typeset.ts, measured apart from the kernel) run letteringDepth. Asked for

@@ -27,7 +27,8 @@ export interface Printable {
 
 /**
  * Every printed part the battery takes, in the bill of materials' order: with aluminium end plates
- * (`epAluminium`), their caps in place of the printed end plates.
+ * (`epAluminium`), their caps in place of the printed end plates; with joiners narrower than their
+ * channel (`joinerCover`), a cover for each.
  */
 export function printables(box: BatteryBox): Printable[] {
   const rows = box.bom();
@@ -44,6 +45,7 @@ export function printables(box: BatteryBox): Printable[] {
     part('mid-post', 'post', box.midPost),
     part('bms-post', 'post', box.bmsPost),
     part('bms-mid-post', 'post', box.bmsMidPost),
+    part('joiner-cover', 'panel', box.joinerCover),
     part('pack-end-panel', 'panel', box.packEndPanel),
     part('pack-rating-panel', 'panel', box.packRatingPanel),
     part('pack-rating-lettering', 'lettering', box.packRatingLettering),

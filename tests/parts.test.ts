@@ -1,7 +1,7 @@
 /**
  * The printed parts and the views the viewer shows (src/parts.ts): each printed part, with
- * either end plates, is its model's, counted as the bill of materials counts it; each view
- * places what it should; and a part exports as the viewer downloads it.
+ * either end plates and the joiners' covers, is its model's, counted as the bill of materials
+ * counts it; each view places what it should; and a part exports as the viewer downloads it.
  */
 import './kernel.js';
 
@@ -19,7 +19,9 @@ const EMPTY = 1e-6;
 const parts = printables(batteryBox);
 /** With aluminium end plates, the printed parts they take. */
 const aluminium = design({ epAluminium: true });
-const either = [...parts, ...printables(aluminium).filter((part) => !parts.some((p) => p.name === part.name))];
+/** With joiners narrower than their channel, their covers. */
+const covered = design({ joinerCover: true });
+const every = [...parts, ...[aluminium, covered].flatMap((box) => printables(box).filter((part) => !parts.some((p) => p.name === part.name)))];
 const VIEWS = ['pack', 'pack-aluminium', 'pack-exploded', 'assembled', 'exploded', 'fuse-exploded'];
 /** Not printed: the BMS, bought in and modelled to place, and the aluminium end plates, cut or machined. */
 const NOT_PRINTED = ['bms', 'aluminium-end-plate', 'machined-end-plate'];
@@ -31,8 +33,8 @@ const model = async (name: string): Promise<{ default: () => Shape3D }> => impor
 const names = (view: View) => viewParts(batteryBox, view).map((p) => p.name);
 
 describe('the printed parts', () => {
-  test('are the models, with either end plates, less the views and what is not printed', () => {
-    assert.deepEqual(either.map((p) => p.name).sort(), models.filter((m) => !VIEWS.includes(m) && !NOT_PRINTED.includes(m)).sort());
+  test('are the models, with either end plates and the joiners’ covers, less the views and what is not printed', () => {
+    assert.deepEqual(every.map((p) => p.name).sort(), models.filter((m) => !VIEWS.includes(m) && !NOT_PRINTED.includes(m)).sort());
   });
 
   test('take the printed end plates, or the aluminium ones’ caps', () => {
@@ -41,8 +43,13 @@ describe('the printed parts', () => {
     assert.ok(capped.includes('end-plate-cap') && !capped.includes('end-plate'));
   });
 
+  test('take a cover a joiner only where the joiners are narrower than their channel', () => {
+    assert.ok(!parts.some((p) => p.name === 'joiner-cover'));
+    assert.equal(printables(covered).find((p) => p.name === 'joiner-cover')?.count, covered.columns.length);
+  });
+
   test('each is its model, as it prints', async () => {
-    for (const part of either) {
+    for (const part of every) {
       const own = vol(part.shape());
       const exported = vol((await model(part.name)).default());
       assert.ok(Math.abs(own - exported) <= 1e-9 * exported, `${part.name}: ${own} mm³ against its model's ${exported}`);
@@ -50,7 +57,7 @@ describe('the printed parts', () => {
   });
 
   test('count what the bill of materials does, and every one is printed', () => {
-    for (const box of [batteryBox, aluminium]) {
+    for (const box of [batteryBox, aluminium, covered]) {
       const printed = printables(box);
       for (const part of printed) assert.ok(part.count > 0, `${part.name} is not in the bill of materials`);
       for (const row of box.bom()) {
@@ -62,7 +69,7 @@ describe('the printed parts', () => {
   });
 
   test('lie flat on the bed, at the origin', () => {
-    for (const part of either) {
+    for (const part of every) {
       const b = getBounds(part.shape());
       assert.ok(Math.abs(b.zMin) < 1e-6, `${part.name} starts at z ${b.zMin}`);
       assert.ok(b.xMin > -1e-6 && b.yMin > -1e-6, `${part.name} runs below the origin`);
@@ -70,7 +77,7 @@ describe('the printed parts', () => {
   });
 
   test('fit the bed, turned on it if they must be', () => {
-    for (const part of either) {
+    for (const part of every) {
       const b = getBounds(part.shape());
       const [x, y, z] = [b.xMax - b.xMin, b.yMax - b.yMin, b.zMax - b.zMin];
       const flat = (x <= bed[0] && y <= bed[1]) || (y <= bed[0] && x <= bed[1]);
