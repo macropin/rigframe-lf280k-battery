@@ -181,6 +181,8 @@ export interface BatteryBoxParams extends PackParams {
    * bay's height.
    */
   readonly packPocketPadT: number;
+  /** The foam the pads are cut from: its thickness as bought, before the middle plate squeezes it. Only the bill of materials takes it. */
+  readonly packPocketPadFoamT: number;
 
   /**
    * ⚠ The Daly BMS (LiFePO4 4S 250 A, 1 A active balance, BT, no fan), measured off photographs
@@ -411,6 +413,7 @@ export const defaults: BatteryBoxParams = {
   packPocketDepth: 8,
   packPocketClearance: 0.5,
   packPocketPadT: 2,
+  packPocketPadFoamT: 3,
   bmsWidth: 150,
   bmsBodyWidth: 100,
   bmsBodyLength: 219,
@@ -596,6 +599,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
   check(g.packPocketDepth > 0 && g.packPocketDepth < t, 'packPocketDepth must be positive and less than plateThickness');
   check(g.packPocketClearance >= 0, 'packPocketClearance must be non-negative');
   check(g.packPocketPadT > 0, 'packPocketPadT must be positive');
+  check(g.packPocketPadFoamT > g.packPocketPadT, 'packPocketPadFoamT must be more than packPocketPadT, or nothing squeezes the pads');
   check(g.postPackGap >= 0, 'postPackGap must be non-negative');
   check(g.packMarginLow >= 0 && g.packMarginHigh >= 0, 'packMarginLow and packMarginHigh must be non-negative');
   check(g.bmsBayHeight > 0, 'bmsBayHeight must be positive');
@@ -1683,6 +1687,7 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
     const [sbPlus, sbMinus] = [wired.routes.bPlus, wired.routes.sbMinus].map(cableLength) as [number, number];
     const preload = rodPreload(g, pd);
     const torque = `${g.cellTerminalTorque} N·m, EVE's most for a terminal`;
+    const padFoam = `${mm(g.packPocketPadFoamT)} thick, squeezed to ${mm(g.packPocketPadT)} by the middle plate`;
     return [
       ...(g.epAluminium
         ? [
@@ -1813,12 +1818,12 @@ export function design(overrides: Partial<BatteryBoxParams> = {}, frameOverrides
       {
         part: 'cassette-pad',
         qty: 2 * g.stackCellCount,
-        note: `EPDM strip, ${mm(cs.lip - cs.flange)} × ${mm(cs.len)}, ${mm(g.packPocketPadT)} thick as the middle plate squeezes it: on each cassette's block over each shoulder`,
+        note: `EPDM foam strip, ${mm(cs.lip - cs.flange)} × ${mm(cs.len)}, ${padFoam}: on each cassette's block over each shoulder`,
       },
       {
         part: 'end-plate-pad',
         qty: 2,
-        note: `EPDM strip, ${mm(pd.epWidth - 2 * g.epCornerRadius)} × ${mm(g.epThickness + g.epCapThickness)}, ${mm(g.packPocketPadT)} thick as the middle plate squeezes it: along each end plate's top`,
+        note: `EPDM foam strip, ${mm(pd.epWidth - 2 * g.epCornerRadius)} × ${mm(g.epThickness + g.epCapThickness)}, ${padFoam}: along each end plate's top`,
       },
       {
         part: 'busbar',

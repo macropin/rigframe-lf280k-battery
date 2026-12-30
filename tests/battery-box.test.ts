@@ -1361,6 +1361,7 @@ const caught: [string, Partial<BatteryBoxParams>, RegExp, FrameParams?][] = [
   ['a BMS bay of no height', { bmsBayHeight: 0 }, /bmsBayHeight must be positive/],
   ['pockets deeper than the pack', { packPocketDepth: 200 }, /the pack pockets are deeper than the pack is tall/, { plateThickness: 300 }],
   ['pads of no thickness', { packPocketPadT: 0 }, /packPocketPadT must be positive/],
+  ['foam no thicker than the squeezed pads', { packPocketPadFoamT: 2 }, /packPocketPadFoamT must be more than packPocketPadT/],
   ['a pocket into the corner posts', { postPackGap: 0.4 }, /the pack pocket reaches a post or the plate edge/],
   ['nuts nearer the posts than postNutGap', { postNutGap: 3 }, /a rod's nut, washer or disc springs come within postNutGap of the posts/],
   ['washers nearer the posts than postNutGap', { rodWasherD: 13 }, /a rod's nut, washer or disc springs come within postNutGap of the posts/],
@@ -1547,6 +1548,22 @@ describe('the bill of materials', () => {
     assert.equal(qty('end-plate-pad'), 2);
     assert.equal(qty('busbar'), n - 1);
     assert.equal(qty('busbar-nut'), 2 * (n - 1));
+  });
+
+  test('gives both pads the foam to buy, packPocketPadFoamT thick, and packPocketPadT squeezed; the foam moves nothing in the box', () => {
+    const mm = (v: number) => `${Number(v.toFixed(2))} mm`;
+    const pads = ['cassette-pad', 'end-plate-pad'];
+    const thicker = design({ packPocketPadFoamT: g.packPocketPadFoamT + 1 });
+    for (const box of [b, thicker]) {
+      const { packPocketPadFoamT: foam, packPocketPadT: squeezed } = box.params;
+      for (const part of pads) {
+        const { note } = box.bom().find((row) => row.part === part)!;
+        assert.ok(note.startsWith('EPDM foam strip, ') && note.includes(`${mm(foam)} thick, squeezed to ${mm(squeezed)}`), note);
+      }
+    }
+    assert.deepEqual([thicker.boxHeight, thicker.midZ, thicker.packAt], [b.boxHeight, b.midZ, b.packAt]);
+    const others = (box: typeof b) => box.bom().filter((row) => !pads.includes(row.part));
+    assert.deepEqual(others(thicker), others(b));
   });
 
   test('lists no shims where the stack is as long as it may be', () => {
